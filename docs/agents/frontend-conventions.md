@@ -140,7 +140,8 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 规则：
 
 - 请求/响应类型由 `ONP-backend` 的 OpenAPI 生成；**禁止手写**、**禁止手改生成物**（生成物文件头写清这一点）。
-- 生成命令唯一（计划：`pnpm gen:types`）；CI 校验「生成后工作区无差异」。
+- spec 源文件不入库，只钉 SHA：仓库提交生成产物与 `contract.lock`，CI 只重算产物哈希（见 `docs/adr/0002`）。
+- 同步契约是一次显式 PR（`pnpm contract:sync --from <backend 路径>`），评审看 `contract.lock` 的 diff。
 - 后端契约变更导致前端类型检查失败是**预期行为**，这是契约漂移的探测器；不要改生成物绕过。
 
 为什么：手写类型一定会漂移；把失败当成信号，比当成噪音好。

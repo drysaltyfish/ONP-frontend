@@ -1,6 +1,6 @@
 # 网协维枢前端（ONP-frontend）
 
-ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的多维表格界面，最终以 `docker compose` 交付。
+ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的维枢表格界面，最终以 `docker compose` 交付。
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -11,9 +11,9 @@ ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的多维表格�
 
 ## 为什么（Why）
 
-多维表格的前端不是「把 API 结果画成表格」：编辑要实时、协同要收敛、权限要跟着数据走、样式要能长期维护。ONP 在前端上的取舍：
+维枢表格的前端不是「把 API 结果画成表格」：编辑要实时、协同要收敛、权限要跟着数据走、样式要能长期维护。ONP 在前端上的取舍：
 
-| 维度 | 本仓库的做法 | 典型 SaaS 多维表格前端 |
+| 维度 | 本仓库的做法 | 典型 SaaS 表格产品前端 |
 |---|---|---|
 | 编辑 | Univer 承载表格编辑，协同状态以 Yjs 文档为准 | 厂商闭源实现 |
 | 协同 | Yjs CRDT；连接与房间生命周期封装在 hook 里，组件不直接持连接 | 厂商实现 |
@@ -94,9 +94,12 @@ docs/
 | L1 约定 | `AGENTS.md` | 代理与贡献者 |
 | L2 工程约定 | `docs/agents/frontend-conventions.md` | 贡献者 |
 | L2 流程 | `docs/agents/issue-tracker.md` · `docs/agents/triage-labels.md` | 代理、维护者 |
-| L2 领域 | `docs/agents/domain.md`（指向 `GLOSSARY.md` 与 `docs/adr/`） | 所有人 |
+| L2 领域 | `docs/agents/domain.md` · `GLOSSARY.md` | 所有人 |
+| L2 决策 | `docs/adr/`（0001–0005） | 维护者、审计者 |
+| L2 后端对齐 | `docs/backend-gaps.md` | 前端与后端维护者 |
+| L3 踩坑 | `docs/pitfalls.md`（第一次踩到时创建） | 贡献者 |
 
-`GLOSSARY.md`、`docs/adr/`、`docs/pitfalls.md` 在第一次真正需要时创建（见 `docs/agents/domain.md` 的「懒创建」规则），不在建仓时占位。
+`docs/pitfalls.md` 在第一次真正踩到时创建（见 `docs/agents/domain.md` 的「懒创建」规则）；`GLOSSARY.md` 与 `docs/adr/` 已随第一批决策建立。
 
 ## License
 
