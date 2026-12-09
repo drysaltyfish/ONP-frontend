@@ -33,7 +33,7 @@ single-context：根目录 `GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/dom
 
 ## 当前阶段
 
-脚手架、守门脚本与 CI 已就位；业务功能（契约类型、表格内核、协同）还没开始。推进顺序：契约链路 → 网格内核 PoC → 首屏功能 → 协同（第二里程碑）。
+脚手架、守门脚本、CI 与契约链路已就位；首屏业务功能（表格内核）还没开始。推进顺序：网格内核 PoC → 首屏功能 → 协同（第二里程碑）。
 
 不要顺手做这些事：引入新依赖或新工具链、引入全局状态库、绕过守门脚本、改本文件里的约定。
 
@@ -66,7 +66,9 @@ pnpm dev          # 5173；/v1 与 /v1/collab 代理到后端 8080
 pnpm lint         # tsc + oxlint + oxfmt --check + 两个守门脚本
 pnpm test         # Vitest
 pnpm build
-pnpm gate         # lint + test + build，合并前必须全绿
+pnpm contract:sync --from ../ONP-backend   # 重新生成契约类型并更新 contract.lock
+pnpm contract:check  # 只读校验：产物与 lock 一致，不访问网络
+pnpm gate         # lint + test + build + contract:check，合并前必须全绿
 docker compose up -d --build   # 需要 Docker daemon；API_UPSTREAM 指向后端
 ```
 

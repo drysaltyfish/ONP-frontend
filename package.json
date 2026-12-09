@@ -9,8 +9,14 @@
   "scripts": {
     "dev": "pnpm --filter @onp/web dev",
     "build": "pnpm --filter @onp/web build",
-    "lint": "pnpm --filter @onp/web lint",
+    "typecheck:api": "tsc -p packages/api-types",
+    "lint": "pnpm --filter @onp/web lint && pnpm typecheck:api",
     "test": "pnpm --filter @onp/web test",
-    "gate": "pnpm lint && pnpm test && pnpm build"
+    "contract:sync": "node scripts/contract-sync.mjs",
+    "contract:check": "node scripts/contract-check.mjs",
+    "gate": "pnpm lint && pnpm test && pnpm build && pnpm contract:check"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
   }
 }

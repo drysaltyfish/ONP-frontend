@@ -7,7 +7,7 @@ ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格�
 [![Yjs](https://img.shields.io/badge/Yjs-CRDT-1F2937)](https://yjs.dev)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 
-**当前状态：脚手架与工具链已就位，业务功能未开始。** `pnpm install / lint / test / build / gate` 都能跑；表格内核、契约类型与协同按里程碑推进。
+**当前状态：脚手架、工具链与契约链路已就位，首屏业务功能未开始。** `pnpm install / lint / test / build / gate / contract:check` 都能跑；表格内核与协同按里程碑推进。
 
 ## 为什么（Why）
 
@@ -66,6 +66,13 @@ curl -s http://127.0.0.1:8088/_health
 
 `API_UPSTREAM` 指向后端（compose 内可用 `http://api:8080`），反代路径见 `docs/adr/0005`。
 
+接口类型来自后端 OpenAPI，但 spec 不进这个仓库（`docs/adr/0002`）。有后端检出时：
+
+```bash
+pnpm contract:sync --from ../ONP-backend   # 生成 packages/api-types 并写 contract.lock
+pnpm contract:check                        # 只读校验，CI 只跑这一条
+```
+
 开工前先读 `AGENTS.md`、`docs/agents/frontend-conventions.md` 与 `docs/agents/issue-tracker.md`。
 
 ## 配置
@@ -106,7 +113,7 @@ nginx/           反代模板（容器启动时注入 API_UPSTREAM）
 
 ## 已知限制与现在不做什么
 
-- **没有业务功能**：只有脚手架、守门脚本与 CI；表格内核、契约类型与协同都还没落地。
+- **没有业务功能**：只有脚手架、守门脚本、CI 与契约类型；表格内核与协同还没落地。
 - **没有许可证**：见文末 License。
 - 暂不做：移动端原生外壳、离线优先（无 IndexedDB 持久化）、i18n 框架、SSR、服务端渲染、端到端自动化测试。
 - 协同按单实例部署设计，与后端保持一致；水平扩展不在当前范围。

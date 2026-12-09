@@ -1,0 +1,17 @@
+{
+  "$comment": "契约身份锁：spec 不进仓库，只钉它的哈希与来源（docs/adr/0002）。CI 用 contract-check.mjs 只读校验。",
+  "source": {
+    "repo": "https://github.com/drysaltyfish/ONP-backend",
+    "spec_path": "docs/api/openapi.yaml",
+    "commit": "644499134c3622438e75828b72da6fa5b3575168",
+    "spec_sha256": "c828f4fe01039271c9824e288a8dea1a16a06be1ef36c0a1c9372a00f1b668e5"
+  },
+  "generator": {
+    "name": "openapi-typescript",
+    "version": "7.13.0"
+  },
+  "output": {
+    "path": "packages/api-types/src/generated.ts",
+    "sha256": "7bf69d8ff7e0293eb32a802b276786b88ad764e5a863a5f5dc1cd64c14c647ce"
+  }
+}
