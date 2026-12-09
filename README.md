@@ -1,6 +1,6 @@
 # 网协维枢前端（ONP-frontend）
 
-ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的维枢表格界面，最终以 `docker compose` 交付。
+ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格内核自研（DOM 虚拟化），Yjs 只用于长文本单元格；最终以 `docker compose` 交付。
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -15,8 +15,8 @@ ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的维枢表格�
 
 | 维度 | 本仓库的做法 | 典型 SaaS 表格产品前端 |
 |---|---|---|
-| 编辑 | Univer 承载表格编辑，协同状态以 Yjs 文档为准 | 厂商闭源实现 |
-| 协同 | Yjs CRDT；连接与房间生命周期封装在 hook 里，组件不直接持连接 | 厂商实现 |
+| 编辑 | 自研 DOM 虚拟网格承载编辑；长文本单元格以 Yjs 文档为准 | 厂商闭源实现 |
+| 协同 | 第二里程碑接协同通道；连接、序号与重放封装在 hook 里，组件不直接持连接 | 厂商实现 |
 | 权限 | 只做展示与交互降级，判定结果以服务端返回为准 | 通常也回落到服务端 |
 | 契约 | 请求/响应类型由后端 OpenAPI 生成，契约漂移在类型检查时报错 | 视厂商 |
 | 交付 | `docker compose` 起静态前端与反向代理，配置走环境变量 | 厂商托管 |
@@ -30,7 +30,7 @@ ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的维枢表格�
 
 | 能力域 | 计划内容 |
 |---|---|
-| 表格编辑 | Univer 工作簿/工作表渲染与编辑、单元格操作、常用格式 |
+| 表格编辑 | 自研网格：字段渲染、单元格编辑、筛选排序、分组展示 |
 | 实时协同 | Yjs 文档 + 服务端协同通道，多人光标与在线状态 |
 | 数据访问 | 唯一数据源入口（hooks）+ 传输层，统一鉴权刷新与错误映射 |
 | 契约 | 由后端 OpenAPI 生成的请求/响应类型，生成物不入手改 |
@@ -57,7 +57,7 @@ ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的维枢表格�
 | 层 | 技术 |
 |---|---|
 | 界面 | React + TypeScript |
-| 表格 | Univer |
+| 表格 | 自研网格（TanStack Table + TanStack Virtual） |
 | 协同 | Yjs（CRDT 文档 + 连接管理） |
 | 构建 | Vite + pnpm |
 | 质量 | oxlint + oxfmt + `tsc --noEmit` + Vitest |

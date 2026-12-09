@@ -7,8 +7,8 @@
 - 来源：`D:\Projects\BITNP\bunko`（Vue 3 的在线协作文档系统）里跑过一轮真实项目的工程约定。
 - 只搬**与框架无关**的部分：数据访问分层、视觉 token、文案、窄屏与打印、注释、测试、提交、工具链、类型契约、目录命名、依赖纪律、文档体系。
 - **不搬**：Vue 语法约定（`<script setup>`、`withDefaults`、composable 命名）、reka-ui / shadcn-vue 的具体坑、Milkdown / ProseMirror 的编辑器约束。它们在 bunko 的 `docs/pitfalls.md` 与 `docs/design/13-frontend.md` 里，需要时去读原文，不要凭记忆复述。
-- 适配目标：React + TypeScript + Univer + Yjs，`docker compose` 交付。
-- 状态标记：**计划** ＝ 脚手架落地后用脚本或 CI 强制；**人工** ＝ 评审与派单时核对；**待验证** ＝ 还没在 Univer / Yjs 上实测，落地时按实测结果改写本条。
+- 适配目标：React + TypeScript + 自研网格（DOM 虚拟化）+ Yjs（仅长文本单元格），`docker compose` 交付。
+- 状态标记：**计划** ＝ 脚手架落地后用脚本或 CI 强制；**人工** ＝ 评审与派单时核对；**待验证** ＝ 还没在真实数据规模与中文输入法下实测，落地时按实测结果改写本条。
 
 ## 0. 一条元规则
 
@@ -43,7 +43,7 @@ React 下怎么落：hook 返回 `{ data, loading, error, reload, mutate }`；�
 
 为什么：界面样式散落是最难回收的技术债；token 也是暗色模式、打印样式与对比度的唯一入口。
 
-React 下怎么落：`tokens.css` 在入口 `import` 一次；Univer 的主题通过 CSS 变量映射到同一套 token（**待验证**：Univer 的样式注入顺序、是否走 Shadow DOM 会影响映射方式）；若引入生成式组件库，`components/ui/**` 视为豁免但不得手改。
+React 下怎么落：`tokens.css` 在入口 `import` 一次；第三方组件自带主题时通过 CSS 变量映射到同一套 token，不允许在组件里覆盖色值；若引入生成式组件库，`components/ui/**` 视为豁免但不得手改。
 
 强制机制（计划）：`scripts/check-design-tokens.mjs`，并入 `pnpm lint`。
 
@@ -77,7 +77,7 @@ React 下怎么落：长句集中放文案模块（如 `lib/labels.ts`），组�
 
 React 下怎么落：断点集中定义（CSS 变量或工具类常量）；打印样式集中在一个 `@media print` 段，不散落到组件里。
 
-强制机制（人工 + 待验证）：Univer 的虚拟滚动与打印的兼容性尚未验证；落地时补一条实测结论，再决定是否需要打印专用的只读渲染。
+强制机制（人工 + 待验证）：虚拟滚动与打印的兼容性（展开全部行还是只打当前页）尚未定，见约定第 14 条；落地时补一条实测结论。
 
 ## 5. 注释与文档语言
 
@@ -158,7 +158,7 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 - `@/` 别名在 `tsconfig.json` 的 `paths` 与 `vite.config.ts` 的 `resolve.alias` **成对维护**：只加一边，另一方会静默失败。
 - 类型导入用 `import type`（`verbatimModuleSyntax`）。
 - 若采用生成式组件库，`components/ui/**` 不手改，需要变更就重新生成。
-- `app/` 只放路由与外壳；业务编排进 `views/` 或 `features/`。
+- `app/` 只放路由与外壳；业务编排进 `features/<domain>/`（见 `docs/adr/0003`）。
 
 强制机制（计划）：`tsc` 与评审；别名成对性可写一条脚本检查（计划）。
 
@@ -169,7 +169,7 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 - 新增依赖要回答三问：现有依赖能不能做、长期维护成本多少、牵进来的体积/许可/安全风险是否可接受。
 - 版本钉住，lockfile 入库；带 postinstall 的依赖必须在 workspace 配置里显式放行，并说明为什么需要它。
 - 不在同一提交里既升级依赖又改行为。
-- 协同相关库（`yjs`、provider、Univer 的协同插件）升级前先读 `docs/pitfalls.md` 与 ONP-backend 的 `docs/crdt.md`。
+- 协同相关库（`yjs` 与 `packages/collab-client` 依赖的编解码库）升级前先读 `docs/pitfalls.md` 与 ONP-backend 的 `docs/crdt.md`。
 
 强制机制（人工）：评审看三问；CI 用 `pnpm install --frozen-lockfile` 保证 lockfile 一致。
 
@@ -188,15 +188,17 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 
 强制机制（计划）：链接检查脚本（README 与 `docs/` 的相对链接必须可解析）。
 
-## 13. Univer + Yjs 下的追加约束（待验证）
+## 13. 自研网格与 Yjs 的追加约束
 
-这几条还没有实测结论，先按「倾向」记录，落地时用实测改写：
-
-1. **协同实例的生命周期在 hook 里**：`Y.Doc`、provider、awareness 由同一个 hook 创建与销毁；Univer 实例必须先于 provider 销毁（bunko 在 y-prosemirror 上踩过「延迟 `setMeta` 打向已销毁视图」，Yjs 系库普遍是这个形态）。卸载顺序用显式的 teardown 闸门，不靠 effect 的隐式顺序。
-2. **Univer 实例不进 React 状态**：用 `useRef` 持有实例，避免每次渲染重建；主题、只读态、选区等通过命令式 API 更新，而不是改 props 触发重建。
-3. **服务端权威不因 CRDT 改变**：权限、字段校验、唯一性、序号仍以后端为准；客户端 CRDT 只负责编辑收敛，不做权限判断，也不把本地推断当成已保存。
+1. **只读是数据，不是样式**：只读格由服务端下发的可写性（`docs/backend-gaps.md` G1）与本地权限降级共同决定；渲染层不许用「灰掉」代替未知，未知一律按只读处理并说明原因。
+2. **单元格编辑会话有显式生命周期**：聚焦 → 编辑 → 提交/取消/被拒，一次会话只产生一个提交意图；提交失败要有回滚路径，不能留下半截本地状态。
+3. **Yjs 只覆盖长文本单元格**：`Y.Doc` 的创建与销毁跟编辑会话绑定，不进全局 store；协同连接在第二里程碑才接（`docs/adr/0007`），此前长文本按普通文本提交。
+4. **服务端权威不因 CRDT 改变**：权限、字段校验、唯一性、序号仍以后端为准；客户端只负责编辑收敛，不做权限判断，也不把本地推断当成已保存。
+5. **虚拟滚动要为打印与测试留出口**：滚动容器必须能「展开全部行」用于打印与视觉回归，否则打印与快照测试都无从谈起。
 
 ## 14. 还没有决定的事（不要假装已经定了）
 
-- 全局状态方案（是否引入状态库）、路由方案、组件库（是否用生成式组件库）、是否引入组件渲染测试框架。
+- 窄屏与打印的验收口径：表格视图在手机上是否退化为记录卡片、打印只打当前页还是筛选结果全量（调研中）。
+- 1 周 PoC 的结论（只读 1 万行 + 三种字段渲染 + 单格编辑 + 中文 IME + p95）：通过则锁定 `docs/adr/0006`，不通过按其中的翻案条件重开。
+- 第二里程碑协同的实现细节（帧合并节流阈值、断线重放窗口），随 `packages/collab-client` 的契约测试确定。
 - 这些在本仓库出现第一批代码时决定，并记为 ADR；在那之前，任何实现都不得以「约定已经这么写了」为由替它们定案。

@@ -1,6 +1,6 @@
 # ONP-frontend
 
-ONP-backend 的对应前端：React + TypeScript + Univer + Yjs 的维枢表格界面，最终以 `docker compose` 交付。**当前仓库只有约定文档，没有业务代码。**
+ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格内核自研（DOM 虚拟化），Yjs 只用于长文本单元格；最终以 `docker compose` 交付。**当前仓库只有约定文档，没有业务代码。**
 
 ## Agent skills
 
@@ -22,12 +22,13 @@ single-context：根目录 `GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/dom
 
 ### Frontend conventions
 
-12 条通用前端工程约定（数据访问分层、视觉 token、文案、窄屏与打印、注释、测试、提交、工具链、类型契约、目录命名、依赖纪律、文档体系），按 React + Univer 适配。详见 `docs/agents/frontend-conventions.md`。
+12 条通用前端工程约定（数据访问分层、视觉 token、文案、窄屏与打印、注释、测试、提交、工具链、类型契约、目录命名、依赖纪律、文档体系），按 React + 自研网格适配。详见 `docs/agents/frontend-conventions.md`。
 
 ## 项目定位
 
 - 后端：`ONP-backend`（Go + PostgreSQL；维枢表格的数据、权限、审计与协同通道都在那边）。
 - 本仓库：该后端的对应前端，负责表格编辑、协同、视图与权限的**展示层**。
+- 网格：自研（TanStack Table + TanStack Virtual），不依赖电子表格库；见 `docs/adr/0006`。
 - 交付：`docker compose` 起一整套（静态资源 + 反向代理，含协同 WebSocket 升级）。当前未实现。
 
 ## 当前阶段

@@ -1,6 +1,6 @@
 # ONP 前端
 
-本仓库是维枢表格的前端（React + TypeScript + Univer + Yjs）。领域术语以 `ONP-backend` 的
+本仓库是维枢表格的前端（React + TypeScript；自研 DOM 虚拟网格；Yjs 仅用于长文本单元格）。领域术语以 `ONP-backend` 的
 [GLOSSARY.md](https://github.com/drysaltyfish/ONP-backend/blob/main/GLOSSARY.md) 为权威；本文件只记录
 前端侧新增或收紧用法的术语。应用、数据表、字段、记录、单元格、视图、评论、通知、表单、共享令牌、在线状态、
 表序号、协同操作等共享术语不在此重复定义。
