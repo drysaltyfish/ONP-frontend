@@ -1,0 +1,15 @@
+# 仓库内统一 LF：Windows 检出不再把整棵树标成 modified。
+* text=auto eol=lf
+
+# 二进制产物不参与换行与文本 diff
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.pdf binary
+*.xlsx binary

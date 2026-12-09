@@ -1,0 +1,33 @@
+# 本地议题与工单：只留本地，不上云端（见 docs/agents/issue-tracker.md）
+.scratch/
+
+# 操作系统与编辑器噪音
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# agent 技能：本地工具链，由 skills 安装器维护，不进版本控制
+.agents/
+.claude/
+skills-lock.json
+
+# 依赖
+node_modules/
+
+# 构建产物与缓存
+dist/
+dist-ssr/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# 环境
+.env
+.env.local
+.env.*.local
+
+# 日志
+*.log
+npm-debug.log*
+pnpm-debug.log*
