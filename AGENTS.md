@@ -1,6 +1,6 @@
 # ONP-frontend
 
-ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格内核自研（DOM 虚拟化），Yjs 只用于长文本单元格；最终以 `docker compose` 交付。**当前仓库只有约定文档，没有业务代码。**
+ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格内核自研（DOM 虚拟化），Yjs 只用于长文本单元格；最终以 `docker compose` 交付。**脚手架与工具链已就位，业务功能未开始。**
 
 ## Agent skills
 
@@ -33,9 +33,9 @@ single-context：根目录 `GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/dom
 
 ## 当前阶段
 
-只有约定文档，没有脚手架与业务代码。推进顺序：脚手架与守门脚本 → 数据访问层与类型契约 → 表格编辑器与协同 → 部署形态。
+脚手架、守门脚本与 CI 已就位；业务功能（契约类型、表格内核、协同）还没开始。推进顺序：契约链路 → 网格内核 PoC → 首屏功能 → 协同（第二里程碑）。
 
-在工单落地前，**不要**顺手做这些事：引入新依赖或新工具链、引入全局状态库、创建脚手架、搭 CI、改本文件里的约定。
+不要顺手做这些事：引入新依赖或新工具链、引入全局状态库、绕过守门脚本、改本文件里的约定。
 
 ## 工程约定（摘要）
 
@@ -60,4 +60,14 @@ single-context：根目录 `GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/dom
 
 ## 常用命令
 
-脚手架落地前没有可运行命令。落地后本节必须列出 `install / dev / build / lint / test` 与 `docker compose up`，并与 CI 使用同一条命令。
+```bash
+pnpm install
+pnpm dev          # 5173；/v1 与 /v1/collab 代理到后端 8080
+pnpm lint         # tsc + oxlint + oxfmt --check + 两个守门脚本
+pnpm test         # Vitest
+pnpm build
+pnpm gate         # lint + test + build，合并前必须全绿
+docker compose up -d --build   # 需要 Docker daemon；API_UPSTREAM 指向后端
+```
+
+CI 与本地跑同一条命令，参数只定义在 package.json 里。

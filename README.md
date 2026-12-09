@@ -7,7 +7,7 @@ ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格�
 [![Yjs](https://img.shields.io/badge/Yjs-CRDT-1F2937)](https://yjs.dev)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 
-**当前状态：只有约定文档，没有业务代码。** 脚手架、守门脚本与功能实现按后续计划推进；在此之前本仓库不能安装、不能构建、也不能启动。
+**当前状态：脚手架与工具链已就位，业务功能未开始。** `pnpm install / lint / test / build / gate` 都能跑；表格内核、契约类型与协同按里程碑推进。
 
 ## 为什么（Why）
 
@@ -39,39 +39,65 @@ ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格�
 
 ## 快速开始
 
-现在还没有可运行的东西。脚手架落地后，本节会替换成可直接复制的命令（形如 `pnpm install` → `pnpm dev` → `pnpm build` → `docker compose up -d`），并要求每条命令都有可验证输出。
+前置条件：Node 24 与 pnpm 12（`corepack enable` 即可）。
 
-在此之前，请先读：
+```bash
+pnpm install
+pnpm dev        # http://127.0.0.1:5173，/v1 与 /v1/collab 代理到后端 127.0.0.1:8080
+pnpm gate       # lint + test + build，合并前必须全绿
+```
 
-- `AGENTS.md`：本仓库的协作规则与约定摘要；
-- `docs/agents/frontend-conventions.md`：12 条前端工程约定；
-- `docs/agents/issue-tracker.md`：工单与 spec 的存放方式。
+确认脚手架正常：
+
+```bash
+pnpm --filter @onp/web test
+# Test Files  1 passed (1)
+#      Tests  4 passed (4)
+```
+
+容器形态（需要 Docker daemon；后端按自己的 compose 部署）：
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+curl -s http://127.0.0.1:8088/_health
+# ok
+```
+
+`API_UPSTREAM` 指向后端（compose 内可用 `http://api:8080`），反代路径见 `docs/adr/0005`。
+
+开工前先读 `AGENTS.md`、`docs/agents/frontend-conventions.md` 与 `docs/agents/issue-tracker.md`。
 
 ## 配置
 
-暂无配置文件。脚手架落地后新增 `.env.example`，逐项说明变量与默认值；服务端地址、协同端点与静态资源路径都通过环境变量注入，不写死在构建产物里。
+运行期配置见 [.env.example](.env.example)：`API_UPSTREAM`（后端地址，含协同 WS）与 `WEB_PORT`（本机映射端口，默认 8088）。构建产物不含任何环境值；契约来源身份记录在仓库根的 `contract.lock`（见 `docs/adr/0002`）。
 
 <details>
-<summary>技术栈与目录结构（拟定）</summary>
+<summary>技术栈与目录结构</summary>
 
 | 层 | 技术 |
 |---|---|
 | 界面 | React + TypeScript |
 | 表格 | 自研网格（TanStack Table + TanStack Virtual） |
-| 协同 | Yjs（CRDT 文档 + 连接管理） |
-| 构建 | Vite + pnpm |
-| 质量 | oxlint + oxfmt + `tsc --noEmit` + Vitest |
+| 协同 | Yjs（仅长文本单元格；通道在第二里程碑） |
+| 构建 | Vite + pnpm workspace |
+| 质量 | oxlint + oxfmt + `tsc --noEmit` + Vitest + 两个守门脚本 |
 | 交付 | Docker Compose（静态资源 + 反向代理） |
 
 ```text
-src/
+apps/web/src/
   app/           应用外壳与路由
-  components/    纯展示组件（props 进、事件出）
+  features/      按领域切分的页面与域内私有件
+  components/    跨域复用的展示组件（ui/ 为生成物）
   hooks/         唯一的数据源入口：请求、状态、连接生命周期
   lib/           纯函数与传输层（api 封装、格式化、编码）
-  styles/        视觉 token 与正文排版的唯一来源
-docs/
-  agents/        工程约定（代理与贡献者的入口）
+  styles/        视觉 token 的唯一来源
+packages/
+  api-types/     由后端 OpenAPI 生成的类型（契约链路落地前为空）
+  collab-client/ 协同通道的帧编解码与 provider（第二里程碑）
+scripts/         守门脚本（数据访问、视觉 token）
+docs/            工程约定、ADR、后端缺口
+nginx/           反代模板（容器启动时注入 API_UPSTREAM）
 ```
 
 目录是拟定结构，随脚手架落地确认；确认后本段与 `docs/agents/frontend-conventions.md` 的路径必须一致。
@@ -80,7 +106,7 @@ docs/
 
 ## 已知限制与现在不做什么
 
-- **没有代码**：没有脚手架、没有 CI、没有依赖清单。任何「跑起来看看」的期望都还不成立。
+- **没有业务功能**：只有脚手架、守门脚本与 CI；表格内核、契约类型与协同都还没落地。
 - **没有许可证**：见文末 License。
 - 暂不做：移动端原生外壳、离线优先（无 IndexedDB 持久化）、i18n 框架、SSR、服务端渲染、端到端自动化测试。
 - 协同按单实例部署设计，与后端保持一致；水平扩展不在当前范围。

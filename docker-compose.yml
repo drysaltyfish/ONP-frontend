@@ -1,0 +1,17 @@
+# 前端 compose：只有 web（staticmethod + 反代）。后端有自己的 compose，两者用同一网络或 API_UPSTREAM 互通。
+services:
+  web:
+    build: .
+    image: onp-frontend:local
+    environment:
+      API_UPSTREAM: ${API_UPSTREAM:-http://host.docker.internal:8080}
+    ports:
+      - "${WEB_PORT:-8088}:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/_health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped

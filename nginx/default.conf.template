@@ -1,0 +1,57 @@
+# 反向代理模板：容器启动时由官方镜像的 envsubst 注入 API_UPSTREAM。
+# 只替换环境变量，nginx 自己的 $host / $http_upgrade 等保持原样。
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+server {
+  listen 80;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  # 容器存活探针：不依赖后端（后端的 /healthz 恒 200，不能反映自身状态）。
+  location = /_health {
+    access_log off;
+    add_header Content-Type text/plain;
+    return 200 'ok';
+  }
+
+  # 静态资源长缓存；后端没有 ETag / Cache-Control，缓存策略只能在这里定义。
+  location /assets/ {
+    add_header Cache-Control 'public, max-age=31536000, immutable';
+    try_files $uri =404;
+  }
+
+  location = /index.html {
+    add_header Cache-Control 'no-cache';
+  }
+
+  # REST 与协同通道：协同是 WebSocket，读超时必须关掉（后端也不设 ReadTimeout）。
+  location /v1/ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_buffering off;
+  }
+
+  location = /healthz {
+    proxy_pass ${API_UPSTREAM};
+  }
+
+  location = /readyz {
+    proxy_pass ${API_UPSTREAM};
+  }
+
+  location / {
+    try_files $uri $uri/ /index.html;
+    add_header Cache-Control 'no-cache';
+  }
+}

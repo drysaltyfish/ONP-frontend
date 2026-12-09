@@ -1,0 +1,97 @@
+/* 视觉 token 的唯一来源（约定第 2 条）。
+ * L1 原语 -> L2 语义（亮/暗成对）-> @theme 映射给 Tailwind 工具类。
+ * 界面代码不得写裸色值；确需例外时在那一行写 design-token-exception: <理由>。
+ */
+
+:root {
+  --slate-50: oklch(0.985 0.002 247);
+  --slate-100: oklch(0.968 0.004 247);
+  --slate-200: oklch(0.929 0.006 247);
+  --slate-400: oklch(0.72 0.01 247);
+  --slate-600: oklch(0.5 0.012 247);
+  --slate-800: oklch(0.28 0.012 247);
+  --slate-900: oklch(0.2 0.012 247);
+  --blue-500: oklch(0.62 0.19 254);
+  --blue-600: oklch(0.53 0.19 254);
+  --red-500: oklch(0.62 0.2 25);
+  --red-600: oklch(0.55 0.2 25);
+
+  --surface: var(--slate-50);
+  --surface-muted: var(--slate-100);
+  --panel: var(--slate-50);
+  --foreground: var(--slate-900);
+  --muted-foreground: var(--slate-600);
+  --border: var(--slate-200);
+  --primary: var(--blue-600);
+  --primary-hover: var(--blue-500);
+  --primary-foreground: var(--slate-50);
+  --accent: var(--slate-100);
+  --accent-foreground: var(--slate-900);
+  --destructive: var(--red-600);
+  --destructive-hover: var(--red-500);
+  --destructive-foreground: var(--slate-50);
+  --ring: var(--blue-600);
+
+  --radius: 0.5rem;
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --z-panel: 20;
+  --z-toast: 50;
+}
+
+.dark {
+  --surface: var(--slate-900);
+  --surface-muted: var(--slate-800);
+  --panel: var(--slate-900);
+  --foreground: var(--slate-50);
+  --muted-foreground: var(--slate-400);
+  --border: var(--slate-800);
+  --primary: var(--blue-500);
+  --primary-hover: var(--blue-600);
+  --primary-foreground: var(--slate-900);
+  --accent: var(--slate-800);
+  --accent-foreground: var(--slate-50);
+  --destructive: var(--red-500);
+  --destructive-hover: var(--red-600);
+  --destructive-foreground: var(--slate-900);
+  --ring: var(--blue-500);
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-panel: var(--panel);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-ring: var(--ring);
+  --radius-md: var(--radius);
+}
+
+@utility z-panel {
+  z-index: var(--z-panel);
+}
+
+@utility z-toast {
+  z-index: var(--z-toast);
+}
+
+@utility duration-fast {
+  transition-duration: var(--duration-fast);
+}
+
+@utility duration-base {
+  transition-duration: var(--duration-base);
+}
+
+@utility ease-standard {
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}

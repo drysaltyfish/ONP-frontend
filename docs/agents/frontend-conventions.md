@@ -28,7 +28,7 @@
 
 React 下怎么落：hook 返回 `{ data, loading, error, reload, mutate }`；跨路由共享的状态用模块级 store（`useSyncExternalStore` 或轻量自建），不层层透传 Context；每篇文档的协同实例由组件作用域 hook 创建，不进全局单例。
 
-强制机制（计划）：`scripts/check-data-access.mjs` 扫描 `src/**/*.{ts,tsx}`，只放行 `hooks/**` 与 `lib/api.ts`；并入 `pnpm lint`。
+强制机制（已强制）：`scripts/check-data-access.mjs` 扫描 `apps/web/src/**/*.{ts,tsx}`，只放行 `hooks/**` 与 `lib/api.ts`；并入 `pnpm lint`。
 
 反例：页面里 `useEffect(() => { fetch(url) }, [])`；表格组件自己建 WebSocket；组件直接读 `localStorage` 取令牌。
 
@@ -45,7 +45,7 @@ React 下怎么落：hook 返回 `{ data, loading, error, reload, mutate }`；�
 
 React 下怎么落：`tokens.css` 在入口 `import` 一次；第三方组件自带主题时通过 CSS 变量映射到同一套 token，不允许在组件里覆盖色值；若引入生成式组件库，`components/ui/**` 视为豁免但不得手改。
 
-强制机制（计划）：`scripts/check-design-tokens.mjs`，并入 `pnpm lint`。
+强制机制（已强制）：`scripts/check-design-tokens.mjs`，并入 `pnpm lint`。
 
 反例：`style={{ color: "#2563eb" }}`；表格斑马纹写 `bg-gray-100`。
 
@@ -69,8 +69,8 @@ React 下怎么落：长句集中放文案模块（如 `lib/labels.ts`），组�
 
 规则：
 
-- 窄屏按实测宽度分档（bunko 用 480px 一档），宽度小于 400px 的设备必须可用；不依赖 hover 的操作要能在触屏完成。
-- 打印只印正文：收起外壳、浮层与侧栏，展开滚动容器；表格表头每页重复，代码块/引用/图片不跨页断开，正文链接回归正文色。
+- 窄屏（<480px）保留网格：主字段冻结 + 横向滚动，单元格点按 → 底部弹层（编辑、评论、长文本）；筛选/排序/分组/视图切换合并进「视图配置」抽屉；只读原因用点按后的提示条说明，不依赖 hover（见 `docs/adr/0008`）。
+- 表格视图不做浏览器打印，出口是服务端导出（xlsx/csv 异步任务）；记录详情页保留简单 `@media print`。
 - 窄屏与打印是**验收项**：改布局的票必须在「验收」里写这两项怎么验证。
 
 为什么：文档与表格类产品会在手机与打印场景被真实使用。bunko 的 480px 断点、以及「隐藏浮层必须用 `visibility: hidden` 而不是 `display: none`」（否则浮层测量得到 0×0）都是踩出来的。
@@ -107,7 +107,7 @@ React 下怎么落：断点集中定义（CSS 变量或工具类常量）；打�
 
 React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽成纯函数与 hook 测试，用 fake provider，不连真服务端。
 
-强制机制（计划）：CI 的 `pnpm test`；「不做 E2E」由评审核对。
+强制机制（已强制）：`pnpm test`（CI 的 verify job 也跑它）；「不做 E2E」由评审核对。
 
 ## 7. 提交规范
 
@@ -133,7 +133,7 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 
 为什么：bunko 明确写下「本地与 CI 跑同一条命令」，因为分叉的 flag 会造成本地绿、远端红；只跑 main 则让集成分支成为没人检查的地方（ONP-backend 的 CI 注释里记过这一课）。
 
-强制机制（计划）：脚手架落地时建 `.github/workflows/ci.yml`。
+强制机制（已强制）：`.github/workflows/ci.yml` 的 `verify` 与 `image` 两个 job。
 
 ## 9. 类型契约
 
@@ -198,7 +198,6 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 
 ## 14. 还没有决定的事（不要假装已经定了）
 
-- 窄屏与打印的验收口径：表格视图在手机上是否退化为记录卡片、打印只打当前页还是筛选结果全量（调研中）。
 - 1 周 PoC 的结论（只读 1 万行 + 三种字段渲染 + 单格编辑 + 中文 IME + p95）：通过则锁定 `docs/adr/0006`，不通过按其中的翻案条件重开。
 - 第二里程碑协同的实现细节（帧合并节流阈值、断线重放窗口），随 `packages/collab-client` 的契约测试确定。
 - 这些在本仓库出现第一批代码时决定，并记为 ADR；在那之前，任何实现都不得以「约定已经这么写了」为由替它们定案。
