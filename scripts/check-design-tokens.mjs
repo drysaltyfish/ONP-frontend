@@ -12,9 +12,12 @@ const SRC = fileURLToPath(new URL("../apps/web/src", import.meta.url));
 const SKIP_DIRS = new Set(["ui"]);
 const SKIP_FILES = new Set(["styles/tokens.css"]);
 
-const PALETTE = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+const PALETTE =
+  "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
 const paletteClass = new RegExp(
-  "\\b(?:bg|text|border|ring|fill|stroke|from|via|to|divide|shadow|accent|caret|decoration)-(?:" + PALETTE + ")\\-\\d{2,3}\\b",
+  "\\b(?:bg|text|border|ring|fill|stroke|from|via|to|divide|shadow|accent|caret|decoration)-(?:" +
+    PALETTE +
+    ")\\-\\d{2,3}\\b",
   "g",
 );
 
@@ -66,7 +69,11 @@ function walk(dir, from) {
     const rel = from === "" ? entry : from + "/" + entry;
     if (statSync(path).isDirectory()) {
       if (!SKIP_DIRS.has(entry)) found.push(...walk(path, rel));
-    } else if (/\.(ts|tsx|css)$/.test(entry) && !SKIP_FILES.has(rel) && !/\.(test|spec)\.tsx?$/.test(entry)) {
+    } else if (
+      /\.(ts|tsx|css)$/.test(entry) &&
+      !SKIP_FILES.has(rel) &&
+      !/\.(test|spec)\.tsx?$/.test(entry)
+    ) {
       found.push({ path, rel });
     }
   }

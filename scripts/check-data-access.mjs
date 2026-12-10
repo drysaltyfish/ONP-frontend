@@ -67,7 +67,11 @@ function walk(dir, from) {
     const rel = from === "" ? entry : from + "/" + entry;
     if (statSync(path).isDirectory()) {
       if (!SKIP_DIRS.has(entry)) found.push(...walk(path, rel));
-    } else if (/\.(ts|tsx)$/.test(entry) && !SKIP_FILES.has(rel) && !/\.(test|spec)\.tsx?$/.test(entry)) {
+    } else if (
+      /\.(ts|tsx)$/.test(entry) &&
+      !SKIP_FILES.has(rel) &&
+      !/\.(test|spec)\.tsx?$/.test(entry)
+    ) {
       found.push({ path, rel });
     }
   }

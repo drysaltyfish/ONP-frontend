@@ -23,19 +23,28 @@ function argAfter(flag) {
   return index === -1 ? undefined : process.argv[index + 1];
 }
 
-const backend = resolve(argAfter("--from") ?? process.env.ONP_BACKEND_DIR ?? join(ROOT, "..", "ONP-backend"));
+const backend = resolve(
+  argAfter("--from") ?? process.env.ONP_BACKEND_DIR ?? join(ROOT, "..", "ONP-backend"),
+);
 const specPath = join(backend, SPEC_REL);
 const outputPath = join(ROOT, OUTPUT_REL);
 const tmpPath = outputPath + ".tmp.ts";
 
 const specBytes = readFileSync(specPath);
 const specSha = createHash("sha256").update(specBytes).digest("hex");
-const commit = execFileSync("git", ["-C", backend, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-const generatorVersion = JSON.parse(readFileSync(join(ROOT, "node_modules/openapi-typescript/package.json"), "utf8")).version;
+const commit = execFileSync("git", ["-C", backend, "rev-parse", "HEAD"], {
+  encoding: "utf8",
+}).trim();
+const generatorVersion = JSON.parse(
+  readFileSync(join(ROOT, "node_modules/openapi-typescript/package.json"), "utf8"),
+).version;
 
 // 直接用当前 node 跑生成器的 CLI：Windows 上 spawnSync("pnpm.cmd") 会 EINVAL。
 const cli = join(ROOT, "node_modules/openapi-typescript/bin/cli.js");
-execFileSync(process.execPath, [cli, specPath, "--output", tmpPath], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+execFileSync(process.execPath, [cli, specPath, "--output", tmpPath], {
+  cwd: ROOT,
+  stdio: ["ignore", "ignore", "inherit"],
+});
 
 const header = [
   "// 由 scripts/contract-sync.mjs 生成，禁止手改（docs/adr/0002）。",
@@ -53,7 +62,8 @@ rmSync(tmpPath, { force: true });
 
 const outputSha = createHash("sha256").update(readFileSync(outputPath)).digest("hex");
 const lock = {
-  $comment: "契约身份锁：spec 不进仓库，只钉它的哈希与来源（docs/adr/0002）。CI 用 contract-check.mjs 只读校验。",
+  $comment:
+    "契约身份锁：spec 不进仓库，只钉它的哈希与来源（docs/adr/0002）。CI 用 contract-check.mjs 只读校验。",
   source: { repo: REPO_URL, spec_path: SPEC_REL, commit: commit, spec_sha256: specSha },
   generator: { name: "openapi-typescript", version: generatorVersion },
   output: { path: OUTPUT_REL, sha256: outputSha },

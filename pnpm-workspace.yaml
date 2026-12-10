@@ -1,3 +1,9 @@
 packages:
   - "apps/web"
   - "packages/*"
+
+# 依赖自带的 agent skills 一律不链接：批准等于把第三方写的提示词放进每个会话的上下文。
+# 需要技能时放进 ~/.dsh/skills，而不是随依赖进入仓库（见 AGENTS.md 的环境事实）。
+permissions:
+  "@tanstack/react-table":
+    skills: false

@@ -1,22 +1,24 @@
 {
   "name": "onp-frontend",
-  "private": true,
   "version": "0.0.0",
-  "packageManager": "pnpm@12.14.0",
-  "engines": {
-    "node": ">=24"
-  },
+  "private": true,
   "scripts": {
     "dev": "pnpm --filter @onp/web dev",
     "build": "pnpm --filter @onp/web build",
     "typecheck:api": "tsc -p packages/api-types",
-    "lint": "pnpm -r --if-present run lint",
+    "lint": "pnpm -r --if-present run lint && node scripts/check-docs.mjs",
     "test": "pnpm -r --if-present test",
     "contract:sync": "node scripts/contract-sync.mjs",
     "contract:check": "node scripts/contract-check.mjs",
-    "gate": "pnpm lint && pnpm test && pnpm build && pnpm contract:check"
+    "gate": "pnpm lint && pnpm test && pnpm build && pnpm contract:check",
+    "prepare": "node scripts/setup-hooks.mjs",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "openapi-typescript": "^7.13.0"
-  }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.14.0"
 }
