@@ -10,8 +10,8 @@
     "dev": "pnpm --filter @onp/web dev",
     "build": "pnpm --filter @onp/web build",
     "typecheck:api": "tsc -p packages/api-types",
-    "lint": "pnpm --filter @onp/web lint && pnpm typecheck:api",
-    "test": "pnpm --filter @onp/web test",
+    "lint": "pnpm -r --if-present run lint",
+    "test": "pnpm -r --if-present test",
     "contract:sync": "node scripts/contract-sync.mjs",
     "contract:check": "node scripts/contract-check.mjs",
     "gate": "pnpm lint && pnpm test && pnpm build && pnpm contract:check"
