@@ -13,6 +13,9 @@
     "test": "vitest run",
     "typecheck": "tsc -p ."
   },
+  "dependencies": {
+    "yjs": "^13.6.33"
+  },
   "devDependencies": {
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
