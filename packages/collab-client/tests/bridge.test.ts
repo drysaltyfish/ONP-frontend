@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CollabBridge, type BridgeEffect } from "../src/bridge";
+import { CellTextDoc } from "../src/doc";
 import type { ClientFrame, ServerFrame } from "../src/frames";
 import { createMockServer } from "./mock-server";
 
@@ -161,6 +162,58 @@ describe("协同桥的提交侧", () => {
     });
     expect(bridge.state.pending).toEqual([]);
     expect(bridge.status).toBe("conflict");
+  });
+});
+
+describe("协同桥的文本单元格", () => {
+  it("按单元格释放文档，释放后重新取到的是空文档", () => {
+    const bridge = new CollabBridge({ transport: { send: () => {} } });
+    const doc = bridge.textCell(RECORD_ID, FIELD_ID);
+    doc.insert("草稿");
+
+    expect(doc.value).toBe("草稿");
+    expect(bridge.releaseText(RECORD_ID, FIELD_ID)).toBe(true);
+    // 重复释放是安全的空操作，不抛也不影响别人。
+    expect(bridge.releaseText(RECORD_ID, FIELD_ID)).toBe(false);
+
+    const fresh = bridge.textCell(RECORD_ID, FIELD_ID);
+    expect(fresh).not.toBe(doc);
+    expect(fresh.value).toBe("");
+  });
+
+  it("释放只影响这一格，其它格子的文档还在", () => {
+    const bridge = new CollabBridge({ transport: { send: () => {} } });
+    const title = bridge.textCell(RECORD_ID, FIELD_ID);
+    const note = bridge.textCell(RECORD_ID, "note");
+    title.insert("标题");
+    note.insert("备注");
+
+    bridge.releaseText(RECORD_ID, FIELD_ID);
+
+    expect(bridge.textCell(RECORD_ID, "note")).toBe(note);
+    expect(bridge.textCell(RECORD_ID, "note").value).toBe("备注");
+  });
+
+  it("释放后入站文本帧在新建的空文档上重建", () => {
+    const bridge = new CollabBridge({ transport: { send: () => {} } });
+    bridge.textCell(RECORD_ID, FIELD_ID).insert("旧草稿");
+    bridge.releaseText(RECORD_ID, FIELD_ID);
+
+    const source = new CellTextDoc();
+    const updates: string[] = [];
+    source.onUpdate((update) => updates.push(update));
+    source.insert("服务端值");
+
+    const effects = bridge.receive({
+      type: "text_update",
+      record_id: RECORD_ID,
+      field_id: FIELD_ID,
+      update: updates[0] ?? "",
+      seq: 12,
+      version: 5,
+    });
+    expect(effects).toMatchObject([{ kind: "text", recordId: RECORD_ID, fieldId: FIELD_ID }]);
+    expect(bridge.textCell(RECORD_ID, FIELD_ID).value).toBe("服务端值");
   });
 });
 
