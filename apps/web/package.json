@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "lint": "tsc --noEmit && oxlint && oxfmt --check . && node ../../scripts/check-design-tokens.mjs && node ../../scripts/check-data-access.mjs",
+    "lint": "tsc --noEmit && oxlint && oxfmt --check . && node ../../scripts/check-design-tokens.mjs && node ../../scripts/check-data-access.mjs && node ../../scripts/check-layers.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
