@@ -8,10 +8,9 @@
  * 用法：node scripts/lint-staged.mjs [--root <dir>]，`--root` 只给自测夹具用。
  */
 import { execFileSync } from "node:child_process";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const DEFAULT_ROOT = fileURLToPath(new URL("..", import.meta.url));
+import { DEFAULT_ROOT, isMain, parseRoot } from "./tooling.mjs";
 /** oxlint 能处理的扩展名。 */
 const LINTABLE = /\.(ts|tsx|js|mjs|cjs)$/;
 /** oxlint 与 oxfmt 能处理的扩展名之和。 */
@@ -23,17 +22,6 @@ export function planTargets(files) {
     lint: files.filter((file) => LINTABLE.test(file)),
     format: files.filter((file) => FORMATTABLE.test(file)),
   };
-}
-
-function parseRoot(argv) {
-  const index = argv.indexOf("--root");
-  if (index === -1) return DEFAULT_ROOT;
-  const value = argv[index + 1];
-  if (!value) {
-    console.error("--root 需要一个目录参数");
-    process.exit(2);
-  }
-  return resolve(value);
 }
 
 function stagedFiles(root) {
@@ -48,7 +36,7 @@ function stagedFiles(root) {
 }
 
 function main() {
-  const root = parseRoot(process.argv.slice(2));
+  const root = parseRoot(process.argv.slice(2), DEFAULT_ROOT);
   const plan = planTargets(stagedFiles(root));
   if (plan.lint.length === 0 && plan.format.length === 0) {
     console.log("暂存区没有需要 lint 或格式化的文件，跳过检查。");
@@ -82,6 +70,4 @@ function main() {
   );
 }
 
-const entry = process.argv[1] === undefined ? "" : resolve(process.argv[1]).toLowerCase();
-const self = fileURLToPath(import.meta.url).toLowerCase();
-if (entry === self) main();
+if (isMain(import.meta.url)) main();

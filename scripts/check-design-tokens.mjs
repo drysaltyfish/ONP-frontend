@@ -3,12 +3,13 @@
  * 视觉 token 守门：界面代码不写裸色值、调色板类、任意值、裸层级与时长。
  * 唯一样式来源是 src/styles/tokens.css；确需例外时在那一行或上面三行写 design-token-exception: <理由>。
  * 约定见 docs/agents/frontend-conventions.md 第 2 条与 docs/adr/0006。
+ * 用法：node scripts/check-design-tokens.mjs [--root <dir>]，`--root` 只给自测夹具用。
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const SRC = fileURLToPath(new URL("../apps/web/src", import.meta.url));
+import { isMain, parseRoot, stripComments, walkFiles } from "./tooling.mjs";
+
 const SKIP_DIRS = new Set(["ui"]);
 const SKIP_FILES = new Set(["styles/tokens.css"]);
 
@@ -41,65 +42,42 @@ const HINTS = {
   "bare-radius": "圆角用 token 刻度（rounded-sm/md/lg）",
 };
 
-function strip(line, state) {
-  let out = "";
-  let rest = line;
-  for (;;) {
-    if (state.inBlock) {
-      const end = rest.indexOf("*/");
-      if (end === -1) return out;
-      rest = rest.slice(end + 2);
-      state.inBlock = false;
-      continue;
-    }
-    const block = rest.indexOf("/*");
-    const slashes = rest.indexOf("//");
-    if (slashes !== -1 && (block === -1 || slashes < block)) return out + rest.slice(0, slashes);
-    if (block === -1) return out + rest;
-    out += rest.slice(0, block);
-    rest = rest.slice(block + 2);
-    state.inBlock = true;
-  }
+function styleFile(entry, rel) {
+  if (!/\.(ts|tsx|css)$/.test(entry)) return false;
+  if (SKIP_FILES.has(rel)) return false;
+  return !/\.(test|spec)\.tsx?$/.test(entry);
 }
 
-function walk(dir, from) {
-  const found = [];
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    const rel = from === "" ? entry : from + "/" + entry;
-    if (statSync(path).isDirectory()) {
-      if (!SKIP_DIRS.has(entry)) found.push(...walk(path, rel));
-    } else if (
-      /\.(ts|tsx|css)$/.test(entry) &&
-      !SKIP_FILES.has(rel) &&
-      !/\.(test|spec)\.tsx?$/.test(entry)
-    ) {
-      found.push({ path, rel });
-    }
-  }
-  return found;
-}
+export function checkDesignTokens(root) {
+  const src = join(root, "apps", "web", "src");
+  const violations = [];
 
-const violations = [];
-for (const item of walk(SRC, "")) {
-  const lines = readFileSync(item.path, "utf8").split("\n");
-  const state = { inBlock: false };
-  lines.forEach((raw, index) => {
-    const line = strip(raw, state);
-    const context = lines.slice(Math.max(0, index - 3), index + 1).join("\n");
-    if (context.includes("design-token-exception:")) return;
-    for (const rule of RULES) {
-      rule.pattern.lastIndex = 0;
-      if (rule.pattern.test(line)) {
-        violations.push(item.rel + ":" + (index + 1) + " [" + rule.id + "] " + HINTS[rule.id]);
+  for (const item of walkFiles(src, { skipDirs: SKIP_DIRS, match: styleFile })) {
+    const raw = readFileSync(item.path, "utf8");
+    const lines = raw.split("\n");
+    const stripped = stripComments(raw).split("\n");
+    stripped.forEach((line, index) => {
+      const context = lines.slice(Math.max(0, index - 3), index + 1).join("\n");
+      if (context.includes("design-token-exception:")) return;
+      for (const rule of RULES) {
+        rule.pattern.lastIndex = 0;
+        if (rule.pattern.test(line)) {
+          violations.push(item.rel + ":" + (index + 1) + " [" + rule.id + "] " + HINTS[rule.id]);
+        }
       }
-    }
-  });
+    });
+  }
+
+  return { violations };
 }
 
-if (violations.length > 0) {
-  console.error("视觉 token 守门失败：");
-  for (const v of violations) console.error("  " + v);
-  process.exit(1);
+if (isMain(import.meta.url)) {
+  const { violations } = checkDesignTokens(parseRoot(process.argv.slice(2)));
+
+  if (violations.length > 0) {
+    console.error("视觉 token 守门失败：");
+    for (const violation of violations) console.error("  " + violation);
+    process.exit(1);
+  }
+  console.log("视觉 token 守门通过");
 }
-console.log("视觉 token 守门通过");
