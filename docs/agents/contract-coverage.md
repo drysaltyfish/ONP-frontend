@@ -19,9 +19,11 @@
 ## 运行
 
 ```text
-node scripts/contract-coverage.mjs   # 打印覆盖率；账本与生成物不一致时退出 1
-pnpm test                            # 脚本自测（夹具覆盖合成键稳定与缺行）
+pnpm contract:coverage   # 打印覆盖率；账本与生成物不一致时退出 1
+pnpm test                # 脚本自测（夹具覆盖合成键稳定与缺行）
 ```
+
+`pnpm gate` 已包含 `contract:coverage`，因此本地与 CI 用同一条命令核对账本。
 
 输出形如 `覆盖 0/168（已实现 0 / 计划 168 / 阻塞 0）`。**它只打印，不设阈值**：覆盖率下降不让 CI 变红，避免为指标而指标；缺行、多行、无效状态这类「账本坏了」才失败。
 
