@@ -21,7 +21,7 @@ export const queryKeys = {
       : (["records", tableId, "offset", position.offset] as const),
 };
 
-/** 写入成功、冲突或降级后都要重取该表的当前页：失效范围与键在同一处定义。 */
+/** 写入成功、冲突或权限降级后都要重取该表的当前页：失效范围与键在同一处定义。 */
 export function invalidateRecords(client: QueryClient, tableId: string): Promise<void> {
   return client.invalidateQueries({ queryKey: queryKeys.records(tableId) });
 }

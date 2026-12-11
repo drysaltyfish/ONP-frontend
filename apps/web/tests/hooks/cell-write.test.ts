@@ -87,7 +87,7 @@ describe("单格写入", () => {
     queryClient.clear();
   });
 
-  it("403 进入只读降级并带原因，之后不再发出写入", async () => {
+  it("403 触发权限降级并带原因，之后不再发出写入", async () => {
     const forbidden = new ApiError(403, "field.forbidden", "字段不可写");
     const { result, calls, queryClient, unmount } = setup(forbidden);
     await waitFor(() => {
