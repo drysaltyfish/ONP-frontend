@@ -1,42 +1,19 @@
-import { Link } from "react-router";
-
-import { Notice } from "@/components/common/Notice";
-import { Button } from "@/components/ui/button";
 import { useApps } from "@/hooks/useApps";
+
+import { ResourceList } from "@/features/workspace/ResourceList";
 
 /** 应用列表：页面只编排 hooks 与路由（约定第 1 条与 docs/adr/0003）。 */
 export function WorkspacePage() {
   const { apps, loading, error, reload } = useApps();
-  const linked = apps.filter((app): app is typeof app & { id: string } => app.id !== undefined);
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-6 px-4 py-10">
-      <h1 className="text-2xl font-semibold text-foreground">维枢表格</h1>
-      {loading ? <output className="text-sm text-muted-foreground">加载中</output> : null}
-      {!loading && error !== null ? (
-        <div className="flex flex-col items-start gap-2">
-          <Notice tone="destructive" title="加载失败">
-            {error.message}
-          </Notice>
-          <Button variant="outline" size="sm" onClick={reload}>
-            重试
-          </Button>
-        </div>
-      ) : null}
-      {!loading && error === null && linked.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {linked.map((app) => (
-            <li key={app.id}>
-              <Link
-                className="text-sm text-foreground underline-offset-4 hover:underline"
-                to={"/apps/" + encodeURIComponent(app.id) + "/tables"}
-              >
-                {app.name ?? app.id}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </main>
+    <ResourceList
+      title="维枢表格"
+      items={apps}
+      loading={loading}
+      error={error?.message ?? null}
+      onRetry={reload}
+      href={(id) => "/apps/" + encodeURIComponent(id) + "/tables"}
+    />
   );
 }
