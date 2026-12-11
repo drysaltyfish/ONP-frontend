@@ -1,6 +1,10 @@
 /**
- * 黄金样例：ONP-backend 的 docs/api/collab-protocol.md 与 internal/collab 的测试里
- * 真实出现过的服务端帧转录，不是手写的近似。协议改形状时这里先红。
+ * 黄金样例：按 ONP-backend 的帧结构转录的服务端帧——帧类型与必填字段取自
+ * `internal/collab/frames.go`，记录值取自 `internal/records/model.go`，错误文案取自
+ * `internal/collab/session.go`，场景来自协议文档 docs/api/collab-protocol.md 与 `internal/collab` 的测试。
+ *
+ * 转录口径：字段名与结构照后端；前端不消费的字段（`at`、`created_at`、`updated_at`、
+ * `deleted_at`、`fields_omitted`）没有搬进来。协议改形状时这里先红。
  *
  * 每个场景是一串原始 JSON 文本：直接喂给桥，顺带验证 parseServerFrame。
  */
@@ -102,19 +106,24 @@ export const OPS_GAP_FILL =
 /** 协议「序号、补齐与快照」：增量超出保留窗口，先 snapshot_required 再分块快照。 */
 export const SNAPSHOT_REQUIRED = '{"type":"snapshot_required","since":12,"oldest_seq":40}';
 
+/** 快照里的记录就是 records.Record：值是 data 对象，不是 values。 */
 export const SNAPSHOT_CHUNK_ONE =
   '{"type":"snapshot","records":[{"id":"' +
   RECORD_ID +
-  '","values":{"' +
+  '","table_id":"' +
+  TABLE_ID +
+  '","data":{"' +
   FIELD_ID +
-  '":"a"}}],"seq":60,"chunk":1,"total_chunks":2}';
+  '":"a"},"version":1}],"seq":60,"chunk":1,"total_chunks":2}';
 
 export const SNAPSHOT_CHUNK_TWO =
   '{"type":"snapshot","records":[{"id":"' +
   OTHER_RECORD_ID +
-  '","values":{"' +
+  '","table_id":"' +
+  TABLE_ID +
+  '","data":{"' +
   FIELD_ID +
-  '":"b"}}],"seq":60,"chunk":2,"total_chunks":2}';
+  '":"b"},"version":1}],"seq":60,"chunk":2,"total_chunks":2}';
 
 /** 后端测试 TestTwoClientsConvergeOnTheSameCell：并发写入的裁决结果以广播为准。 */
 export const OP_APPLIED_LATER =
@@ -141,9 +150,12 @@ export const CONFLICT_RECORD_DELETED =
   FIELD_ID +
   '","reason":"record_deleted","current_version":4,"current_value":null}';
 
-/** 后端测试 TestUnknownFrameTypeKeepsTheConnection：帧级错误不影响连接。 */
+/**
+ * 后端测试 TestUnknownFrameTypeKeepsTheConnection：帧级错误不影响连接。
+ * message 是后端原文（internal/collab/session.go 的 "unknown frame type" 加上 details.type）。
+ */
 export const ERROR_VALIDATION =
-  '{"type":"error","code":"validation.invalid","message":"未知帧类型：nonsense"}';
+  '{"type":"error","code":"validation.invalid","message":"unknown frame type","details":{"type":"nonsense"}}';
 
 /** 协议「幂等与错误」：带 id 的帧级错误关联到那一条提交。 */
 export const ERROR_WITH_OP_ID =

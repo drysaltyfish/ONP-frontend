@@ -10,6 +10,7 @@ import {
   GOLDEN_SCENARIOS,
   OTHER_RECORD_ID,
   RECORD_ID,
+  TABLE_ID,
   VIEW_ID,
 } from "./fixtures/collab-frames";
 
@@ -126,7 +127,7 @@ describe("协同桥的黄金样例", () => {
         seq: 60,
         chunk: 1,
         totalChunks: 2,
-        records: [{ id: RECORD_ID, values: { [FIELD_ID]: "a" } }],
+        records: [{ id: RECORD_ID, table_id: TABLE_ID, data: { [FIELD_ID]: "a" }, version: 1 }],
         done: false,
       },
     ]);
@@ -138,7 +139,9 @@ describe("协同桥的黄金样例", () => {
         seq: 60,
         chunk: 2,
         totalChunks: 2,
-        records: [{ id: OTHER_RECORD_ID, values: { [FIELD_ID]: "b" } }],
+        records: [
+          { id: OTHER_RECORD_ID, table_id: TABLE_ID, data: { [FIELD_ID]: "b" }, version: 1 },
+        ],
         done: true,
       },
       { kind: "status", status: "ready" },
@@ -164,7 +167,7 @@ describe("协同桥的黄金样例", () => {
     ]);
     expect(step(later!)).toEqual([CELL("c", 9, "c2"), { kind: "status", status: "ready" }]);
     expect(step(error!)).toEqual([
-      { kind: "error", code: "validation.invalid", message: "未知帧类型：nonsense" },
+      { kind: "error", code: "validation.invalid", message: "unknown frame type" },
       { kind: "status", status: "error" },
     ]);
     expect(bridge.state.lastSeq).toBe(13);
