@@ -68,6 +68,13 @@
 - 现象：前端不存 spec、只钉 SHA（见 `docs/adr/0002`），所以「后端契约变了」这件事前端不会自动知道。
 - 建议：后端每次公开契约变更时，在仓库里留一条可引用的记录（里程碑发布说明或 `docs/api/` 的变更段），前端按它触发一次「同步契约」PR。
 
+### G11 操作没有稳定身份（确认缺失·流程）
+
+- 现象：`docs/api/openapi.yaml` 里 `operationId:` 的计数为 0。因此生成物把「操作」这一层退化成空记录类型：`packages/api-types/src/generated.ts:7598` 是 `export type operations = Record<string, never>;`，而 `packages/api-types/src/index.ts:3` 仍然导出了它。
+- 后果：168 个操作（其中 113 个 `x-milestone: true`）在类型层面不可寻址。前端说不清「实现了哪几个操作」；契约 diff 只能读行号；错误码无法按操作映射；缓存键没有稳定标识。
+- 建议：给每个 operation 加 `operationId`，命名形态 `<资源>:<动作>`（例如 `records:batchUpdate`），与 `internal/app/routes_test.go` 的路由双向差集门禁同源。改动一次性、机器可校验，不改变任何端点行为。
+- 降级：前端用「方法 + 路径」合成稳定键。同一份 spec 两次运行得到同一批键，但路径重命名会显示成「删一个、加一个」，正是契约锁想避免的那类漂移。
+
 ## D. 不是缺口，但部署必须知道
 
 - **没有 CORS**：全仓无 `Access-Control-*`，只有 WS 升级放行任意 Origin。前端因此必须与后端同源（反代），不能直连。

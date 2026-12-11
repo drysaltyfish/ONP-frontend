@@ -19,7 +19,7 @@ single-context：`GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/domain.md`。
 
 ### Backend gaps
 
-被后端能力挡住的地方在 `docs/backend-gaps.md`（G1–G10）；向后端提需求前先读它。
+被后端能力挡住的地方在 `docs/backend-gaps.md`（G1–G11）；向后端提需求前先读它。
 
 ### Frontend conventions
 
