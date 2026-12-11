@@ -143,6 +143,7 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 - spec 源文件不入库，只钉 SHA：仓库提交生成产物与 `contract.lock`（源仓库、commit、spec sha256、生成器版本、产物 sha256），CI 只重算产物哈希（见 `docs/adr/0002`）。
 - 同步契约是一次显式 PR（`pnpm contract:sync --from <backend 路径>`），评审看 `contract.lock` 的 diff。
 - 后端契约变更导致前端类型检查失败是**预期行为**，这是契约漂移的探测器；不要改生成物绕过。
+- 覆盖账本：哪些操作已有消费点见 [contract-coverage.md](contract-coverage.md)；契约同步 PR 必须同时更新 `contract-coverage.json`。
 
 为什么：手写类型一定会漂移；把失败当成信号，比当成噪音好。
 
@@ -179,7 +180,7 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 
 - L1 `README.md`：是什么、为什么、快速开始、已知限制、文档导航、License（**必须最后**）。
 - L1 `AGENTS.md`：代理与贡献者的入口，只放摘要与指针。
-- L2 `docs/agents/*.md`：工程约定（本文件、`issue-tracker.md`、`domain.md`、`triage-labels.md`）。
+- L2 `docs/agents/*.md`：工程约定（本文件、`issue-tracker.md`、`domain.md`、`triage-labels.md`、`contract-coverage.md`）。
 - L2 `docs/pitfalls.md`：踩坑与底层机制（第一次真正踩到时创建，不预建空文件）。
 - L3 `docs/adr/`：难以回退的设计决策。
 - L4 `GLOSSARY.md`：领域术语（由 `/domain-modeling` 懒创建）。
