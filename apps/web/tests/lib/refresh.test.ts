@@ -114,6 +114,32 @@ describe("401 单次刷新", () => {
     off();
   });
 
+  it("刷新成功后重放仍 401 时清会话并结束会话", async () => {
+    const ended = vi.fn<() => void>();
+    const off = onSessionEnded(ended);
+    const calls = mockFetch((call) =>
+      call.url === "/v1/auth/refresh"
+        ? jsonResponse(200, { access_token: "access-new", refresh_token: "refresh-new" })
+        : unauthorized(),
+    );
+
+    await expect(apiFetch("/records")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 401,
+      code: "auth.session_expired",
+    });
+
+    // 刷新后重放一次原请求（带新令牌），第二次 401 不再尝试刷新。
+    const records = recordCalls(calls);
+    expect(records).toHaveLength(2);
+    expect(records[1]?.authorization).toBe("Bearer access-new");
+    expect(refreshCalls(calls)).toHaveLength(1);
+    // 会话不可续：清令牌并发一次登出信号（docs/adr/0004 不做静默重试）。
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(getRefreshToken()).toBeNull();
+    off();
+  });
+
   it("单个 401 刷新成功后重放一次并拿到 200 结果", async () => {
     const calls = mockFetch((call) => {
       if (call.url === "/v1/auth/refresh") {
