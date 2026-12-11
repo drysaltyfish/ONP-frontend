@@ -28,7 +28,9 @@
 
 React 下怎么落：hook 返回 `{ data, loading, error, reload, mutate }`；跨路由共享的状态用模块级 store（`useSyncExternalStore` 或轻量自建），不层层透传 Context；每篇文档的协同实例由组件作用域 hook 创建，不进全局单例。
 
-强制机制（已强制）：`scripts/check-data-access.mjs` 扫描 `apps/web/src/**/*.{ts,tsx}`，只放行 `hooks/**` 与 `lib/api.ts`；并入 `pnpm lint`。
+强制机制（已强制）：`scripts/check-data-access.mjs` 扫描 `apps/web/src/**/*.{ts,tsx}`，放行 `hooks/**`（唯一数据源）；
+`lib/api.ts` 只豁免「不要自己发请求」一条规则，浏览器存储另放行 `lib/session.ts`（会话令牌，`docs/adr/0004`）；
+组件从 `lib/api` 只允许导入 `ApiError`，并且不得导入 `yjs` 与 `@onp/collab-client`。并入 `pnpm lint`。
 
 反例：页面里 `useEffect(() => { fetch(url) }, [])`；表格组件自己建 WebSocket；组件直接读 `localStorage` 取令牌。
 
@@ -156,12 +158,12 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 规则：
 
 - 组件文件 PascalCase，hook 文件 `useXxx.ts`，纯函数 camelCase。
-- `@/` 别名在 `tsconfig.json` 的 `paths` 与 `vite.config.ts` 的 `resolve.alias` **成对维护**：只加一边，另一方会静默失败。
+- `@/` 别名在**三处成对维护**：`tsconfig.json` 的 `paths`、`vite.config.ts` 与 `vitest.config.ts` 的 `resolve.alias`，三处必须指向同一目录；只加一边，另一方会静默失败。
 - 类型导入用 `import type`（`verbatimModuleSyntax`）。
 - 若采用生成式组件库，`components/ui/**` 不手改，需要变更就重新生成。
 - `app/` 只放路由与外壳；业务编排进 `features/<domain>/`（见 `docs/adr/0003`）。
 
-强制机制（计划）：`tsc` 与评审；别名成对性可写一条脚本检查（计划）。
+强制机制（已强制）：`tsc` 与评审；`scripts/check-docs.mjs` 比对三处别名指向同一目录，不一致即 `pnpm lint` 失败。
 
 ## 11. 依赖纪律
 
@@ -187,13 +189,14 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 - 文档是权威：实现与文档冲突时先改文档，或按文档修正实现；不要「代码对了，文档以后再说」。
 - 目录、命令、路径变化时，同一提交内更新引用它们的文档。
 
-强制机制（计划）：链接检查脚本（README 与 `docs/` 的相对链接必须可解析）。
+强制机制（已强制）：`scripts/check-docs.mjs`——README 与 `docs/` 的相对链接必须可解析，点名的 `pnpm` 命令必须在根 `package.json` 里存在，ADR 编号连续且文档写的范围与目录一致。
 
 ## 13. 自研网格与 Yjs 的追加约束
 
 1. **只读是数据，不是样式**：只读格由服务端下发的可写性（`docs/backend-gaps.md` G1）与本地权限降级共同决定；渲染层不许用「灰掉」代替未知，未知一律按只读处理并说明原因。
 2. **单元格编辑会话有显式生命周期**：聚焦 → 编辑 → 提交/取消/被拒，一次会话只产生一个提交意图；提交失败要有回滚路径，不能留下半截本地状态。
 3. **Yjs 只覆盖长文本单元格**：`Y.Doc` 的创建与销毁跟编辑会话绑定，不进全局 store；协同连接在第二里程碑才接（`docs/adr/0007`），此前长文本按普通文本提交。
+   会话令牌（access 驻内存、refresh 进 `sessionStorage`）另存在 `lib/session.ts`，它属于数据访问层的存储豁免，不是组件违规，见第 1 条与 `docs/adr/0004`。
 4. **服务端权威不因 CRDT 改变**：权限、字段校验、唯一性、序号仍以后端为准；客户端只负责编辑收敛，不做权限判断，也不把本地推断当成已保存。
 5. **虚拟滚动要为打印与测试留出口**：滚动容器必须能「展开全部行」用于打印与视觉回归，否则打印与快照测试都无从谈起。
 
