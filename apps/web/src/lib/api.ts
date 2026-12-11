@@ -36,12 +36,18 @@ export function parseErrorEnvelope(status: number, body: unknown): ApiError {
 export interface ApiFetchOptions extends RequestInit {
   /** 该请求自身的 401 不触发会话刷新：登录、刷新、登出走这条路。 */
   skipSessionRefresh?: boolean;
+  /** 单次请求上限（毫秒），默认 DEFAULT_TIMEOUT_MS。 */
+  timeoutMs?: number;
 }
 
 const BASE = "/v1";
 const REFRESH_PATH = "/auth/refresh";
-/** 刷新失败后本地合成的错误码：客户端语义，不是后端信封里的 code。 */
+/** 请求默认上限（毫秒）：表格请求不应无限等待。 */
+export const DEFAULT_TIMEOUT_MS = 15_000;
+/** 以下错误码由客户端合成，不是后端信封里的 code。 */
 const SESSION_EXPIRED_CODE = "auth.session_expired";
+const TIMEOUT_CODE = "net.timeout";
+const INVALID_JSON_CODE = "response.invalid_json";
 
 interface TokenPairBody {
   access_token?: string;
@@ -81,7 +87,7 @@ async function requestRefresh(): Promise<boolean> {
   }
 }
 
-async function send(path: string, init: RequestInit): Promise<Response> {
+async function send(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const headers = new Headers(init.headers);
   const body = init.body;
   // FormData 的 content-type 必须由浏览器补 boundary（约定第 1 条的反例里踩过）。
@@ -95,29 +101,68 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   }
   const accessToken = getAccessToken();
   if (accessToken) headers.set("authorization", "Bearer " + accessToken);
-  return fetch(BASE + path, {
-    ...init,
-    body,
-    headers,
-    credentials: "same-origin",
-  });
+
+  // 超时与调用方 signal 合成一个中止信号：超时算失败，调用方主动取消原样抛出。
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const callerSignal = init.signal;
+  const abortFromCaller = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener("abort", abortFromCaller, { once: true });
+  }
+  try {
+    return await fetch(BASE + path, {
+      ...init,
+      body,
+      headers,
+      credentials: "same-origin",
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (timedOut) {
+      throw new ApiError(0, TIMEOUT_CODE, "请求超时（" + timeoutMs + " 毫秒）");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", abortFromCaller);
+  }
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   const text = await response.text();
-  const parsed: unknown = text === "" ? null : JSON.parse(text);
+  let parsed: unknown = null;
+  if (text !== "") {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // 网关的 HTML 错误页与空响应都不是信封：退化成带状态码的 ApiError。
+      if (!response.ok) throw parseErrorEnvelope(response.status, text);
+      throw new ApiError(response.status, INVALID_JSON_CODE, "响应不是合法 JSON");
+    }
+  }
   if (!response.ok) throw parseErrorEnvelope(response.status, parsed);
   return parsed as T;
 }
 
 /** 只重放一次：刷新成功后重发原请求，重发仍 401 就登出，不静默重试。 */
-async function run<T>(path: string, init: RequestInit, mayRefresh: boolean): Promise<T> {
-  const response = await send(path, init);
+async function run<T>(
+  path: string,
+  init: RequestInit,
+  mayRefresh: boolean,
+  timeoutMs: number,
+): Promise<T> {
+  const response = await send(path, init, timeoutMs);
   // 没有 refresh 令牌时没有可续的会话：401 就是原错误，不去碰 /auth/refresh。
   if (response.status === 401 && mayRefresh && getRefreshToken()) {
     const refreshed = await refreshSession();
-    if (refreshed) return run<T>(path, init, false);
+    if (refreshed) return run<T>(path, init, false, timeoutMs);
     clearSession();
     throw new ApiError(401, SESSION_EXPIRED_CODE, "会话已过期，请重新登录");
   }
@@ -125,6 +170,6 @@ async function run<T>(path: string, init: RequestInit, mayRefresh: boolean): Pro
 }
 
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
-  const { skipSessionRefresh, ...init } = options;
-  return run<T>(path, init, !skipSessionRefresh);
+  const { skipSessionRefresh, timeoutMs = DEFAULT_TIMEOUT_MS, ...init } = options;
+  return run<T>(path, init, !skipSessionRefresh, timeoutMs);
 }

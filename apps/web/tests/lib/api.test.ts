@@ -48,3 +48,55 @@ describe("apiFetch", () => {
     spy.mockRestore();
   });
 });
+
+describe("错误映射", () => {
+  it("非 2xx 的非 JSON 响应（网关 HTML）映射成 ApiError，保留状态码", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("<html>502 Bad Gateway</html>", { status: 502 }));
+
+    await expect(apiFetch("/apps")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 502,
+      code: "http_error",
+    });
+    spy.mockRestore();
+  });
+
+  it("2xx 的非 JSON 响应抛出可辨识的 ApiError", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("not-json", { status: 200 }));
+
+    await expect(apiFetch("/apps")).rejects.toMatchObject({
+      name: "ApiError",
+      code: "response.invalid_json",
+    });
+    spy.mockRestore();
+  });
+
+  it("超过可配置上限时映射成 net.timeout", async () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        }),
+    );
+    try {
+      const settled = apiFetch("/records", { timeoutMs: 50 }).then(
+        (value: unknown) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await expect(settled).resolves.toMatchObject({
+        error: { name: "ApiError", status: 0, code: "net.timeout" },
+      });
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+    }
+  });
+});
