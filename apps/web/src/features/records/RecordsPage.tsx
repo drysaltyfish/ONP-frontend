@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { RecordsView } from "@/features/records/RecordsView";
-import { buildRecordsModel } from "@/features/records/model";
+import { toViewModel } from "@/grid/adapters/dto";
+import type { CellCommitIntent } from "@/grid/session";
 import { useCellWrite } from "@/hooks/useCellWrite";
 import { useFields } from "@/hooks/useFields";
 import { useRecords } from "@/hooks/useRecords";
@@ -18,7 +19,7 @@ export function RecordsPage() {
 
   const model = useMemo(
     () =>
-      buildRecordsModel(fields.fields, records.records, {
+      toViewModel(fields.fields, records.records, {
         writeEnabled: trialWrite,
         readOnlyReason: write.readOnlyReason,
       }),
@@ -26,9 +27,8 @@ export function RecordsPage() {
   );
 
   const onCellCommit = useCallback(
-    (recordId: string, fieldId: string, value: string) => {
-      void writeCell(recordId, model.versions.get(recordId), fieldId, value);
-    },
+    (intent: CellCommitIntent) =>
+      writeCell(intent.recordId, model.versions.get(intent.recordId), intent.fieldId, intent.value),
     [model.versions, writeCell],
   );
 
