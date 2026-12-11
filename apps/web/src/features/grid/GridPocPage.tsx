@@ -1,16 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Notice } from "@/components/common/Notice";
-import { Grid } from "@/components/grid/Grid";
 import { Button } from "@/components/ui/button";
 import { useFrameLatency } from "@/features/grid/useFrameLatency";
-import { useMockGrid } from "@/hooks/useMockGrid";
+import { createMockGrid } from "@/grid/adapters/mock";
+import { Grid } from "@/grid/Grid";
 import { percentile } from "@/lib/grid/perf";
 
 const RECORD_COUNT = 10000;
 
 export function GridPocPage() {
-  const { fields, records } = useMockGrid(RECORD_COUNT);
+  const { fields, records } = useMemo(() => createMockGrid(RECORD_COUNT), []);
   const { samples, markScroll, reset } = useFrameLatency();
   const [firstFrameMs, setFirstFrameMs] = useState(0);
 
