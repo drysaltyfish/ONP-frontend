@@ -4,6 +4,7 @@ import { createElement } from "react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
+import type { CellCommitResult } from "@/grid/types";
 import { useCellWrite } from "@/hooks/useCellWrite";
 import { useRecords } from "@/hooks/useRecords";
 import { type ApiTransport, TransportProvider } from "@/hooks/transport";
@@ -69,12 +70,12 @@ describe("单格写入", () => {
     });
     const before = calls.filter((call) => call.method === "GET").length;
 
-    let ok = true;
+    let outcome: CellCommitResult | null = null;
     await act(async () => {
-      ok = await result.current.write.writeCell("rec-1", 3, "title", "改后");
+      outcome = await result.current.write.writeCell("rec-1", 3, "title", "改后");
     });
 
-    expect(ok).toBe(false);
+    expect(outcome).toEqual({ ok: false, reason: "记录已被他人修改" });
     expect(result.current.write.conflict).toBe("记录已被他人修改");
     expect(result.current.write.readOnlyReason).toBeNull();
     const patch = calls.find((call) => call.method === "PATCH");
@@ -102,12 +103,12 @@ describe("单格写入", () => {
     expect(result.current.write.conflict).toBeNull();
     const patchesAfterFirst = calls.filter((call) => call.method === "PATCH").length;
 
-    let second = true;
+    let second: CellCommitResult | null = null;
     await act(async () => {
       second = await result.current.write.writeCell("rec-1", 3, "title", "再改");
     });
 
-    expect(second).toBe(false);
+    expect(second).toEqual({ ok: false, reason: "字段不可写" });
     expect(calls.filter((call) => call.method === "PATCH").length).toBe(patchesAfterFirst);
 
     unmount();

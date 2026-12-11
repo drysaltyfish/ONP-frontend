@@ -2,12 +2,14 @@
  * 单格写入：REST + version 乐观锁（票面「写入走 REST + version 乐观锁」）。
  * 409 视作冲突：提示并重取当前页；403 视作权限拒绝：触发权限降级，后续写入不再发出（G1 的预留路径）。
  * 其它失败只报告，不推测权限：只读是服务端 403 教出来的，不是客户端猜出来的。
+ * 返回值是网格接缝上的 CellCommitResult（grid/types.ts），失败原因回给编辑会话，草稿不丢。
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { paths } from "@onp/api-types";
 
 import { useTransport } from "@/hooks/transport";
+import type { CellCommitResult } from "@/grid/types";
 import { asApiError } from "@/lib/api";
 import type { RecordWrite } from "@/lib/contract";
 import { invalidateRecords } from "@/lib/queryKeys";
@@ -21,7 +23,7 @@ export interface CellWriteState {
     version: number | undefined,
     fieldId: string,
     value: string,
-  ) => Promise<boolean>;
+  ) => Promise<CellCommitResult>;
   conflict: string | null;
   readOnlyReason: string | null;
   error: string | null;
@@ -42,12 +44,13 @@ export function useCellWrite(tableId: string): CellWriteState {
       version: number | undefined,
       fieldId: string,
       value: string,
-    ): Promise<boolean> => {
-      if (readOnlyReason !== null) return false;
+    ): Promise<CellCommitResult> => {
+      if (readOnlyReason !== null) return { ok: false, reason: readOnlyReason };
       if (version === undefined) {
-        setError("记录缺少版本号，无法提交");
+        const reason = "记录缺少版本号，无法提交";
+        setError(reason);
         await invalidateRecords(queryClient, tableId);
-        return false;
+        return { ok: false, reason };
       }
       setPending(true);
       setConflict(null);
@@ -59,23 +62,23 @@ export function useCellWrite(tableId: string): CellWriteState {
           { method: "PATCH", body: JSON.stringify(body) },
         );
         await invalidateRecords(queryClient, tableId);
-        return true;
+        return { ok: true };
       } catch (rawError) {
         const apiError = asApiError(rawError);
         if (apiError.status === 409) {
           setConflict(apiError.message);
           await invalidateRecords(queryClient, tableId);
-          return false;
+          return { ok: false, reason: apiError.message };
         }
         if (apiError.status === 403) {
           setReadOnlyReason(apiError.message);
           await invalidateRecords(queryClient, tableId);
-          return false;
+          return { ok: false, reason: apiError.message };
         }
-        // 其它失败也要重取：网格的乐观覆盖需要回到服务端值，不能留下「看起来已保存」的假象。
+        // 其它失败也要重取：网格的乐观显示需要回到服务端值，不能留下「看起来已保存」的假象。
         setError(apiError.message);
         await invalidateRecords(queryClient, tableId);
-        return false;
+        return { ok: false, reason: apiError.message };
       } finally {
         setPending(false);
       }
