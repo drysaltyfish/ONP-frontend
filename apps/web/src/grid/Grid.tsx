@@ -2,21 +2,34 @@
 // aria-readonly 在 ARIA 1.2 中属于 gridcell，oxlint 的规则表尚未覆盖这一点。
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/role-supports-aria-props */
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 
+import { writeAccess } from "./access";
 import { CellContent } from "./CellContent";
 import { moveSelection, type CellPosition } from "./selection";
-import type { CellViewField, CellViewRecord } from "./types";
+import {
+  draftOf,
+  editingCell,
+  IDLE_EDIT_SESSION,
+  isEditingSession,
+  reduceEditSession,
+  rejectionOf,
+  type CellCommitIntent,
+  type EditCommand,
+  type EditSessionState,
+  type EditStep,
+} from "./session";
+import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
 
 const ROW_HEIGHT = 36;
 const OVERSCAN = 8;
 const VIEWPORT_HEIGHT = 480;
+/** 视图模型没给宽度时的默认列宽；具体字段的宽度属于视图模型，不属于内核。 */
 const DEFAULT_COLUMN_WIDTH = 200;
-const COLUMN_WIDTHS: Record<string, number> = { title: 280, status: 140, due: 160, note: 260 };
 
 function columnWidth(field: CellViewField): number {
-  return COLUMN_WIDTHS[field.id] ?? DEFAULT_COLUMN_WIDTH;
+  return field.width ?? DEFAULT_COLUMN_WIDTH;
 }
 
 function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
@@ -29,21 +42,77 @@ function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
   return { row, col };
 }
 
+function rejectionReason(error: unknown): string {
+  return error instanceof Error && error.message !== "" ? error.message : "提交失败：未知原因";
+}
+
+export type CellCommitHandler = (
+  intent: CellCommitIntent,
+) => void | CellCommitResult | Promise<void | CellCommitResult>;
+
 export interface GridProps {
   fields: CellViewField[];
   records: CellViewRecord[];
+  /** 提交意图的唯一出口；数据层由调用方决定怎么回写（grid-kernel spec 的 User Story 4）。 */
+  onCellCommit: CellCommitHandler;
   onScrollSample?: () => void;
-  /** 提交一个单元格：有回调时由数据层写入，本地覆盖只负责乐观显示。 */
-  onCommit?: (recordId: string, fieldId: string, value: string) => void;
+  /** 网格的无障碍名称；内核不认识具体产物，默认用中性文案。 */
+  label?: string;
 }
 
-export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
+export function Grid({
+  fields,
+  records,
+  onCellCommit,
+  onScrollSample,
+  label = "维枢表格",
+}: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const gridId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [position, setPosition] = useState<CellPosition>({ row: 0, col: 0 });
-  const [editing, setEditing] = useState<CellPosition | null>(null);
-  const [draft, setDraft] = useState("");
-  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [session, setSession] = useState<EditSessionState>(IDLE_EDIT_SESSION);
+  // 会话命令经常连着发（聚焦 → 进入编辑、提交 → 接受），setState 的异步性不能参与决策，
+  // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
+  const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
+
+  const dispatch = useCallback((command: EditCommand): EditStep => {
+    const step = reduceEditSession(sessionRef.current, command);
+    sessionRef.current = step.state;
+    setSession(step.state);
+    return step;
+  }, []);
+
+  const settle = useCallback(
+    (intent: CellCommitIntent) => {
+      let outcome: void | CellCommitResult | Promise<void | CellCommitResult>;
+      try {
+        outcome = onCellCommit(intent);
+      } catch (error) {
+        dispatch({ type: "reject", reason: rejectionReason(error) });
+        return;
+      }
+      if (outcome instanceof Promise) {
+        void outcome.then(
+          (result) => {
+            if (result !== undefined && !result.ok) {
+              dispatch({ type: "reject", reason: result.reason });
+              return;
+            }
+            dispatch({ type: "accept" });
+          },
+          (error: unknown) => dispatch({ type: "reject", reason: rejectionReason(error) }),
+        );
+        return;
+      }
+      if (outcome !== undefined && !outcome.ok) {
+        dispatch({ type: "reject", reason: outcome.reason });
+        return;
+      }
+      dispatch({ type: "accept" });
+    },
+    [dispatch, onCellCommit],
+  );
 
   const bounds = useMemo(
     () => ({ rowCount: records.length, colCount: fields.length }),
@@ -61,47 +130,26 @@ export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
     initialRect: { width: 900, height: VIEWPORT_HEIGHT },
   });
 
-  const readOnlyReason = useCallback(
-    (record: CellViewRecord, field: CellViewField): string | undefined => {
-      return record.rowReadOnlyReason ?? field.readOnlyReason;
-    },
-    [],
-  );
-
-  const valueOf = useCallback(
-    (record: CellViewRecord, field: CellViewField): string => {
-      return overrides[record.id + ":" + field.id] ?? record.values[field.id] ?? "";
-    },
-    [overrides],
-  );
-
   const beginEdit = useCallback(
     (next: CellPosition) => {
-      const record = records[next.row];
-      const field = fields[next.col];
-      if (!record || !field) return;
-      if (readOnlyReason(record, field)) return;
-      setEditing(next);
-      setDraft(valueOf(record, field));
+      dispatch({ type: "focus", record: records[next.row], field: fields[next.col] });
+      dispatch({ type: "begin" });
     },
-    [fields, readOnlyReason, records, valueOf],
+    [dispatch, fields, records],
   );
 
   const commitEdit = useCallback(() => {
-    if (!editing) return;
-    const record = records[editing.row];
-    const field = fields[editing.col];
-    setEditing(null);
-    if (!record || !field) return;
-    setOverrides((previous) => ({ ...previous, [record.id + ":" + field.id]: draft }));
-    onCommit?.(record.id, field.id, draft);
-  }, [draft, editing, fields, onCommit, records]);
+    const step = dispatch({ type: "submit" });
+    if (step.intent !== null) settle(step.intent);
+  }, [dispatch, settle]);
 
-  const cancelEdit = useCallback(() => setEditing(null), []);
+  const cancelEdit = useCallback(() => {
+    dispatch({ type: "cancel" });
+  }, [dispatch]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (editing) return;
+      if (session.phase === "editing" || session.phase === "submitting") return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setPosition((current) => moveSelection(current, { row: 1, col: 0 }, bounds));
@@ -127,18 +175,25 @@ export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
         beginEdit(position);
       }
     },
-    [beginEdit, bounds, editing, position],
+    [beginEdit, bounds, position, session.phase],
   );
 
-  const handleClick = useCallback((event: MouseEvent<HTMLDivElement>) => {
-    const cell = cellFromEvent(event);
-    if (cell !== null) setPosition(cell);
-  }, []);
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const cell = cellFromEvent(event);
+      if (cell === null) return;
+      setPosition(cell);
+      dispatch({ type: "focus", record: records[cell.row], field: fields[cell.col] });
+    },
+    [dispatch, fields, records],
+  );
 
   const handleDoubleClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const cell = cellFromEvent(event);
-      if (cell !== null) beginEdit(cell);
+      if (cell === null) return;
+      setPosition(cell);
+      beginEdit(cell);
     },
     [beginEdit],
   );
@@ -148,13 +203,8 @@ export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
   }, [position.row, virtualizer]);
 
   useEffect(() => {
-    if (editing !== null) inputRef.current?.focus();
-  }, [editing]);
-
-  // 记录换了一页或被重取时丢弃本地覆盖：服务端数据才是权威（写入失败后也靠这条回滚）。
-  useEffect(() => {
-    setOverrides({});
-  }, [records]);
+    if (isEditingSession(session)) inputRef.current?.focus();
+  }, [session]);
 
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
@@ -173,7 +223,7 @@ export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
       role="grid"
       aria-rowcount={records.length + 1}
       aria-colcount={fields.length}
-      aria-label="维枢表格 PoC"
+      aria-label={label}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onClick={handleClick}
@@ -212,35 +262,57 @@ export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
               style={{ height: item.size, transform: "translateY(" + item.start + "px)" }}
             >
               {fields.map((field, colIndex) => {
-                const reason = readOnlyReason(record, field);
+                const access = writeAccess(record, field);
                 const isSelected = position.row === item.index && position.col === colIndex;
-                const isEditing = editing?.row === item.index && editing.col === colIndex;
-                const value = valueOf(record, field);
+                // 会话选择器是「这一格正在被编辑吗」的唯一来源，Grid 不自己读相位。
+                const active = editingCell(session);
+                const isActive =
+                  active !== null && active.recordId === record.id && active.fieldId === field.id;
+                const isEditing = isActive && session.phase === "editing";
+                const isSubmitting = isActive && session.phase === "submitting";
+                // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条第 1 款）。
+                const rejection = rejectionOf(session);
+                const description =
+                  isActive && rejection !== null
+                    ? rejection
+                    : access.writable
+                      ? null
+                      : access.reason;
+                const descriptionId =
+                  description === null
+                    ? undefined
+                    : gridId + "-cell-" + item.index + "-" + colIndex;
                 return (
                   <div
                     key={field.id}
                     role="gridcell"
                     aria-colindex={colIndex + 1}
                     aria-selected={isSelected}
-                    aria-readonly={reason !== undefined}
-                    title={reason}
+                    aria-readonly={!access.writable}
+                    aria-describedby={descriptionId}
                     data-row={item.index}
                     data-col={colIndex}
                     tabIndex={-1}
                     className={
                       "flex shrink-0 items-center border-b border-r border-border px-3 text-sm " +
-                      (reason ? "bg-surface-muted text-muted-foreground " : "") +
+                      (access.writable ? "" : "bg-surface-muted text-muted-foreground ") +
                       (isSelected ? "ring-2 ring-inset ring-ring" : "")
                     }
                     style={{ width: columnWidth(field) }}
                   >
-                    {isEditing ? (
+                    {description === null ? null : (
+                      <span id={descriptionId} className="sr-only">
+                        {description}
+                      </span>
+                    )}
+                    {isEditing || isSubmitting ? (
                       <input
                         ref={inputRef}
                         aria-label={field.name + " 编辑"}
                         className="w-full bg-surface px-1 text-sm text-foreground"
-                        value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
+                        disabled={isSubmitting}
+                        value={draftOf(session)}
+                        onChange={(event) => dispatch({ type: "input", value: event.target.value })}
                         onBlur={commitEdit}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
@@ -254,7 +326,7 @@ export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
                         }}
                       />
                     ) : (
-                      <CellContent field={field} value={value} />
+                      <CellContent field={field} value={record.values[field.id] ?? ""} />
                     )}
                   </div>
                 );
