@@ -59,7 +59,8 @@ describe("RecordsView", () => {
         })}
       />,
     );
-    expect(screen.getByText(reason)).toBeTruthy();
+    // 提示条与单元格的可读描述各有一份原因，按角色定位提示条本身。
+    expect(screen.getByRole("status")).toHaveTextContent(reason);
     expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "true");
   });
 });
