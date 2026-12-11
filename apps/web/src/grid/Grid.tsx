@@ -17,7 +17,7 @@ import {
   type EditSessionState,
   type EditStep,
 } from "./session";
-import type { CellViewField, CellViewRecord } from "./types";
+import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
 
 const ROW_HEIGHT = 36;
 const OVERSCAN = 8;
@@ -42,9 +42,6 @@ function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
 function rejectionReason(error: unknown): string {
   return error instanceof Error && error.message !== "" ? error.message : "提交失败：未知原因";
 }
-
-/** 提交结果：调用方写成功可返回空，失败返回原因；异步写回交给 Promise。 */
-export type CellCommitResult = { ok: true } | { ok: false; reason: string };
 
 export type CellCommitHandler = (
   intent: CellCommitIntent,

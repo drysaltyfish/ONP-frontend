@@ -4,7 +4,8 @@ import { createElement } from "react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
-import { useCellWrite, type CellWriteResult } from "@/hooks/useCellWrite";
+import type { CellCommitResult } from "@/grid/types";
+import { useCellWrite } from "@/hooks/useCellWrite";
 import { useRecords } from "@/hooks/useRecords";
 import { type ApiTransport, TransportProvider } from "@/hooks/transport";
 import { ApiError } from "@/lib/api";
@@ -69,7 +70,7 @@ describe("单格写入", () => {
     });
     const before = calls.filter((call) => call.method === "GET").length;
 
-    let outcome: CellWriteResult | null = null;
+    let outcome: CellCommitResult | null = null;
     await act(async () => {
       outcome = await result.current.write.writeCell("rec-1", 3, "title", "改后");
     });
@@ -102,7 +103,7 @@ describe("单格写入", () => {
     expect(result.current.write.conflict).toBeNull();
     const patchesAfterFirst = calls.filter((call) => call.method === "PATCH").length;
 
-    let second: CellWriteResult | null = null;
+    let second: CellCommitResult | null = null;
     await act(async () => {
       second = await result.current.write.writeCell("rec-1", 3, "title", "再改");
     });

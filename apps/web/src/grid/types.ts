@@ -20,3 +20,9 @@ export interface CellViewRecord {
   /** 行级只读原因；它与字段级原因各自独立，合并规则属于判定函数。 */
   rowReadOnlyReason?: string;
 }
+
+/**
+ * 一次提交的结果：写成功不带原因，被拒时带回可显示的原因（13 条约定第 2 款的回滚路径）。
+ * 网格与数据访问层共用这一个形状——两边各写一份会漂成两种「被拒」语义。
+ */
+export type CellCommitResult = { ok: true } | { ok: false; reason: string };
