@@ -1,5 +1,7 @@
 /**
- * 单格写入：REST + version 乐观锁。冲突与权限降级在下一条提交补齐。
+ * 单格写入：REST + version 乐观锁（票面「写入走 REST + version 乐观锁」）。
+ * 409 视作冲突：提示并重取当前页；403 视作权限拒绝：进入只读降级，后续写入不再发出（G1 的预留路径）。
+ * 其它失败只报告，不推测权限：只读是服务端 403 教出来的，不是客户端猜出来的。
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
@@ -29,6 +31,8 @@ export interface CellWriteState {
 export function useCellWrite(tableId: string): CellWriteState {
   const transport = useTransport();
   const queryClient = useQueryClient();
+  const [conflict, setConflict] = useState<string | null>(null);
+  const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -39,12 +43,14 @@ export function useCellWrite(tableId: string): CellWriteState {
       fieldId: string,
       value: string,
     ): Promise<boolean> => {
+      if (readOnlyReason !== null) return false;
       if (version === undefined) {
         setError("记录缺少版本号，无法提交");
         await invalidateRecords(queryClient, tableId);
         return false;
       }
       setPending(true);
+      setConflict(null);
       setError(null);
       const body: RecordWrite = { data: { [fieldId]: value }, version };
       try {
@@ -55,15 +61,27 @@ export function useCellWrite(tableId: string): CellWriteState {
         await invalidateRecords(queryClient, tableId);
         return true;
       } catch (rawError) {
-        setError(asApiError(rawError).message);
+        const apiError = asApiError(rawError);
+        if (apiError.status === 409) {
+          setConflict(apiError.message);
+          await invalidateRecords(queryClient, tableId);
+          return false;
+        }
+        if (apiError.status === 403) {
+          setReadOnlyReason(apiError.message);
+          await invalidateRecords(queryClient, tableId);
+          return false;
+        }
+        // 其它失败也要重取：网格的乐观覆盖需要回到服务端值，不能留下「看起来已保存」的假象。
+        setError(apiError.message);
         await invalidateRecords(queryClient, tableId);
         return false;
       } finally {
         setPending(false);
       }
     },
-    [queryClient, tableId, transport],
+    [queryClient, readOnlyReason, tableId, transport],
   );
 
-  return { writeCell, conflict: null, readOnlyReason: null, error, pending };
+  return { writeCell, conflict, readOnlyReason, error, pending };
 }
