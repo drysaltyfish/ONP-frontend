@@ -169,7 +169,11 @@ async function run<T>(
   // 没有 refresh 令牌时没有可续的会话：401 就是原错误，不去碰 /auth/refresh。
   if (response.status === 401 && mayRefresh && getRefreshToken()) {
     const refreshed = await refreshSession();
-    if (refreshed) return run<T>(path, init, false, timeoutMs);
+    if (refreshed) {
+      const replayed = await send(path, init, timeoutMs);
+      // 换过新令牌仍被拒：会话不可续，与刷新失败同一条出口——清会话、发一次登出信号。
+      if (replayed.status !== 401) return parseResponse<T>(replayed);
+    }
     clearSession();
     throw new ApiError(401, SESSION_EXPIRED_CODE, "会话已过期，请重新登录");
   }
