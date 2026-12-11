@@ -28,6 +28,8 @@
 
 React 下怎么落：hook 返回 `{ data, loading, error, reload, mutate }`；跨路由共享的状态用模块级 store（`useSyncExternalStore` 或轻量自建），不层层透传 Context；每篇文档的协同实例由组件作用域 hook 创建，不进全局单例。
 
+本条的目录归属按 [ADR-0003](../adr/0003-workspace-and-directory-boundaries.md) 的裁决：`hooks/` 与 `lib/` 是数据访问层，天然跨域共享，「两个消费者」规则只约束 `components/`。
+
 强制机制（已强制）：`scripts/check-data-access.mjs` 扫描 `apps/web/src/**/*.{ts,tsx}`，放行 `hooks/**`（唯一数据源）；
 `lib/api.ts` 只豁免「不要自己发请求」一条规则，浏览器存储另放行 `lib/session.ts`（会话令牌，`docs/adr/0004`）；
 组件从 `lib/api` 只允许导入 `ApiError`，并且不得导入 `yjs` 与 `@onp/collab-client`。并入 `pnpm lint`。
