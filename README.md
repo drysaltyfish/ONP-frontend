@@ -7,7 +7,7 @@ ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格�
 [![Yjs](https://img.shields.io/badge/Yjs-CRDT-1F2937)](https://yjs.dev)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 
-**当前状态：脚手架、工具链与契约链路已就位，首屏业务功能未开始。** `pnpm install / lint / test / build / gate / contract:check` 都能跑；表格内核与协同按里程碑推进。
+**当前状态：脚手架、契约链路与网格内核已就位；第一条纵向切片已打通（登录 → 应用与表 → 记录分页 → 单格写入）。** `pnpm install / lint / test / build / gate / contract:check` 都能跑；协同只到桥与协议层，尚未接线。
 
 ## 为什么（Why）
 
@@ -114,7 +114,7 @@ nginx/           反代模板（容器启动时注入 API_UPSTREAM）
 
 ## 已知限制与现在不做什么
 
-- **没有业务功能**：只有脚手架、守门脚本、CI、契约类型、网格内核与协同协议层；真正的表格功能与实时协同还没落地。
+- **业务功能只到第一条纵向切片**：登录、应用与表列表、记录分页、单格写入（含 403 权限降级与 409 冲突）；视图、筛选排序、评论、历史、导入导出都还没有。
 - **没有许可证**：见文末 License。
 - 暂不做：移动端原生外壳、离线优先（无 IndexedDB 持久化）、i18n 框架、SSR、服务端渲染、端到端自动化测试。
 - 网格内核只覆盖文本/单选/日期三种字段、单格编辑与虚拟滚动；排序、分组、筛选、粘贴矩阵与协同都不在里面。浏览器内的 p95 与中文输入法表现需要人工实测，测试只覆盖纯逻辑与组件契约。
