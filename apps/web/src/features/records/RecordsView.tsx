@@ -1,11 +1,11 @@
-import { Grid } from "@/components/grid/Grid";
 import { Notice } from "@/components/common/Notice";
 import { Button } from "@/components/ui/button";
-import type { GridField, GridRecord } from "@/features/grid/types";
+import { Grid, type CellCommitHandler } from "@/grid/Grid";
+import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 export interface RecordsViewProps {
-  fields: GridField[];
-  records: GridRecord[];
+  fields: CellViewField[];
+  records: CellViewRecord[];
   loading: boolean;
   error: string | null;
   empty: boolean;
@@ -17,7 +17,7 @@ export interface RecordsViewProps {
   onRetry: () => void;
   onNextPage: () => void;
   hasNext: boolean;
-  onCellCommit: (recordId: string, fieldId: string, value: string) => void;
+  onCellCommit: CellCommitHandler;
 }
 
 /** 记录页的展示壳：只接收数据与回调（约定第 1 条），加载 / 错误 / 空三态都在这里。 */
@@ -83,7 +83,7 @@ export function RecordsView({
           下一页
         </Button>
       </div>
-      <Grid fields={fields} records={records} onCommit={onCellCommit} />
+      <Grid fields={fields} records={records} onCellCommit={onCellCommit} />
     </div>
   );
 }

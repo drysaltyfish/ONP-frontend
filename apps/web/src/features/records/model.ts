@@ -3,7 +3,7 @@
  * 可写性后端仍未下发（docs/backend-gaps.md G1）：默认按只读；只有用户显式试写、
  * 或服务端用 403 明确拒绝后，才带上只读原因。
  */
-import type { GridField, GridRecord } from "@/features/grid/types";
+import type { CellViewField, CellViewRecord } from "@/grid/types";
 import type { Field, RecordRow } from "@/lib/contract";
 
 export const UNKNOWN_WRITABILITY_REASON = "可写性未下发（G1）：暂按只读";
@@ -17,12 +17,12 @@ export interface RecordsModelOptions {
 }
 
 export interface RecordsModel {
-  fields: GridField[];
-  records: GridRecord[];
+  fields: CellViewField[];
+  records: CellViewRecord[];
   versions: Map<string, number | undefined>;
 }
 
-function kindOf(field: Field): GridField["kind"] {
+function kindOf(field: Field): CellViewField["kind"] {
   if (field.type === "date") return "date";
   if (field.type === "single_select") return "select";
   return "text";
@@ -70,7 +70,7 @@ export function buildRecordsModel(
   const tableReason =
     options.readOnlyReason ?? (options.writeEnabled ? undefined : UNKNOWN_WRITABILITY_REASON);
 
-  const gridFields: GridField[] = columns.map((field) => ({
+  const viewFields: CellViewField[] = columns.map((field) => ({
     id: field.id,
     name: field.name ?? field.id,
     kind: kindOf(field),
@@ -78,10 +78,10 @@ export function buildRecordsModel(
     readOnlyReason: fieldReadOnlyReason(field, options.writeEnabled, tableReason),
   }));
 
-  const gridRecords: GridRecord[] = records.map((record, index) => ({
+  const viewRecords: CellViewRecord[] = records.map((record, index) => ({
     id: record.id ?? "row-" + index,
-    cells: Object.fromEntries(
-      gridFields.map((field) => [field.id, cellText(record.data?.[field.id])]),
+    values: Object.fromEntries(
+      viewFields.map((field) => [field.id, cellText(record.data?.[field.id])]),
     ),
     rowReadOnlyReason: tableReason,
   }));
@@ -91,5 +91,5 @@ export function buildRecordsModel(
     if (record.id !== undefined) versions.set(record.id, record.version);
   }
 
-  return { fields: gridFields, records: gridRecords, versions };
+  return { fields: viewFields, records: viewRecords, versions };
 }

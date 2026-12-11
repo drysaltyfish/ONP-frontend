@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Notice } from "@/components/common/Notice";
-import { Grid } from "@/components/grid/Grid";
 import { Button } from "@/components/ui/button";
 import { useFrameLatency } from "@/features/grid/useFrameLatency";
-import { useMockGrid } from "@/hooks/useMockGrid";
+import { useGridRecordStore } from "@/features/grid/useGridRecordStore";
+import { createMockGrid } from "@/grid/adapters/mock";
+import { Grid } from "@/grid/Grid";
 import { percentile } from "@/lib/grid/perf";
 
 const RECORD_COUNT = 10000;
 
 export function GridPocPage() {
-  const { fields, records } = useMockGrid(RECORD_COUNT);
+  const mock = useMemo(() => createMockGrid(RECORD_COUNT), []);
+  const { records, commit } = useGridRecordStore(mock.records);
   const { samples, markScroll, reset } = useFrameLatency();
   const [firstFrameMs, setFirstFrameMs] = useState(0);
 
@@ -42,7 +44,12 @@ export function GridPocPage() {
           重置样本
         </Button>
       </div>
-      <Grid fields={fields} records={records} onScrollSample={markScroll} />
+      <Grid
+        fields={mock.fields}
+        records={records}
+        onCellCommit={commit}
+        onScrollSample={markScroll}
+      />
     </main>
   );
 }

@@ -55,7 +55,7 @@ describe("RecordsView", () => {
           fields: [
             { id: "title", name: "标题", kind: "text", options: [], readOnlyReason: reason },
           ],
-          records: [{ id: "rec-1", cells: { title: "第一条" } }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
     );

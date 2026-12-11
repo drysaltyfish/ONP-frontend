@@ -1,12 +1,46 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
 
-import { Grid } from "@/components/grid/Grid";
-import { createMockRecords, MOCK_FIELDS } from "@/lib/grid/mock";
+import { Grid } from "@/grid/Grid";
+import { createMockRecords, MOCK_FIELDS } from "@/grid/adapters/mock";
+import type { CellCommitIntent } from "@/grid/session";
+import type { CellViewRecord } from "@/grid/types";
+
+const noop = () => {};
+
+function applyIntent(records: CellViewRecord[], intent: CellCommitIntent): CellViewRecord[] {
+  return records.map((record) =>
+    record.id === intent.recordId
+      ? { ...record, values: { ...record.values, [intent.fieldId]: intent.value } }
+      : record,
+  );
+}
+
+/** 受控夹具：提交意图写回 records，等价于 PoC 页的本地 store。 */
+function ControlledGrid({
+  initialRecords,
+  onIntent,
+}: {
+  initialRecords: CellViewRecord[];
+  onIntent?: (intent: CellCommitIntent) => void;
+}) {
+  const [records, setRecords] = useState(initialRecords);
+  return (
+    <Grid
+      fields={MOCK_FIELDS}
+      records={records}
+      onCellCommit={(intent) => {
+        onIntent?.(intent);
+        setRecords((previous) => applyIntent(previous, intent));
+      }}
+    />
+  );
+}
 
 describe("Grid", () => {
   it("渲染表头与虚拟化行，而不是全量行", () => {
-    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(50)} />);
+    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(50)} onCellCommit={noop} />);
     const grid = screen.getByRole("grid");
     expect(grid).toHaveAttribute("aria-rowcount", "51");
     expect(grid).toHaveAttribute("aria-colcount", "4");
@@ -18,14 +52,15 @@ describe("Grid", () => {
   });
 
   it("字段级只读格带 aria-readonly，可写格不带", () => {
-    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(3)} />);
+    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(3)} onCellCommit={noop} />);
     const cells = screen.getAllByRole("gridcell");
     expect(cells[0]).toHaveAttribute("aria-readonly", "false");
     expect(cells[3]).toHaveAttribute("aria-readonly", "true");
   });
 
-  it("Enter 进入编辑，提交后本地值更新", () => {
-    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(3)} />);
+  it("Enter 进入编辑，提交后由调用方回写可见", () => {
+    const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
+    render(<ControlledGrid initialRecords={createMockRecords(3)} onIntent={onIntent} />);
     const grid = screen.getByRole("grid");
     fireEvent.keyDown(grid, { key: "Enter" });
     const input = screen.getByRole("textbox");
@@ -33,10 +68,16 @@ describe("Grid", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText("改过的标题")).toBeTruthy();
+    expect(onIntent).toHaveBeenCalledTimes(1);
+    expect(onIntent).toHaveBeenCalledWith({
+      recordId: "rec-00001",
+      fieldId: "title",
+      value: "改过的标题",
+    });
   });
 
   it("Esc 取消编辑，不写入", () => {
-    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(1)} />);
+    render(<ControlledGrid initialRecords={createMockRecords(1)} />);
     const grid = screen.getByRole("grid");
     fireEvent.keyDown(grid, { key: "Enter" });
     const input = screen.getByRole("textbox");
@@ -46,12 +87,41 @@ describe("Grid", () => {
   });
 
   it("只读格不进入编辑", () => {
-    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(1)} />);
+    render(<ControlledGrid initialRecords={createMockRecords(1)} />);
     const grid = screen.getByRole("grid");
     fireEvent.keyDown(grid, { key: "ArrowRight" });
     fireEvent.keyDown(grid, { key: "ArrowRight" });
     fireEvent.keyDown(grid, { key: "ArrowRight" });
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("可写格双击进入编辑", () => {
+    const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
+    render(<ControlledGrid initialRecords={createMockRecords(1)} onIntent={onIntent} />);
+    const cell = screen.getByText("需求评审 1");
+    expect(cell.closest("[data-row][data-col]")).not.toHaveAttribute("aria-readonly", "true");
+
+    fireEvent.doubleClick(cell);
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "双击改过的标题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onIntent).toHaveBeenCalledWith({
+      recordId: "rec-00001",
+      fieldId: "title",
+      value: "双击改过的标题",
+    });
+    expect(screen.getByText("双击改过的标题")).toBeTruthy();
+  });
+
+  it("只读格双击不进入编辑", () => {
+    const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
+    render(<ControlledGrid initialRecords={createMockRecords(1)} onIntent={onIntent} />);
+    const cell = screen.getByText("长文本格演示");
+    expect(cell.closest("[data-row][data-col]")).toHaveAttribute("aria-readonly", "true");
+    fireEvent.doubleClick(cell);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(onIntent).not.toHaveBeenCalled();
   });
 });
