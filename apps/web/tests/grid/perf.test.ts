@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { percentile } from "@/lib/grid/perf";
+import { percentile } from "@/grid/perf";
 
 describe("percentile", () => {
   it("空样本返回 0", () => {

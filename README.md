@@ -96,9 +96,9 @@ apps/web/src/
   app/           应用外壳与路由
   features/      按领域切分的页面与域内私有件
   components/    跨域复用的展示组件（ui/ 为生成物）
-  grid/          网格模块：渲染内核、选区、编辑会话、字段格式化与数据适配
+  grid/          网格模块：渲染内核、选区、编辑会话、字段格式化、帧延迟分位与数据适配
   hooks/         唯一的数据源入口：请求、状态、连接生命周期
-  lib/           纯函数与传输层（api 封装、会话令牌、格式化）
+  lib/           纯函数与传输层（api 封装、会话令牌、Query 键、契约别名）
   styles/        视觉 token 的唯一来源
 packages/
   api-types/     由后端 OpenAPI 生成的类型（只由 pnpm contract:sync 改写）

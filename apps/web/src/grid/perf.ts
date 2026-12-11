@@ -1,4 +1,7 @@
-/** 百分位：样本不足时退化为 0，避免把「没有数据」显示成 0ms 的假结论。 */
+/**
+ * 帧延迟分位：网格 PoC 的 p50 / p95 计算。
+ * 它跟着网格模块走——lib/ 只放与网格无关的纯函数（docs/adr/0003 的目录边界）。
+ */
 export function percentile(samples: number[], p: number): number {
   if (samples.length === 0) return 0;
   const sorted = [...samples].sort((a, b) => a - b);
