@@ -5,9 +5,9 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import { CellContent } from "@/components/grid/CellContent";
-import type { GridField, GridRecord } from "@/features/grid/types";
-import { moveSelection, type CellPosition } from "@/lib/grid/selection";
+import { CellContent } from "./CellContent";
+import { moveSelection, type CellPosition } from "./selection";
+import type { CellViewField, CellViewRecord } from "./types";
 
 const ROW_HEIGHT = 36;
 const OVERSCAN = 8;
@@ -15,7 +15,7 @@ const VIEWPORT_HEIGHT = 480;
 const DEFAULT_COLUMN_WIDTH = 200;
 const COLUMN_WIDTHS: Record<string, number> = { title: 280, status: 140, due: 160, note: 260 };
 
-function columnWidth(field: GridField): number {
+function columnWidth(field: CellViewField): number {
   return COLUMN_WIDTHS[field.id] ?? DEFAULT_COLUMN_WIDTH;
 }
 
@@ -30,8 +30,8 @@ function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
 }
 
 export interface GridProps {
-  fields: GridField[];
-  records: GridRecord[];
+  fields: CellViewField[];
+  records: CellViewRecord[];
   onScrollSample?: () => void;
 }
 
@@ -59,13 +59,16 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
     initialRect: { width: 900, height: VIEWPORT_HEIGHT },
   });
 
-  const readOnlyReason = useCallback((record: GridRecord, field: GridField): string | undefined => {
-    return record.rowReadOnlyReason ?? field.readOnlyReason;
-  }, []);
+  const readOnlyReason = useCallback(
+    (record: CellViewRecord, field: CellViewField): string | undefined => {
+      return record.rowReadOnlyReason ?? field.readOnlyReason;
+    },
+    [],
+  );
 
   const valueOf = useCallback(
-    (record: GridRecord, field: GridField): string => {
-      return overrides[record.id + ":" + field.id] ?? record.cells[field.id] ?? "";
+    (record: CellViewRecord, field: CellViewField): string => {
+      return overrides[record.id + ":" + field.id] ?? record.values[field.id] ?? "";
     },
     [overrides],
   );

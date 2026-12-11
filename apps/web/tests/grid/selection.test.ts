@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clampPosition, moveSelection } from "@/lib/grid/selection";
+import { clampPosition, moveSelection } from "@/grid/selection";
 
 describe("moveSelection", () => {
   const bounds = { rowCount: 10, colCount: 4 };

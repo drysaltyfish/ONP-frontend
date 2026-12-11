@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { Grid } from "@/components/grid/Grid";
-import { createMockRecords, MOCK_FIELDS } from "@/lib/grid/mock";
+import { Grid } from "@/grid/Grid";
+import { createMockRecords, MOCK_FIELDS } from "@/grid/adapters/mock";
 
 describe("Grid", () => {
   it("渲染表头与虚拟化行，而不是全量行", () => {

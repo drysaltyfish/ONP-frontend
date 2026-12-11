@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { GridField } from "@/features/grid/types";
-import { formatDateCell, formatSelectCell } from "@/lib/grid/format";
+import { formatDateCell, formatSelectCell } from "@/grid/format";
+import type { CellViewField } from "@/grid/types";
 
 describe("formatDateCell", () => {
   it("把 ISO 日期换成斜杠展示", () => {
@@ -15,7 +15,7 @@ describe("formatDateCell", () => {
 });
 
 describe("formatSelectCell", () => {
-  const field: GridField = { id: "status", name: "状态", kind: "select", options: ["待开始"] };
+  const field: CellViewField = { id: "status", name: "状态", kind: "select", options: ["待开始"] };
 
   it("已知选项原样展示", () => {
     expect(formatSelectCell("待开始", field)).toBe("待开始");

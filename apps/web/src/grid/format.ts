@@ -1,4 +1,4 @@
-import type { GridField } from "@/features/grid/types";
+import type { CellViewField } from "./types";
 
 export function formatDateCell(value: string): string {
   if (value === "") return "";
@@ -10,7 +10,7 @@ export function formatDateCell(value: string): string {
   return year + "/" + month + "/" + day;
 }
 
-export function formatSelectCell(value: string, field: GridField): string {
+export function formatSelectCell(value: string, field: CellViewField): string {
   if (value === "") return "";
   const unknown = "未知选项：" + value;
   return field.options.includes(value) ? value : unknown;
