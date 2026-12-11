@@ -6,7 +6,7 @@ import { useFrameLatency } from "@/features/grid/useFrameLatency";
 import { useGridRecordStore } from "@/features/grid/useGridRecordStore";
 import { createMockGrid } from "@/grid/adapters/mock";
 import { Grid } from "@/grid/Grid";
-import { percentile } from "@/lib/grid/perf";
+import { percentile } from "@/grid/perf";
 
 const RECORD_COUNT = 10000;
 
