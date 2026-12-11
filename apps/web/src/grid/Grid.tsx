@@ -25,11 +25,11 @@ import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
 const ROW_HEIGHT = 36;
 const OVERSCAN = 8;
 const VIEWPORT_HEIGHT = 480;
+/** 视图模型没给宽度时的默认列宽；具体字段的宽度属于视图模型，不属于内核。 */
 const DEFAULT_COLUMN_WIDTH = 200;
-const COLUMN_WIDTHS: Record<string, number> = { title: 280, status: 140, due: 160, note: 260 };
 
 function columnWidth(field: CellViewField): number {
-  return COLUMN_WIDTHS[field.id] ?? DEFAULT_COLUMN_WIDTH;
+  return field.width ?? DEFAULT_COLUMN_WIDTH;
 }
 
 function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {

@@ -9,6 +9,8 @@ export interface CellViewField {
   name: string;
   kind: FieldKind;
   options: string[];
+  /** 列宽（像素）；由视图模型给，内核不按字段名猜宽度。缺省时用内核的默认刻度。 */
+  width?: number;
   /** 字段级只读原因；来源是服务端下发的可写性（docs/backend-gaps.md G1）。 */
   readOnlyReason?: string;
 }

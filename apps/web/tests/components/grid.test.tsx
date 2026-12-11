@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Grid } from "@/grid/Grid";
 import { createMockRecords, MOCK_FIELDS } from "@/grid/adapters/mock";
 import type { CellCommitIntent } from "@/grid/session";
-import type { CellViewRecord } from "@/grid/types";
+import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 const noop = () => {};
 
@@ -148,6 +148,17 @@ describe("Grid", () => {
     expect(document.getElementById(describedBy ?? "")).toHaveTextContent(
       "行写谓词不匹配：仅创建人可写",
     );
+  });
+
+  it("列宽来自视图模型，没给宽度时用默认刻度", () => {
+    const fields: CellViewField[] = [
+      { id: "custom", name: "自定义列", kind: "text", options: [], width: 300 },
+      { id: "title", name: "标题", kind: "text", options: [] },
+    ];
+    render(<Grid fields={fields} records={[{ id: "r1", values: {} }]} onCellCommit={noop} />);
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers[0]).toHaveStyle({ width: "300px" });
+    expect(headers[1]).toHaveStyle({ width: "200px" });
   });
 
   it("网格标签由调用方给，默认是中性文案", () => {
