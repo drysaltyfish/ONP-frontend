@@ -1,0 +1,45 @@
+import { Link, useParams } from "react-router";
+
+import { Notice } from "@/components/common/Notice";
+import { Button } from "@/components/ui/button";
+import { useTables } from "@/hooks/useTables";
+
+/** 某个应用下的表列表：点进表即进入记录页。 */
+export function TablesPage() {
+  const { appId = "" } = useParams();
+  const { tables, loading, error, reload } = useTables(appId);
+  const linked = tables.filter(
+    (table): table is typeof table & { id: string } => table.id !== undefined,
+  );
+
+  return (
+    <main className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-6 px-4 py-10">
+      <h1 className="text-2xl font-semibold text-foreground">数据表</h1>
+      {loading ? <output className="text-sm text-muted-foreground">加载中</output> : null}
+      {!loading && error !== null ? (
+        <div className="flex flex-col items-start gap-2">
+          <Notice tone="destructive" title="加载失败">
+            {error.message}
+          </Notice>
+          <Button variant="outline" size="sm" onClick={reload}>
+            重试
+          </Button>
+        </div>
+      ) : null}
+      {!loading && error === null && linked.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {linked.map((table) => (
+            <li key={table.id}>
+              <Link
+                className="text-sm text-foreground underline-offset-4 hover:underline"
+                to={"/tables/" + encodeURIComponent(table.id)}
+              >
+                {table.name ?? table.id}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </main>
+  );
+}

@@ -1,18 +1,42 @@
+import { Link } from "react-router";
+
 import { Notice } from "@/components/common/Notice";
 import { Button } from "@/components/ui/button";
+import { useApps } from "@/hooks/useApps";
 
+/** 应用列表：页面只编排 hooks 与路由（约定第 1 条与 docs/adr/0003）。 */
 export function WorkspacePage() {
+  const { apps, loading, error, reload } = useApps();
+  const linked = apps.filter((app): app is typeof app & { id: string } => app.id !== undefined);
+
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-6 px-4 py-10">
       <h1 className="text-2xl font-semibold text-foreground">维枢表格</h1>
-      <Notice tone="info" title="当前阶段">
-        脚手架已就位；契约链路与网格内核按里程碑推进。
-      </Notice>
-      <div className="flex flex-wrap gap-2">
-        <Button>主按钮</Button>
-        <Button variant="outline">次按钮</Button>
-        <Button variant="ghost">幽灵按钮</Button>
-      </div>
+      {loading ? <output className="text-sm text-muted-foreground">加载中</output> : null}
+      {!loading && error !== null ? (
+        <div className="flex flex-col items-start gap-2">
+          <Notice tone="destructive" title="加载失败">
+            {error.message}
+          </Notice>
+          <Button variant="outline" size="sm" onClick={reload}>
+            重试
+          </Button>
+        </div>
+      ) : null}
+      {!loading && error === null && linked.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {linked.map((app) => (
+            <li key={app.id}>
+              <Link
+                className="text-sm text-foreground underline-offset-4 hover:underline"
+                to={"/apps/" + encodeURIComponent(app.id) + "/tables"}
+              >
+                {app.name ?? app.id}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </main>
   );
 }
