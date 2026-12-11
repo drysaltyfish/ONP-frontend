@@ -13,7 +13,7 @@ const routes: RouteObject[] = [
   { path: "/tables/:tableId", element: <RecordsPage /> },
 ];
 
-// PoC 页只在开发态挂载：它用的 mock 夹具留在测试目录，不随生产构建进 dist。
+// PoC 页只在开发态挂载：mock 数据由 grid/adapters 提供，生产构建整段摇掉，不进 dist。
 if (import.meta.env.DEV) {
   const GridPocPage = lazy(() =>
     import("@/features/grid/GridPocPage").then((module) => ({ default: module.GridPocPage })),

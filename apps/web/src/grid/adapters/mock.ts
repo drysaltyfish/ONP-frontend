@@ -1,4 +1,4 @@
-import { MOCK_GRID_FIXTURE } from "../../../tests/fixtures/grid";
+import { MOCK_GRID_FIXTURE } from "./mock-fixture";
 import type { CellViewField, CellViewRecord } from "../types";
 
 export function mulberry32(seed: number): () => number {

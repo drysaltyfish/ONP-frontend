@@ -1,8 +1,8 @@
-import type { CellViewField } from "@/grid/types";
+import type { CellViewField } from "../types";
 
 /**
  * 网格 PoC 的 mock 夹具：数据只服务 PoC 与测试。
- * PoC 路由只在开发态挂载，因此这份数据不会进生产包。
+ * 它属于网格模块的 adapter，不属于测试目录——生产源码不得 import tests/（约定第 1 条与第 6 条）。
  */
 export const MOCK_GRID_FIXTURE: {
   seed: number;
