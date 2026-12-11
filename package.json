@@ -7,7 +7,7 @@
     "build": "pnpm --filter @onp/web build",
     "typecheck:api": "tsc -p packages/api-types",
     "lint": "pnpm -r --if-present run lint && node scripts/check-docs.mjs",
-    "test": "pnpm -r --if-present test && node --test scripts/contract-coverage.test.mjs scripts/check-docs.test.mjs scripts/check-data-access.test.mjs",
+    "test": "pnpm -r --if-present test && node --test scripts/contract-coverage.test.mjs scripts/check-docs.test.mjs scripts/check-data-access.test.mjs scripts/lint-staged.test.mjs",
     "contract:sync": "node scripts/contract-sync.mjs",
     "contract:check": "node scripts/contract-check.mjs",
     "gate": "pnpm lint && pnpm test && pnpm build && pnpm contract:check",
