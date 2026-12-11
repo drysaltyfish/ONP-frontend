@@ -33,9 +33,11 @@ export interface GridProps {
   fields: GridField[];
   records: GridRecord[];
   onScrollSample?: () => void;
+  /** 提交一个单元格：有回调时由数据层写入，本地覆盖只负责乐观显示。 */
+  onCommit?: (recordId: string, fieldId: string, value: string) => void;
 }
 
-export function Grid({ fields, records, onScrollSample }: GridProps) {
+export function Grid({ fields, records, onScrollSample, onCommit }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [position, setPosition] = useState<CellPosition>({ row: 0, col: 0 });
@@ -89,7 +91,8 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
     setEditing(null);
     if (!record || !field) return;
     setOverrides((previous) => ({ ...previous, [record.id + ":" + field.id]: draft }));
-  }, [draft, editing, fields, records]);
+    onCommit?.(record.id, field.id, draft);
+  }, [draft, editing, fields, onCommit, records]);
 
   const cancelEdit = useCallback(() => setEditing(null), []);
 
@@ -144,6 +147,11 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
   useEffect(() => {
     if (editing !== null) inputRef.current?.focus();
   }, [editing]);
+
+  // 记录换了一页或被重取时丢弃本地覆盖：服务端数据才是权威（写入失败后也靠这条回滚）。
+  useEffect(() => {
+    setOverrides({});
+  }, [records]);
 
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
