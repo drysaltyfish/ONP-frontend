@@ -50,9 +50,7 @@ pnpm gate       # lint + test + build，合并前必须全绿
 确认脚手架正常：
 
 ```bash
-pnpm --filter @onp/web test
-# Test Files  1 passed (1)
-#      Tests  4 passed (4)
+pnpm test
 ```
 
 容器形态（需要 Docker daemon；后端按自己的 compose 部署）：
@@ -90,7 +88,7 @@ PoC 页面：`pnpm dev` 后打开 `http://127.0.0.1:5173/poc/grid`——10000 �
 | 表格 | 自研网格（TanStack Table + TanStack Virtual） |
 | 协同 | Yjs（仅长文本单元格；通道在第二里程碑） |
 | 构建 | Vite + pnpm workspace |
-| 质量 | oxlint + oxfmt + `tsc --noEmit` + Vitest + 两个守门脚本 |
+| 质量 | oxlint + oxfmt + `tsc --noEmit` + Vitest + 四个守门脚本 |
 | 交付 | Docker Compose（静态资源 + 反向代理） |
 
 ```text
@@ -98,27 +96,28 @@ apps/web/src/
   app/           应用外壳与路由
   features/      按领域切分的页面与域内私有件
   components/    跨域复用的展示组件（ui/ 为生成物）
+  grid/          网格模块：渲染内核、选区、编辑会话、字段格式化与数据适配
   hooks/         唯一的数据源入口：请求、状态、连接生命周期
-  lib/           纯函数与传输层（api 封装、格式化、编码）
+  lib/           纯函数与传输层（api 封装、会话令牌、格式化）
   styles/        视觉 token 的唯一来源
 packages/
-  api-types/     由后端 OpenAPI 生成的类型（契约链路落地前为空）
+  api-types/     由后端 OpenAPI 生成的类型（只由 pnpm contract:sync 改写）
   collab-client/ 协同帧、会话状态机、Yjs 文档装配、入站限速与 provider（未接 WebSocket 适配与 UI）
-scripts/         守门脚本（数据访问、视觉 token）
+scripts/         守门脚本（文档、数据访问、分层、视觉 token）与契约工具
 docs/            工程约定、ADR、后端缺口
 nginx/           反代模板（容器启动时注入 API_UPSTREAM）
 ```
 
-目录是拟定结构，随脚手架落地确认；确认后本段与 `docs/agents/frontend-conventions.md` 的路径必须一致。
+目录已随脚手架落地；本段与 `docs/agents/frontend-conventions.md` 第 10 条的路径必须一致。
 
 </details>
 
 ## 已知限制与现在不做什么
 
-- **没有业务功能**：只有脚手架、守门脚本、CI、契约类型、网格 PoC 与协同协议层；真正的表格功能与实时协同还没落地。
+- **没有业务功能**：只有脚手架、守门脚本、CI、契约类型、网格内核与协同协议层；真正的表格功能与实时协同还没落地。
 - **没有许可证**：见文末 License。
 - 暂不做：移动端原生外壳、离线优先（无 IndexedDB 持久化）、i18n 框架、SSR、服务端渲染、端到端自动化测试。
-- 网格 PoC 只覆盖文本/单选/日期三种字段、单格编辑与虚拟滚动；排序、分组、筛选、粘贴矩阵与协同都不在里面。浏览器内的 p95 与中文输入法表现需要人工实测，测试只覆盖纯逻辑与组件契约。
+- 网格内核只覆盖文本/单选/日期三种字段、单格编辑与虚拟滚动；排序、分组、筛选、粘贴矩阵与协同都不在里面。浏览器内的 p95 与中文输入法表现需要人工实测，测试只覆盖纯逻辑与组件契约。
 - 协同客户端已含帧、会话、Yjs 文档装配与入站限速，但还没有 WebSocket 适配层（连接、心跳、重连）与 UI；按 ADR-0007 属第二里程碑。
 - 协同按单实例部署设计，与后端保持一致；水平扩展不在当前范围。
 - 权限判断以服务端为准：前端按钮的可用状态只是交互提示，不能当作安全边界。
