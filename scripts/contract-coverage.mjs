@@ -5,7 +5,7 @@
  *
  * 只读仓库内文件：不 fetch、不访问后端、不重新生成。
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -69,9 +69,12 @@ const STATES = new Set(["implemented", "planned", "blocked"]);
 /**
  * 账本与生成物对账：三态计数、缺行、多行、无效状态。
  * implemented 必须写消费点，planned 写工单号，blocked 写等的是哪项后端能力；ref 不允许为空。
+ * implemented 的消费点还会在命令行里核对成存在的文件——「有调用方」是可验证的（docs/agents/contract-coverage.md）。
  */
 export function reconcile(operations, ledger) {
   const counts = { implemented: 0, planned: 0, blocked: 0 };
+  /** implemented 的消费点，供调用方核对文件是否存在。 */
+  const implemented = [];
   const missing = [];
   const extra = [];
   const problems = [];
@@ -99,6 +102,7 @@ export function reconcile(operations, ledger) {
       continue;
     }
     counts[entry.state] += 1;
+    if (entry.state === "implemented") implemented.push({ key: operation.key, ref: entry.ref });
   }
 
   for (const key of ledger.keys()) {
@@ -108,7 +112,7 @@ export function reconcile(operations, ledger) {
     }
   }
 
-  return { counts, missing, extra, problems, total: operations.length };
+  return { counts, missing, extra, problems, implemented, total: operations.length };
 }
 
 /** 覆盖率一行；只打印，不设阈值。 */
@@ -188,7 +192,13 @@ export function main(argv) {
         "（无 operationId 时用「方法 + 路径」）",
     );
     for (const problem of report.problems) console.log(problem);
-    return report.problems.length === 0 ? 0 : 1;
+
+    // 「已实现」的定义是有调用方：消费点必须是一个存在的文件。
+    const stale = report.implemented.filter((entry) => !existsSync(resolve(ROOT, entry.ref)));
+    for (const entry of stale) {
+      console.log("消费点不存在：" + entry.key + " → " + entry.ref);
+    }
+    return report.problems.length === 0 && stale.length === 0 ? 0 : 1;
   } catch (error) {
     console.error("覆盖对账失败：" + error.message);
     return 1;
