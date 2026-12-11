@@ -115,6 +115,59 @@ describe("Grid", () => {
     expect(screen.getByText("双击改过的标题")).toBeTruthy();
   });
 
+  it("只读原因进入 aria-describedby 指向的可读文本，不只靠 title", () => {
+    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(3)} onCellCommit={noop} />);
+    const cells = screen.getAllByRole("gridcell");
+    const noteCell = cells[3];
+    expect(noteCell).toHaveAttribute("aria-readonly", "true");
+    expect(noteCell).not.toHaveAttribute("title");
+
+    const describedBy = noteCell?.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")).toHaveTextContent("字段只读：无写权限");
+  });
+
+  it("可写格不指向只读说明", () => {
+    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(3)} onCellCommit={noop} />);
+    const cells = screen.getAllByRole("gridcell");
+    expect(cells[0]).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("被拒的提交把原因放进该单元格的可读描述", () => {
+    const reject = () => ({ ok: false, reason: "行写谓词不匹配：仅创建人可写" }) as const;
+    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(1)} onCellCommit={reject} />);
+    const grid = screen.getByRole("grid");
+    fireEvent.keyDown(grid, { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "改不动" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const cell = input.closest("[data-row][data-col]");
+    const describedBy = cell?.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")).toHaveTextContent(
+      "行写谓词不匹配：仅创建人可写",
+    );
+  });
+
+  it("网格标签由调用方给，默认是中性文案", () => {
+    const { unmount } = render(
+      <Grid fields={MOCK_FIELDS} records={createMockRecords(1)} onCellCommit={noop} />,
+    );
+    expect(screen.getByRole("grid")).toHaveAccessibleName("维枢表格");
+    unmount();
+
+    render(
+      <Grid
+        label="记录表"
+        fields={MOCK_FIELDS}
+        records={createMockRecords(1)}
+        onCellCommit={noop}
+      />,
+    );
+    expect(screen.getByRole("grid")).toHaveAccessibleName("记录表");
+  });
+
   it("只读格双击不进入编辑", () => {
     const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
     render(<ControlledGrid initialRecords={createMockRecords(1)} onIntent={onIntent} />);

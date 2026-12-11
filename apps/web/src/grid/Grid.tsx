@@ -2,7 +2,7 @@
 // aria-readonly 在 ARIA 1.2 中属于 gridcell，oxlint 的规则表尚未覆盖这一点。
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/role-supports-aria-props */
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 
 import { writeAccess } from "./access";
@@ -56,10 +56,19 @@ export interface GridProps {
   /** 提交意图的唯一出口；数据层由调用方决定怎么回写（grid-kernel spec 的 User Story 4）。 */
   onCellCommit: CellCommitHandler;
   onScrollSample?: () => void;
+  /** 网格的无障碍名称；内核不认识具体产物，默认用中性文案。 */
+  label?: string;
 }
 
-export function Grid({ fields, records, onCellCommit, onScrollSample }: GridProps) {
+export function Grid({
+  fields,
+  records,
+  onCellCommit,
+  onScrollSample,
+  label = "维枢表格",
+}: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const gridId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [position, setPosition] = useState<CellPosition>({ row: 0, col: 0 });
   const [session, setSession] = useState<EditSessionState>(IDLE_EDIT_SESSION);
@@ -214,7 +223,7 @@ export function Grid({ fields, records, onCellCommit, onScrollSample }: GridProp
       role="grid"
       aria-rowcount={records.length + 1}
       aria-colcount={fields.length}
-      aria-label="维枢表格 PoC"
+      aria-label={label}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onClick={handleClick}
@@ -258,12 +267,17 @@ export function Grid({ fields, records, onCellCommit, onScrollSample }: GridProp
                 const isActive = session.recordId === record.id && session.fieldId === field.id;
                 const isEditing = isActive && session.phase === "editing";
                 const isSubmitting = isActive && session.phase === "submitting";
-                const title =
+                // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条第 1 款）。
+                const description =
                   isActive && session.rejection !== null
                     ? session.rejection
                     : access.writable
-                      ? undefined
+                      ? null
                       : access.reason;
+                const descriptionId =
+                  description === null
+                    ? undefined
+                    : gridId + "-cell-" + item.index + "-" + colIndex;
                 return (
                   <div
                     key={field.id}
@@ -271,7 +285,7 @@ export function Grid({ fields, records, onCellCommit, onScrollSample }: GridProp
                     aria-colindex={colIndex + 1}
                     aria-selected={isSelected}
                     aria-readonly={!access.writable}
-                    title={title}
+                    aria-describedby={descriptionId}
                     data-row={item.index}
                     data-col={colIndex}
                     tabIndex={-1}
@@ -282,6 +296,11 @@ export function Grid({ fields, records, onCellCommit, onScrollSample }: GridProp
                     }
                     style={{ width: columnWidth(field) }}
                   >
+                    {description === null ? null : (
+                      <span id={descriptionId} className="sr-only">
+                        {description}
+                      </span>
+                    )}
                     {isEditing || isSubmitting ? (
                       <input
                         ref={inputRef}
