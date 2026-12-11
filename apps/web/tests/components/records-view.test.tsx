@@ -1,0 +1,65 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { RecordsView, type RecordsViewProps } from "@/features/records/RecordsView";
+
+function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
+  return {
+    fields: [],
+    records: [],
+    loading: false,
+    error: null,
+    empty: false,
+    readOnlyReason: null,
+    conflict: null,
+    writeError: null,
+    canEnableWrite: false,
+    onEnableWrite: () => {},
+    onRetry: () => {},
+    onNextPage: () => {},
+    hasNext: false,
+    onCellCommit: () => {},
+    ...overrides,
+  };
+}
+
+describe("RecordsView", () => {
+  it("加载态显示状态文本，不渲染网格", () => {
+    render(<RecordsView {...props({ loading: true })} />);
+    expect(screen.getByRole("status")).toHaveTextContent("加载中");
+    expect(screen.queryByRole("grid")).toBeNull();
+  });
+
+  it("错误态显示原因并可重试", () => {
+    const onRetry = vi.fn<() => void>();
+    render(<RecordsView {...props({ error: "请求失败（HTTP 502）", onRetry })} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("请求失败（HTTP 502）");
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("grid")).toBeNull();
+  });
+
+  it("空态不渲染网格，也不显示加载或错误", () => {
+    render(<RecordsView {...props({ empty: true })} />);
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("只读原因进入提示，且单元格带 aria-readonly", () => {
+    const reason = "可写性未下发（G1）：暂按只读";
+    render(
+      <RecordsView
+        {...props({
+          readOnlyReason: reason,
+          fields: [
+            { id: "title", name: "标题", kind: "text", options: [], readOnlyReason: reason },
+          ],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "true");
+  });
+});
