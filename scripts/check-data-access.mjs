@@ -9,59 +9,14 @@
  * 违规即非零退出，由 pnpm lint 与 CI 拦截。
  * 用法：node scripts/check-data-access.mjs [--root <dir>]，`--root` 只给自测夹具用。
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const DEFAULT_ROOT = fileURLToPath(new URL("..", import.meta.url));
+import { isMain, isSourceFile, parseRoot, stripComments, walkFiles } from "./tooling.mjs";
+
 /** 生成物与数据源入口不参与检查：components/ui/** 不得手改，hooks/** 就是数据源。 */
 const SKIP_DIRS = new Set(["ui", "hooks"]);
 const REQUEST = /\bfetch\s*\(|\bnew\s+(?:WebSocket|EventSource)\s*\(/g;
-
-function stripLine(line, state) {
-  let out = "";
-  let rest = line;
-  for (;;) {
-    if (state.inBlock) {
-      const end = rest.indexOf("*/");
-      if (end === -1) return out;
-      rest = rest.slice(end + 2);
-      state.inBlock = false;
-      continue;
-    }
-    const block = rest.indexOf("/*");
-    const slashes = rest.indexOf("//");
-    if (slashes !== -1 && (block === -1 || slashes < block)) {
-      return out + rest.slice(0, slashes);
-    }
-    if (block === -1) return out + rest;
-    out += rest.slice(0, block);
-    rest = rest.slice(block + 2);
-    state.inBlock = true;
-  }
-}
-
-/** 去注释但保留换行：报错行号仍按原文件算。 */
-function stripComments(text) {
-  const state = { inBlock: false };
-  return text
-    .split("\n")
-    .map((line) => stripLine(line, state))
-    .join("\n");
-}
-
-function walk(dir, from, found) {
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    const rel = from === "" ? entry : from + "/" + entry;
-    if (statSync(path).isDirectory()) {
-      if (!SKIP_DIRS.has(entry)) walk(path, rel, found);
-    } else if (/\.(ts|tsx)$/.test(entry) && !/\.(test|spec)\.tsx?$/.test(entry)) {
-      found.push({ path, rel });
-    }
-  }
-  return found;
-}
 
 function lineOf(text, index) {
   return text.slice(0, index).split("\n").length;
@@ -86,7 +41,7 @@ export function checkDataAccess(root) {
 
   let files = [];
   try {
-    files = walk(src, "", []);
+    files = walkFiles(src, { skipDirs: SKIP_DIRS, match: isSourceFile });
   } catch {
     problems.push("源目录不可读：" + src);
     return { problems, facts: { scanned: 0, transportRequests: 0, exemptions: [] } };
@@ -179,29 +134,20 @@ export function checkDataAccess(root) {
   return { problems, facts: { scanned: files.length, transportRequests, exemptions } };
 }
 
-function parseRoot(argv) {
-  const index = argv.indexOf("--root");
-  if (index === -1) return DEFAULT_ROOT;
-  const value = argv[index + 1];
-  if (!value) {
-    console.error("--root 需要一个目录参数");
-    process.exit(2);
+if (isMain(import.meta.url)) {
+  const { problems, facts } = checkDataAccess(parseRoot(process.argv.slice(2)));
+
+  if (problems.length > 0) {
+    console.error("数据访问守门失败：");
+    for (const problem of problems) console.error("  " + problem);
+    process.exit(1);
   }
-  return resolve(value);
+
+  console.log(
+    "数据访问守门通过：扫描 " +
+      facts.scanned +
+      " 个文件；传输层 lib/api.ts 豁免请求检查（" +
+      facts.transportRequests +
+      " 处请求），lib/session.ts 豁免浏览器存储。",
+  );
 }
-
-const { problems, facts } = checkDataAccess(parseRoot(process.argv.slice(2)));
-
-if (problems.length > 0) {
-  console.error("数据访问守门失败：");
-  for (const problem of problems) console.error("  " + problem);
-  process.exit(1);
-}
-
-console.log(
-  "数据访问守门通过：扫描 " +
-    facts.scanned +
-    " 个文件；传输层 lib/api.ts 豁免请求检查（" +
-    facts.transportRequests +
-    " 处请求），lib/session.ts 豁免浏览器存储。",
-);

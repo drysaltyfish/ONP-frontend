@@ -11,6 +11,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isMain, parseRoot, walkFiles } from "./tooling.mjs";
+
 const DEFAULT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKIP = new Set(["node_modules", ".git", ".scratch", ".agents", "dist", "coverage"]);
 const PNPM_NOT_SCRIPTS = new Set([
@@ -31,15 +33,8 @@ const ALIAS_CONFIGS = [
   { rel: "apps/web/vitest.config.ts", kind: "vite" },
 ];
 
-function walk(dir, from, found) {
-  for (const entry of readdirSync(dir)) {
-    if (SKIP.has(entry)) continue;
-    const path = join(dir, entry);
-    const rel = from === "" ? entry : from + "/" + entry;
-    if (statSync(path).isDirectory()) walk(path, rel, found);
-    else if (entry.endsWith(".md")) found.push({ path, rel });
-  }
-  return found;
+function walk(root) {
+  return walkFiles(root, { skipDirs: SKIP, match: (entry) => entry.endsWith(".md") });
 }
 
 function readText(path) {
@@ -124,7 +119,7 @@ export function checkDocs(root) {
   const scripts = Object.keys(pkg.scripts ?? {});
   const mentioned = new Set();
 
-  const documents = walk(root, "", []);
+  const documents = walk(root);
   facts.documents = documents.length;
 
   const adrs = adrNumbers(root, problems);
@@ -216,42 +211,36 @@ export function checkDocs(root) {
   return { problems, facts };
 }
 
-function parseRoot(argv) {
-  const index = argv.indexOf("--root");
-  if (index === -1) return DEFAULT_ROOT;
-  const value = argv[index + 1];
-  if (!value) {
-    console.error("--root 需要一个目录参数");
-    process.exit(2);
+/** 入口：脚本被自测 import 时只导出 checkDocs，不执行核对。 */
+function main(argv) {
+  const root = parseRoot(argv, DEFAULT_ROOT);
+  const { problems, facts } = checkDocs(root);
+
+  if (problems.length > 0) {
+    console.error("文档门禁失败：");
+    for (const problem of problems) console.error("  - " + problem);
+    process.exit(1);
   }
-  return resolve(value);
+
+  const aliasLabel =
+    facts.alias === null ? "（未声明）" : relative(root, facts.alias).split(sep).join("/");
+  console.log("文档门禁通过（核对 4 项）：");
+  console.log(
+    "  - pnpm 脚本：文档提到 " +
+      facts.scripts +
+      " 个，均存在于 package.json（扫描 " +
+      facts.documents +
+      " 份文档）",
+  );
+  console.log("  - 相对链接：" + facts.links + " 个均可解析");
+  console.log(
+    "  - 决策记录：" +
+      facts.adrs.length +
+      " 个（" +
+      (facts.adrs.length === 0 ? "无" : facts.adrs[0] + "–" + facts.adrs[facts.adrs.length - 1]) +
+      "），编号连续；文档写的范围与目录一致",
+  );
+  console.log("  - 别名：" + facts.aliasConfigs + " 处配置均指向 " + aliasLabel);
 }
 
-const root = parseRoot(process.argv.slice(2));
-const { problems, facts } = checkDocs(root);
-
-if (problems.length > 0) {
-  console.error("文档门禁失败：");
-  for (const problem of problems) console.error("  - " + problem);
-  process.exit(1);
-}
-
-const aliasLabel =
-  facts.alias === null ? "（未声明）" : relative(root, facts.alias).split(sep).join("/");
-console.log("文档门禁通过（核对 4 项）：");
-console.log(
-  "  - pnpm 脚本：文档提到 " +
-    facts.scripts +
-    " 个，均存在于 package.json（扫描 " +
-    facts.documents +
-    " 份文档）",
-);
-console.log("  - 相对链接：" + facts.links + " 个均可解析");
-console.log(
-  "  - 决策记录：" +
-    facts.adrs.length +
-    " 个（" +
-    (facts.adrs.length === 0 ? "无" : facts.adrs[0] + "–" + facts.adrs[facts.adrs.length - 1]) +
-    "），编号连续；文档写的范围与目录一致",
-);
-console.log("  - 别名：" + facts.aliasConfigs + " 处配置均指向 " + aliasLabel);
+if (isMain(import.meta.url)) main(process.argv.slice(2));

@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { checkLayers } from "./check-layers.mjs";
+
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CLI = join(ROOT, "scripts", "check-layers.mjs");
 
@@ -49,6 +51,15 @@ test("干净夹具通过，并说明扫描规模", () => {
     assert.match(result.stdout, /分层守门通过/);
     assert.match(result.stdout, /4 个源文件/);
     assert.match(result.stdout, /2 个受 features 边界约束/);
+  });
+});
+
+test("模块被 import 时不自执行，可直接调用 checkLayers", () => {
+  withRepo({}, (dir) => {
+    const result = checkLayers(dir);
+
+    assert.deepEqual(result.problems, []);
+    assert.equal(result.facts.scanned, 4);
   });
 });
 
