@@ -1,4 +1,5 @@
 export * from "./base64";
+export * from "./bridge";
 export * from "./doc";
 export * from "./frames";
 export * from "./ids";
