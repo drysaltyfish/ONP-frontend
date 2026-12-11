@@ -77,7 +77,7 @@ function writeFixture() {
     JSON.stringify(
       {
         operations: {
-          "things:list": { state: "implemented", ref: "apps/web/src/hooks/useThings.ts" },
+          "things:list": { state: "implemented", ref: "apps/web/src/hooks/useApps.ts" },
           "POST /things": { state: "planned", ref: "未排期" },
           "GET /things/{id}": { state: "blocked", ref: "等后端能力 G11" },
         },
@@ -114,7 +114,7 @@ test("命令行：删掉账本一行后报「生成物里有、账本里没有�
       JSON.stringify(
         {
           operations: {
-            "things:list": { state: "implemented", ref: "apps/web/src/hooks/useThings.ts" },
+            "things:list": { state: "implemented", ref: "apps/web/src/hooks/useApps.ts" },
             "GET /things/{id}": { state: "blocked", ref: "等后端能力 G11" },
           },
         },
@@ -131,6 +131,36 @@ test("命令行：删掉账本一行后报「生成物里有、账本里没有�
     assert.equal(result.status, 1);
     assert.match(result.stdout, /生成物里有、账本里没有/);
     assert.match(result.stdout, /POST \/things/);
+  } finally {
+    rmSync(fixture.dir, { recursive: true, force: true });
+  }
+});
+test("命令行：implemented 的消费点必须指向存在的文件", () => {
+  const fixture = writeFixture();
+  try {
+    writeFileSync(
+      fixture.ledger,
+      JSON.stringify(
+        {
+          operations: {
+            "things:list": { state: "implemented", ref: "apps/web/src/hooks/useNothing.ts" },
+            "POST /things": { state: "planned", ref: "未排期" },
+            "GET /things/{id}": { state: "blocked", ref: "等后端能力 G11" },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const result = spawnSync(
+      process.execPath,
+      [CLI, "--generated", fixture.generated, "--ledger", fixture.ledger],
+      { encoding: "utf8" },
+    );
+
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /消费点不存在/);
+    assert.match(result.stdout, /useNothing\.ts/);
   } finally {
     rmSync(fixture.dir, { recursive: true, force: true });
   }
