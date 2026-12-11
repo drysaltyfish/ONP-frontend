@@ -27,6 +27,10 @@ describe("createMockRecords", () => {
     expect(kinds).toEqual(["text", "select", "date", "text"]);
     expect(MOCK_FIELDS[3]?.readOnlyReason).toBeDefined();
   });
+
+  it("PoC 的列宽由夹具声明，内核不按字段名定宽", () => {
+    expect(MOCK_FIELDS.map((field) => field.width)).toEqual([280, 140, 160, 260]);
+  });
 });
 
 describe("mulberry32", () => {
