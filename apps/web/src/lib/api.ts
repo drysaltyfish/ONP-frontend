@@ -25,6 +25,13 @@ export class ApiError extends Error {
   }
 }
 
+/** 把任意抛出物收敛成 ApiError：hooks 渲染错误文案时不必区分来源。 */
+export function asApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  const message = error instanceof Error ? error.message : "请求失败";
+  return new ApiError(0, "net.unknown", message);
+}
+
 /** 把非 2xx 的响应体解成 ApiError；不是标准信封时退化成通用错误。 */
 export function parseErrorEnvelope(status: number, body: unknown): ApiError {
   const payload = (typeof body === "object" && body !== null ? body : {}) as ApiErrorPayload;
