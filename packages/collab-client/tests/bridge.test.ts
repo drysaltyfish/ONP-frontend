@@ -20,11 +20,50 @@ function openBridge() {
   return { server, bridge, effects, push };
 }
 
+const VIEW_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RXC";
+const TABLE_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RYA";
 const ACTOR_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZB";
 const FIELD_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZC";
 const RECORD_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZD";
+const AT = "2026-01-02T03:04:05Z";
+
+/** 协议文档「视图配置通道」里的 view_op：config 永远是整份配置，version 是独立版本空间。 */
+function viewOp(version: number, rowHeight: string): ServerFrame {
+  return {
+    type: "view_op",
+    view_id: VIEW_ID,
+    table_id: TABLE_ID,
+    version,
+    config: {
+      row_height: rowHeight,
+      fields: [{ field: FIELD_ID, hidden: false }],
+      group: [FIELD_ID],
+      form: {},
+    },
+    actor_id: ACTOR_ID,
+    at: AT,
+  };
+}
 
 describe("协同桥", () => {
+  it("同一视图版本 7 之后 8 只生效一次，版本回退被丢弃", () => {
+    const { bridge, push } = openBridge();
+
+    expect(push(viewOp(7, "tall"))).toMatchObject([{ kind: "view", version: 7 }]);
+    expect(push(viewOp(8, "medium"))).toMatchObject([{ kind: "view", version: 8 }]);
+    // 重复投递同一版本：已经收敛，不产生第二次影响。
+    expect(push(viewOp(8, "medium"))).toEqual([]);
+    // 迟到的旧版本：乱序丢弃，配置不回退，只提示拉一次快照。
+    expect(push(viewOp(7, "tall"))).toMatchObject([
+      { kind: "view-stale", viewId: VIEW_ID, version: 7, localVersion: 8 },
+    ]);
+
+    expect(bridge.viewState(VIEW_ID)).toMatchObject({
+      version: 8,
+      config: { row_height: "medium" },
+    });
+  });
+
   it("一条重复的 op_applied 只产生一次影响", () => {
     const { push } = openBridge();
 

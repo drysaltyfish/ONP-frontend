@@ -10,6 +10,8 @@ import type {
   SnapshotFrame,
   TextSnapshotFrame,
   TextUpdateFrame,
+  ViewDeletedFrame,
+  ViewOpFrame,
 } from "./frames";
 import { newOpId } from "./ids";
 import { encodeClientFrame, parseServerFrame } from "./protocol";
@@ -90,6 +92,9 @@ export type BridgeEffect =
       currentValue: string | null;
     }
   | { kind: "error"; code: string; message: string; opId?: string }
+  | { kind: "view"; viewId: string; version: number; config: Record<string, unknown> | null }
+  /** 版本回退：配置被丢弃，调用方据此拉一次视图快照对齐（协议文档「补齐语义：快照一致」）。 */
+  | { kind: "view-stale"; viewId: string; version: number; localVersion: number }
   | { kind: "presence"; users: { userId: string; state: "active" | "away" }[]; at: string }
   | { kind: "limit"; limit: "frame-bytes"; bytes: number; maxBytes: number }
   | { kind: "limit"; limit: "rate"; deferred: number }
@@ -129,6 +134,12 @@ export interface CollabBridgeOptions {
   newOpId?: () => string;
 }
 
+export interface ViewState {
+  readonly version: number;
+  /** 被删除的视图是 null；配置永远是整份，不是增量。 */
+  readonly config: Record<string, unknown> | null;
+}
+
 const encoder = new TextEncoder();
 
 /** 帧按 UTF-8 字节计长，与协议的消息字节限额同一口径。 */
@@ -144,6 +155,8 @@ export class CollabBridge {
   private readonly listeners = new Set<(effect: BridgeEffect) => void>();
   private readonly pendingOps = new Map<string, PendingOperation>();
   private readonly docs = new Map<string, CellTextDoc>();
+  private readonly viewVersions = new Map<string, number>();
+  private readonly viewConfigs = new Map<string, Record<string, unknown> | null>();
   private outbox: ClientFrame[] = [];
   private tokens: number;
   private refillTimer: ReturnType<typeof setTimeout> | null = null;
@@ -262,6 +275,12 @@ export class CollabBridge {
     return created;
   }
 
+  viewState(viewId: string): ViewState | null {
+    const version = this.viewVersions.get(viewId);
+    if (version === undefined) return null;
+    return { version, config: this.viewConfigs.get(viewId) ?? null };
+  }
+
   /** 入站：把一条服务端帧翻译成本地影响列表；状态变化也在这条返回里。 */
   receive(raw: string | ServerFrame): BridgeEffect[] {
     const frame = typeof raw === "string" ? parseServerFrame(raw) : raw;
@@ -358,6 +377,9 @@ export class CollabBridge {
         return;
       case "presence":
         this.translatePresence(event.frame);
+        return;
+      case "view":
+        this.translateView(event.frame);
         return;
       case "cursor":
         // 光标是 UI 接线那一票的事，桥只转发会进页面状态的影响。
@@ -474,6 +496,44 @@ export class CollabBridge {
       kind: "presence",
       users: frame.users.map((user) => ({ userId: user.user_id, state: user.state })),
       at: frame.at,
+    });
+  }
+
+  /**
+   * 视图配置按自己的版本空间收敛：大于本地则替换，相等忽略，小于本地视为乱序丢弃并提示拉快照。
+   * 视图帧不占表序号，所以这里不碰 lastSeq（协议文档「视图配置通道」）。
+   */
+  private translateView(frame: ViewOpFrame | ViewDeletedFrame): void {
+    const local = this.viewVersions.get(frame.view_id);
+    const deleted = frame.type === "view_deleted";
+    if (local !== undefined) {
+      if (frame.version < local) {
+        this.emit({
+          kind: "view-stale",
+          viewId: frame.view_id,
+          version: frame.version,
+          localVersion: local,
+        });
+        return;
+      }
+      if (frame.version === local) {
+        // 删除不递增版本，所以同版本上的「配置 → 删除」仍然要生效；同版本重放才忽略。
+        const alreadyDeleted = this.viewConfigs.get(frame.view_id) === null;
+        if (!deleted || alreadyDeleted) return;
+      }
+    }
+    this.viewVersions.set(frame.view_id, frame.version);
+    if (frame.type === "view_deleted") {
+      this.viewConfigs.set(frame.view_id, null);
+      this.emit({ kind: "view", viewId: frame.view_id, version: frame.version, config: null });
+      return;
+    }
+    this.viewConfigs.set(frame.view_id, frame.config);
+    this.emit({
+      kind: "view",
+      viewId: frame.view_id,
+      version: frame.version,
+      config: frame.config,
     });
   }
 
