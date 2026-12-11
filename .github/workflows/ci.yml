@@ -22,11 +22,8 @@ jobs:
           node-version: '24'
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm contract:check
-      - run: node scripts/contract-coverage.mjs
+      # 校验项只在根 package.json 定义一次：CI 与本地跑同一条命令（约定第 8 条）。
+      - run: pnpm gate
 
   image:
     name: Docker build

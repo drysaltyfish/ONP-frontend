@@ -7,10 +7,11 @@
     "build": "pnpm --filter @onp/web build",
     "typecheck:api": "tsc -p packages/api-types",
     "lint": "pnpm -r --if-present run lint && node scripts/check-docs.mjs",
-    "test": "pnpm -r --if-present test && node --test scripts/contract-coverage.test.mjs scripts/check-docs.test.mjs scripts/check-data-access.test.mjs scripts/check-layers.test.mjs scripts/lint-staged.test.mjs",
+    "test": "pnpm -r --if-present test && node --test scripts/contract-coverage.test.mjs scripts/check-docs.test.mjs scripts/check-data-access.test.mjs scripts/check-layers.test.mjs scripts/ci-parity.test.mjs scripts/lint-staged.test.mjs",
     "contract:sync": "node scripts/contract-sync.mjs",
     "contract:check": "node scripts/contract-check.mjs",
-    "gate": "pnpm lint && pnpm test && pnpm build && pnpm contract:check",
+    "contract:coverage": "node scripts/contract-coverage.mjs",
+    "gate": "pnpm lint && pnpm test && pnpm build && pnpm contract:check && pnpm contract:coverage",
     "prepare": "node scripts/setup-hooks.mjs",
     "docs:check": "node scripts/check-docs.mjs"
   },

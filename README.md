@@ -68,7 +68,7 @@ curl -s http://127.0.0.1:8088/_health
 
 ```bash
 pnpm contract:sync --from ../ONP-backend   # 生成 packages/api-types 并写 contract.lock
-pnpm contract:check                        # 只读校验，CI 只跑这一条
+pnpm contract:check                        # 只读校验，已并入 pnpm gate（CI 跑的就是它）
 ```
 
 PoC 页面：`pnpm dev` 后打开 `http://127.0.0.1:5173/poc/grid`——10000 行只读数据、双击或 Enter 编辑、滚动时采样帧延迟；只读行与只读列不会进入编辑。

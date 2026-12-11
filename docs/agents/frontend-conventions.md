@@ -129,7 +129,7 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 规则：
 
 - lint = `oxlint` + `oxfmt --check` + `tsc --noEmit`；格式化 = `oxfmt`。**不引入** ESLint / Prettier / Biome。
-- 参数只定义一处：CI 调用 `pnpm lint` / `pnpm test` / `pnpm build`，不把 flag 复制进 workflow。
+- 参数只定义一处：CI 的 verify job 只调用 `pnpm gate`（它串起 lint / test / build / contract:check / contract:coverage），不把 flag 或脚本名复制进 workflow；`scripts/ci-parity.test.mjs` 守这条。
 - 版本钉住：`packageManager` 固定 pnpm，Node 版本只在 CI 与 Dockerfile 各写一处并保持字面一致。
 - CI 在每个分支的 push 与 PR 上跑，不只跑 main。
 
