@@ -5,8 +5,18 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 
+import { writeAccess } from "./access";
 import { CellContent } from "./CellContent";
 import { moveSelection, type CellPosition } from "./selection";
+import {
+  draftOf,
+  IDLE_EDIT_SESSION,
+  reduceEditSession,
+  type CellCommitIntent,
+  type EditCommand,
+  type EditSessionState,
+  type EditStep,
+} from "./session";
 import type { CellViewField, CellViewRecord } from "./types";
 
 const ROW_HEIGHT = 36;
@@ -29,19 +39,71 @@ function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
   return { row, col };
 }
 
+function rejectionReason(error: unknown): string {
+  return error instanceof Error && error.message !== "" ? error.message : "提交失败：未知原因";
+}
+
+/** 提交结果：调用方写成功可返回空，失败返回原因；异步写回交给 Promise。 */
+export type CellCommitResult = { ok: true } | { ok: false; reason: string };
+
+export type CellCommitHandler = (
+  intent: CellCommitIntent,
+) => void | CellCommitResult | Promise<void | CellCommitResult>;
+
 export interface GridProps {
   fields: CellViewField[];
   records: CellViewRecord[];
+  /** 提交意图的唯一出口；数据层由调用方决定怎么回写（grid-kernel spec 的 User Story 4）。 */
+  onCellCommit: CellCommitHandler;
   onScrollSample?: () => void;
 }
 
-export function Grid({ fields, records, onScrollSample }: GridProps) {
+export function Grid({ fields, records, onCellCommit, onScrollSample }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [position, setPosition] = useState<CellPosition>({ row: 0, col: 0 });
-  const [editing, setEditing] = useState<CellPosition | null>(null);
-  const [draft, setDraft] = useState("");
-  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [session, setSession] = useState<EditSessionState>(IDLE_EDIT_SESSION);
+  // 会话命令经常连着发（聚焦 → 进入编辑、提交 → 接受），setState 的异步性不能参与决策，
+  // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
+  const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
+
+  const dispatch = useCallback((command: EditCommand): EditStep => {
+    const step = reduceEditSession(sessionRef.current, command);
+    sessionRef.current = step.state;
+    setSession(step.state);
+    return step;
+  }, []);
+
+  const settle = useCallback(
+    (intent: CellCommitIntent) => {
+      let outcome: void | CellCommitResult | Promise<void | CellCommitResult>;
+      try {
+        outcome = onCellCommit(intent);
+      } catch (error) {
+        dispatch({ type: "reject", reason: rejectionReason(error) });
+        return;
+      }
+      if (outcome instanceof Promise) {
+        void outcome.then(
+          (result) => {
+            if (result !== undefined && !result.ok) {
+              dispatch({ type: "reject", reason: result.reason });
+              return;
+            }
+            dispatch({ type: "accept" });
+          },
+          (error: unknown) => dispatch({ type: "reject", reason: rejectionReason(error) }),
+        );
+        return;
+      }
+      if (outcome !== undefined && !outcome.ok) {
+        dispatch({ type: "reject", reason: outcome.reason });
+        return;
+      }
+      dispatch({ type: "accept" });
+    },
+    [dispatch, onCellCommit],
+  );
 
   const bounds = useMemo(
     () => ({ rowCount: records.length, colCount: fields.length }),
@@ -59,46 +121,26 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
     initialRect: { width: 900, height: VIEWPORT_HEIGHT },
   });
 
-  const readOnlyReason = useCallback(
-    (record: CellViewRecord, field: CellViewField): string | undefined => {
-      return record.rowReadOnlyReason ?? field.readOnlyReason;
-    },
-    [],
-  );
-
-  const valueOf = useCallback(
-    (record: CellViewRecord, field: CellViewField): string => {
-      return overrides[record.id + ":" + field.id] ?? record.values[field.id] ?? "";
-    },
-    [overrides],
-  );
-
   const beginEdit = useCallback(
     (next: CellPosition) => {
-      const record = records[next.row];
-      const field = fields[next.col];
-      if (!record || !field) return;
-      if (readOnlyReason(record, field)) return;
-      setEditing(next);
-      setDraft(valueOf(record, field));
+      dispatch({ type: "focus", record: records[next.row], field: fields[next.col] });
+      dispatch({ type: "begin" });
     },
-    [fields, readOnlyReason, records, valueOf],
+    [dispatch, fields, records],
   );
 
   const commitEdit = useCallback(() => {
-    if (!editing) return;
-    const record = records[editing.row];
-    const field = fields[editing.col];
-    setEditing(null);
-    if (!record || !field) return;
-    setOverrides((previous) => ({ ...previous, [record.id + ":" + field.id]: draft }));
-  }, [draft, editing, fields, records]);
+    const step = dispatch({ type: "submit" });
+    if (step.intent !== null) settle(step.intent);
+  }, [dispatch, settle]);
 
-  const cancelEdit = useCallback(() => setEditing(null), []);
+  const cancelEdit = useCallback(() => {
+    dispatch({ type: "cancel" });
+  }, [dispatch]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (editing) return;
+      if (session.phase === "editing" || session.phase === "submitting") return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setPosition((current) => moveSelection(current, { row: 1, col: 0 }, bounds));
@@ -124,18 +166,25 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
         beginEdit(position);
       }
     },
-    [beginEdit, bounds, editing, position],
+    [beginEdit, bounds, position, session.phase],
   );
 
-  const handleClick = useCallback((event: MouseEvent<HTMLDivElement>) => {
-    const cell = cellFromEvent(event);
-    if (cell !== null) setPosition(cell);
-  }, []);
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const cell = cellFromEvent(event);
+      if (cell === null) return;
+      setPosition(cell);
+      dispatch({ type: "focus", record: records[cell.row], field: fields[cell.col] });
+    },
+    [dispatch, fields, records],
+  );
 
   const handleDoubleClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const cell = cellFromEvent(event);
-      if (cell !== null) beginEdit(cell);
+      if (cell === null) return;
+      setPosition(cell);
+      beginEdit(cell);
     },
     [beginEdit],
   );
@@ -145,8 +194,8 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
   }, [position.row, virtualizer]);
 
   useEffect(() => {
-    if (editing !== null) inputRef.current?.focus();
-  }, [editing]);
+    if (session.phase === "editing") inputRef.current?.focus();
+  }, [session.phase, session.recordId, session.fieldId]);
 
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
@@ -204,35 +253,43 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
               style={{ height: item.size, transform: "translateY(" + item.start + "px)" }}
             >
               {fields.map((field, colIndex) => {
-                const reason = readOnlyReason(record, field);
+                const access = writeAccess(record, field);
                 const isSelected = position.row === item.index && position.col === colIndex;
-                const isEditing = editing?.row === item.index && editing.col === colIndex;
-                const value = valueOf(record, field);
+                const isActive = session.recordId === record.id && session.fieldId === field.id;
+                const isEditing = isActive && session.phase === "editing";
+                const isSubmitting = isActive && session.phase === "submitting";
+                const title =
+                  isActive && session.rejection !== null
+                    ? session.rejection
+                    : access.writable
+                      ? undefined
+                      : access.reason;
                 return (
                   <div
                     key={field.id}
                     role="gridcell"
                     aria-colindex={colIndex + 1}
                     aria-selected={isSelected}
-                    aria-readonly={reason !== undefined}
-                    title={reason}
+                    aria-readonly={!access.writable}
+                    title={title}
                     data-row={item.index}
                     data-col={colIndex}
                     tabIndex={-1}
                     className={
                       "flex shrink-0 items-center border-b border-r border-border px-3 text-sm " +
-                      (reason ? "bg-surface-muted text-muted-foreground " : "") +
+                      (access.writable ? "" : "bg-surface-muted text-muted-foreground ") +
                       (isSelected ? "ring-2 ring-inset ring-ring" : "")
                     }
                     style={{ width: columnWidth(field) }}
                   >
-                    {isEditing ? (
+                    {isEditing || isSubmitting ? (
                       <input
                         ref={inputRef}
                         aria-label={field.name + " 编辑"}
                         className="w-full bg-surface px-1 text-sm text-foreground"
-                        value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
+                        disabled={isSubmitting}
+                        value={draftOf(session)}
+                        onChange={(event) => dispatch({ type: "input", value: event.target.value })}
                         onBlur={commitEdit}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
@@ -246,7 +303,7 @@ export function Grid({ fields, records, onScrollSample }: GridProps) {
                         }}
                       />
                     ) : (
-                      <CellContent field={field} value={value} />
+                      <CellContent field={field} value={record.values[field.id] ?? ""} />
                     )}
                   </div>
                 );
