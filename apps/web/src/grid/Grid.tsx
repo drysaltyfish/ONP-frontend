@@ -10,8 +10,11 @@ import { CellContent } from "./CellContent";
 import { moveSelection, type CellPosition } from "./selection";
 import {
   draftOf,
+  editingCell,
   IDLE_EDIT_SESSION,
+  isEditingSession,
   reduceEditSession,
+  rejectionOf,
   type CellCommitIntent,
   type EditCommand,
   type EditSessionState,
@@ -200,8 +203,8 @@ export function Grid({
   }, [position.row, virtualizer]);
 
   useEffect(() => {
-    if (session.phase === "editing") inputRef.current?.focus();
-  }, [session.phase, session.recordId, session.fieldId]);
+    if (isEditingSession(session)) inputRef.current?.focus();
+  }, [session]);
 
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
@@ -261,13 +264,17 @@ export function Grid({
               {fields.map((field, colIndex) => {
                 const access = writeAccess(record, field);
                 const isSelected = position.row === item.index && position.col === colIndex;
-                const isActive = session.recordId === record.id && session.fieldId === field.id;
+                // 会话选择器是「这一格正在被编辑吗」的唯一来源，Grid 不自己读相位。
+                const active = editingCell(session);
+                const isActive =
+                  active !== null && active.recordId === record.id && active.fieldId === field.id;
                 const isEditing = isActive && session.phase === "editing";
                 const isSubmitting = isActive && session.phase === "submitting";
                 // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条第 1 款）。
+                const rejection = rejectionOf(session);
                 const description =
-                  isActive && session.rejection !== null
-                    ? session.rejection
+                  isActive && rejection !== null
+                    ? rejection
                     : access.writable
                       ? null
                       : access.reason;

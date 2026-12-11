@@ -25,7 +25,3 @@ export const queryKeys = {
 export function invalidateRecords(client: QueryClient, tableId: string): Promise<void> {
   return client.invalidateQueries({ queryKey: queryKeys.records(tableId) });
 }
-
-export function invalidateTables(client: QueryClient, appId: string): Promise<void> {
-  return client.invalidateQueries({ queryKey: queryKeys.tables(appId) });
-}
