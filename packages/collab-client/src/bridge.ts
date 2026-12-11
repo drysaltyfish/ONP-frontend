@@ -265,7 +265,10 @@ export class CollabBridge {
     this.session.sendTextState(recordId, fieldId, doc.stateVector());
   }
 
-  /** 一个单元格的 Yjs 文档；生命周期跟着编辑会话走，dispose 时统一销毁。 */
+  /**
+   * 一个单元格的 Yjs 文档；生命周期跟着编辑会话走：会话结束由调用方 releaseText 释放，
+   * dispose 统一兜底销毁（约定第 13 条第 3 款：`Y.Doc` 不进全局 store）。
+   */
   textCell(recordId: string, fieldId: string): CellTextDoc {
     const key = recordId + ":" + fieldId;
     const existing = this.docs.get(key);
@@ -273,6 +276,19 @@ export class CollabBridge {
     const created = new CellTextDoc();
     this.docs.set(key, created);
     return created;
+  }
+
+  /**
+   * 释放一个单元格的文本文档：编辑会话结束时调用，之后同键会得到一份新的空文档。
+   * 返回是否真的释放了存在的文档；重复释放是安全的空操作。
+   */
+  releaseText(recordId: string, fieldId: string): boolean {
+    const key = recordId + ":" + fieldId;
+    const doc = this.docs.get(key);
+    if (doc === undefined) return false;
+    doc.destroy();
+    this.docs.delete(key);
+    return true;
   }
 
   viewState(viewId: string): ViewState | null {
