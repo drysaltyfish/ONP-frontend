@@ -26,6 +26,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm contract:check
+      - run: node scripts/contract-coverage.mjs
 
   image:
     name: Docker build
