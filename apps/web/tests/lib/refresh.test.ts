@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearSession, getRefreshToken, onSessionEnded, setSession } from "@/hooks/session";
+import { clearSession, getRefreshToken, onSessionEnded, setSession } from "@/lib/session";
 import { apiFetch } from "@/lib/api";
 
 interface Call {
