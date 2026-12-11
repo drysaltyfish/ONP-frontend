@@ -1,10 +1,10 @@
 /**
  * 传输层：全仓库唯一的请求入口（约定第 1 条，docs/adr/0001）。
  * 只负责「怎么发」：统一前缀与凭据、Bearer、401 单次刷新、错误信封；业务语义不进这里。
- * 令牌读写收在数据访问层（hooks/session.ts）：调用方不再逐次传 token。
+ * 令牌读写收在数据访问层（lib/session.ts）：调用方不再逐次传 token。
  */
 
-import { clearSession, getAccessToken, getRefreshToken, setSession } from "@/hooks/session";
+import { clearSession, getAccessToken, getRefreshToken, setSession } from "@/lib/session";
 
 /** 后端错误信封：{ error: { code, message, request_id, details? } }（docs/api/overview.md）。 */
 export interface ApiErrorPayload {

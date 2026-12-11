@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("../apps/web/src", import.meta.url));
 const SKIP_DIRS = new Set(["ui", "hooks"]);
-const SKIP_FILES = new Set(["lib/api.ts"]);
+const SKIP_FILES = new Set(["lib/api.ts", "lib/session.ts"]);
 
 const RULES = [
   {

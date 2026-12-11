@@ -6,7 +6,7 @@ import {
   getRefreshToken,
   onSessionEnded,
   setSession,
-} from "@/hooks/session";
+} from "@/lib/session";
 
 describe("会话令牌存放", () => {
   beforeEach(() => {
