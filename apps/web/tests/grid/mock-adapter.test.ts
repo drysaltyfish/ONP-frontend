@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createMockRecords, MOCK_FIELDS, mulberry32 } from "@/lib/grid/mock";
+import { createMockRecords, MOCK_FIELDS, mulberry32 } from "@/grid/adapters/mock";
 
 describe("createMockRecords", () => {
   it("生成指定行数且 id 连续", () => {
