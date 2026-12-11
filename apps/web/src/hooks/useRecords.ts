@@ -1,13 +1,13 @@
 /**
  * 记录分页：游标与偏移按后端契约互斥（见 lib/queryKeys.ts 的 RecordsPosition）。
  * 首页用 offset=0；响应给了 next_cursor 就改用游标，只有 offset 分页（带 total）时继续算偏移。
+ * 查询本体走 useListQuery，这里只保留翻页状态。
  */
-import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { paths } from "@onp/api-types";
 
-import { useTransport } from "@/hooks/transport";
-import { asApiError, type ApiError } from "@/lib/api";
+import { useListQuery } from "@/hooks/useListQuery";
+import type { ApiError } from "@/lib/api";
 import type { RecordRow } from "@/lib/contract";
 import { queryKeys, type RecordsPosition } from "@/lib/queryKeys";
 
@@ -36,14 +36,11 @@ export interface RecordsState {
 }
 
 export function useRecords(tableId: string): RecordsState {
-  const transport = useTransport();
   const [position, setPosition] = useState<RecordsPosition>({ kind: "offset", offset: 0 });
-
-  const query = useQuery({
-    queryKey: queryKeys.recordsPage(tableId, position),
-    queryFn: () => transport<RecordsResponse>(recordsPath(tableId, position)),
-    retry: false,
-  });
+  const query = useListQuery<RecordsResponse>(
+    queryKeys.recordsPage(tableId, position),
+    recordsPath(tableId, position),
+  );
 
   const total = query.data?.total;
   const nextCursor = query.data?.next_cursor;
@@ -52,10 +49,6 @@ export function useRecords(tableId: string): RecordsState {
     (position.kind === "offset" &&
       total !== undefined &&
       position.offset + RECORDS_PAGE_SIZE < total);
-
-  const reload = useCallback(() => {
-    void query.refetch();
-  }, [query]);
 
   const nextPage = useCallback(() => {
     const page = query.data;
@@ -78,9 +71,9 @@ export function useRecords(tableId: string): RecordsState {
     nextCursor,
     hasNext,
     position,
-    loading: query.isPending,
-    error: query.error === null ? null : asApiError(query.error),
-    reload,
+    loading: query.loading,
+    error: query.error,
+    reload: query.reload,
     nextPage,
   };
 }

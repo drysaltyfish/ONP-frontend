@@ -1,10 +1,8 @@
 /** 某个应用下的表列表。 */
-import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
 import type { paths } from "@onp/api-types";
 
-import { useTransport } from "@/hooks/transport";
-import { asApiError, type ApiError } from "@/lib/api";
+import { useListQuery } from "@/hooks/useListQuery";
+import type { ApiError } from "@/lib/api";
 import type { Table } from "@/lib/contract";
 import { queryKeys } from "@/lib/queryKeys";
 
@@ -20,22 +18,15 @@ export interface TablesState {
 }
 
 export function useTables(appId: string): TablesState {
-  const transport = useTransport();
-  const query = useQuery({
-    queryKey: queryKeys.tables(appId),
-    queryFn: () => transport<TablesResponse>("/apps/" + encodeURIComponent(appId) + "/tables"),
-    retry: false,
-  });
-
-  const reload = useCallback(() => {
-    void query.refetch();
-  }, [query]);
-
+  const query = useListQuery<TablesResponse>(
+    queryKeys.tables(appId),
+    "/apps/" + encodeURIComponent(appId) + "/tables",
+  );
   return {
     tables: query.data?.items ?? [],
     total: query.data?.total ?? 0,
-    loading: query.isPending,
-    error: query.error === null ? null : asApiError(query.error),
-    reload,
+    loading: query.loading,
+    error: query.error,
+    reload: query.reload,
   };
 }
