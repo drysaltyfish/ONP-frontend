@@ -2,7 +2,7 @@
  * 工作区结构写入口：建应用与建表（票 m2-frontend-09）。
  *
  * 应用创建复用后端的一次性建默认表（ONP-backend docs/data-model.md），表创建可带初始字段；
- * 结果按成功 / 失败返回而不是抛出：弹层要留在原地显示原因，草稿不能丢。
+ * 结果以「成功 / 失败」两态返回：弹层留在原地显示原因，草稿不丢。
  *
  * 列表的刷新由页面调用列表 hook 的 reload 完成：列表键与加载态归列表 hook，
  * 写入口不持有 QueryClient，页面在没有 Provider 的测试环境里也能渲染（tests/app/shell.test.tsx）。
@@ -74,7 +74,7 @@ export function useWorkspaceMutations(): WorkspaceMutations {
           method: "POST",
           body: JSON.stringify(body),
         });
-        // 契约把 id 标成可选；缺了就没有可进入的应用，按失败处理而不是跳到一个空地址。
+        // 契约把 id 标成可选；缺了就没有可进入的应用，按失败处理，不给用户跳空地址。
         if (created.id === undefined) {
           return { ok: false, error: new ApiError(0, MISSING_ID_CODE, "服务端未返回应用 id") };
         }

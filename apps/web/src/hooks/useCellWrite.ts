@@ -47,7 +47,7 @@ export function useCellWrite(tableId: string): CellWriteState {
   const [error, setError] = useState<string | null>(null);
   const [feedbackSeq, setFeedbackSeq] = useState(0);
   const [pending, setPending] = useState(false);
-  // 降级记在本页会话里而不是组件 state：换表回来、换路由再回来都不该为同一张表再吃一次 403，
+  // 降级记在本页会话里，组件 state 不持有它：换表回来、换路由再回来都不该为同一张表再吃一次 403，
   // 而一张表的 403 也不能漂到别的表上（hooks/readOnlyCache.ts）。
   const readOnlyReason = useSyncExternalStore(
     subscribeReadOnlyReasons,

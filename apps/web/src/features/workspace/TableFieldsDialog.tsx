@@ -18,7 +18,7 @@ export interface TableFieldsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** 客户端合成的错误：字段没有 id 时无法拼请求路径，按失败返回而不是静默不发。 */
+/** 客户端合成的错误：字段没有 id 时无法拼请求路径，直接按失败返回。 */
 function missingFieldId(): FieldErrorCopy {
   return { title: "该字段缺少标识，无法提交", detail: null };
 }

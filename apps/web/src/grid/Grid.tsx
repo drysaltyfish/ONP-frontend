@@ -107,7 +107,7 @@ export interface GridProps {
   /**
    * 粘贴的出口（票 m2-frontend-05）：从聚焦单元格开始粘一片数据。
    * 接了它，网格就拦下浏览器默认粘贴；编辑会话进行中不接管（那是编辑器的输入）。
-   * 矩阵解析、只读列跳过与批量写入都在功能层，内核不认识「粘贴的是不是矩阵」。
+   * 矩阵解析、只读列跳过与批量写入都在功能层，内核只转交剪贴板文本。
    */
   onPaste?: (paste: GridPaste) => void;
   /**
@@ -553,7 +553,7 @@ export function Grid({
         className="sticky top-0 z-panel flex min-w-full bg-surface-muted"
         style={{ width: totalWidth }}
       >
-        {/* 行号列不是数据列，列头用同宽的空白占位保持左右对齐。 */}
+        {/* 行号列只放行号：列头用同宽的空白占位保持左右对齐。 */}
         <div
           aria-hidden="true"
           className="sticky left-0 z-panel shrink-0 border-b border-r border-border bg-surface-muted"
@@ -645,7 +645,7 @@ export function Grid({
                   active !== null && active.recordId === record.id && active.fieldId === field.id;
                 const isEditing = isActive && session.phase === "editing";
                 const isSubmitting = isActive && session.phase === "submitting";
-                // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条）。
+                // 只读原因是数据：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条）。
                 // 可写性未知不产生原因，因此这里只会出现「已知只读」的说明（docs/adr/0010）。
                 const rejection = rejectionOf(session);
                 // 描述优先级：这一列的字段原因（最具体）→ 本格的提交被拒原因 → 已知只读原因。
@@ -715,7 +715,7 @@ export function Grid({
                   role="gridcell"
                   aria-colindex={fields.length + 1}
                   tabIndex={-1}
-                  // 行操作不是单元格：不带 data-row/data-col（选区与编辑不认它），
+                  // 行操作不参与选区与编辑：不带 data-row/data-col，
                   // 键盘事件也不冒泡给网格，免得 Enter 顺手打开行内编辑。
                   onKeyDown={(event) => event.stopPropagation()}
                   className="flex shrink-0 items-center justify-center border-b border-border px-1"

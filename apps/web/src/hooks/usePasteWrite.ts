@@ -5,7 +5,7 @@
  * - 已存在的行走 `records:batchUpdate`，逐条独立校验版本，某一行被拒不影响其余行；
  * - 超出当前页的行走 `records:batchCreate`，单事务全或无，被拒的批次一行都没写。
  * 每请求 ≤200 行、串行发送；429 退避重试一次；`limit.batch_size_exceeded` 按服务端上限再切。
- * 结果按「成功数 + 失败清单 + 整体错误」返回而不是抛出：结果面板要留在原地把后果说清。
+ * 结果以「成功数 + 失败清单 + 整体错误」返回：结果面板留在原地把后果说清。
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";

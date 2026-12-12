@@ -108,7 +108,7 @@ export interface FieldRegistry {
 
 /**
  * 归一化拒绝：草稿收敛不成后端接受的形态（例如单选里填了一个不存在的选项名称）。
- * 它不是异常路径而是用户输入错误：消息直接作为可读原因展示，草稿留在编辑器里等用户改。
+ * 这是用户输入错误：消息直接作为可读原因展示，草稿留在编辑器里等用户改。
  */
 export class FieldValueRejected extends Error {
   constructor(message: string) {
@@ -160,7 +160,7 @@ const UNSUPPORTED_TYPE_REASON = "字段类型暂不支持编辑：只读";
 
 /**
  * 兜底注册：未知类型（未来的新字段）仍然显示原值文本，并带上明确的只读原因。
- * 用户故事 23：遇到不认识的字段类型时看到原值，而不是报错或空白。
+ * 用户故事 23：遇到不认识的字段类型时看到原值。
  */
 export const FALLBACK_FIELD_REGISTRATION: FieldRegistration = {
   type: "*",
@@ -331,7 +331,7 @@ function selectText(value: unknown, field: CellViewField): string {
 
 /**
  * 日期输入归一化：接受 YYYY-MM-DD 与 YYYY/M/D，补零成后端接受的规范文本；
- * 认不出的输入原样提交，让服务端校验给出具体原因，而不是本地静默丢弃。
+ * 认不出的输入原样提交，由服务端校验给出具体原因。
  */
 function normalizeDateInput(input: unknown): unknown {
   if (typeof input !== "string") return input;
@@ -427,7 +427,7 @@ function normalizeTrimmedText(input: unknown): unknown {
   return input.trim();
 }
 
-/** 单选草稿回填选项名称：行内看到「待开始」而不是「o1」。 */
+/** 单选草稿回填选项名称：草稿里看到「待开始」。 */
 function selectDraft(value: unknown, field: CellViewField): string {
   if (typeof value !== "string" || value === "") return "";
   const option = field.options.find((candidate) => candidate.id === value);
@@ -603,7 +603,7 @@ const BUTTON_FIELD = placeholderRegistration("button");
 
 /**
  * 从注册列表构建注册表：重复类型、矛盾声明与缺控件的注册直接报错，
- * 让「新类型只注册一处」这条约束在开发期就失效，而不是等到运行时随机覆盖。
+ * 让「新类型只注册一处」这条约束在开发期就失效，避免运行时随机覆盖。
  */
 export function createFieldRegistry(registrations: readonly FieldRegistration[]): FieldRegistry {
   const byType = new Map<FieldType, FieldRegistration>();
@@ -659,7 +659,7 @@ export const fieldRegistry: FieldRegistry = createFieldRegistry([
 ]);
 
 /**
- * 编辑器草稿的初始文本：注册表声明了 toDraft 就用它（单选/多选回填名称而不是 ID），
+ * 编辑器草稿的初始文本：注册表声明了 toDraft 就用它（单选 / 多选回填选项名称），
  * 否则用原始值投影。网格行内输入与窄屏弹层共用这一条，草稿形状只有一份定义。
  */
 export function draftTextOf(field: CellViewField, value: unknown): string {

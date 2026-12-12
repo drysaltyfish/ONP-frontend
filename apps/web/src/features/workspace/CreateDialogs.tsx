@@ -32,7 +32,7 @@ interface CreateDialogShellProps {
 
 /**
  * 两个新建弹层的共用外壳：标题、错误说明与「取消 / 创建」。
- * 错误常驻在表单里而不是 Toast——失败后表单不关闭，用户要照着原因改。
+ * 错误常驻在表单里：失败后表单不关闭，用户要照着原因改。
  */
 function CreateDialogShell({
   title,
@@ -84,8 +84,8 @@ export function CreateAppDialog({ open, onOpenChange, onSubmit }: CreateAppDialo
   const [pending, setPending] = useState(false);
   const nameId = useId();
 
-  // 收起时清空（从触发收起的事件里做，而不是在 effect 里同步状态）：
-  // 下次打开是一张干净的表单，不带着上一次的草稿与错误。
+  // 收起时清空：从触发收起的事件里做，下次打开是一张干净的表单，
+  // 不带着上一次的草稿与错误。
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setName("");
