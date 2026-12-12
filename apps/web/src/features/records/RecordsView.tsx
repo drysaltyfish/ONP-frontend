@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
+import { Notice } from "@/components/common/Notice";
 import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { CellSheet } from "@/features/records/CellSheet";
 import { RecordsToolbar } from "@/features/records/RecordsToolbar";
@@ -21,6 +22,16 @@ export interface RecordsViewProps {
   readOnlyReason: string | null;
   conflict: string | null;
   writeError: string | null;
+  /** 每次冲突/失败事件递增的序号：Toast 按它去重，同一原因的第二次也要提示。 */
+  feedbackSeq: number;
+  /** 网格视口高度（像素）：由页面按内容区量出来传入（票 ui-foundation-07）。 */
+  viewportHeight: number;
+  /** 列宽的唯一出口：宽度状态归页面，网格只发变更（票 ui-foundation-08）。 */
+  onColumnResize: (fieldId: string, width: number) => void;
+  /** 网格容器的测量目标（ref 回调）：页面用它量内容区高度。 */
+  gridAreaRef?: (node: HTMLDivElement | null) => void;
+  /** 网格的 key：换表时重挂网格，清掉本地列宽覆盖与选区。 */
+  gridKey: string;
   canEnableWrite: boolean;
   onEnableWrite: () => void;
   onRetry: () => void;
@@ -40,48 +51,30 @@ interface ActiveCell {
   returnFocusTo: HTMLElement | null;
 }
 
-interface WriteFeedback {
-  /** 视觉 Toast 的完整文案：原因 + 后果。 */
-  toast: string;
-  /** 可访问播报：简短说明，不与 Toast 逐字重复。 */
-  announcement: string;
-}
-
-function feedbackOf(conflict: string | null, writeError: string | null): WriteFeedback | null {
-  if (conflict !== null) {
-    return {
-      toast: "写入冲突：" + conflict + "，已重新载入当前页",
-      announcement: "写入冲突，已重新载入当前页",
-    };
-  }
-  if (writeError !== null) {
-    return {
-      toast: "写入失败：" + writeError + "，已重新载入当前页",
-      announcement: "写入失败，已重新载入当前页",
-    };
-  }
+/** 视觉 Toast 的完整文案：原因 + 后果。 */
+function feedbackOf(conflict: string | null, writeError: string | null): string | null {
+  if (conflict !== null) return "写入冲突：" + conflict + "，已重新载入当前页";
+  if (writeError !== null) return "写入失败：" + writeError + "，已重新载入当前页";
   return null;
 }
 
 /**
- * 写入冲突与失败是一次性事件：视觉走 Toast，可访问播报由 sr-only 的 output 承担（票 ui-foundation-09）。
- * 同一条原因只提示一次——StrictMode 会重复执行副作用。
+ * 写入冲突与失败是一次性事件：视觉与播报都交给 Toast（sonner 的容器自带 aria-live，不再另挂 output）。
+ * 去重按事件序号：同一原因的第二次事件也要提示；StrictMode 重放同一序号时只提示一次。
  */
 function useWriteFeedback(
+  feedbackSeq: number,
   conflict: string | null,
   writeError: string | null,
-): WriteFeedback | null {
-  const feedback = feedbackOf(conflict, writeError);
-  const toastMessage = feedback?.toast ?? null;
-  const lastToast = useRef<string | null>(null);
+): void {
+  const message = feedbackOf(conflict, writeError);
+  const lastSeq = useRef<number | null>(null);
 
   useEffect(() => {
-    if (lastToast.current === toastMessage) return;
-    lastToast.current = toastMessage;
-    if (toastMessage !== null) toast.error(toastMessage);
-  }, [toastMessage]);
-
-  return feedback;
+    if (message === null || lastSeq.current === feedbackSeq) return;
+    lastSeq.current = feedbackSeq;
+    toast.error(message);
+  }, [feedbackSeq, message]);
 }
 
 /** 记录页的展示壳：只接收数据与回调（约定第 1 条），加载 / 错误 / 空三态都在这里。 */
@@ -95,6 +88,11 @@ export function RecordsView({
   readOnlyReason,
   conflict,
   writeError,
+  feedbackSeq,
+  viewportHeight,
+  onColumnResize,
+  gridAreaRef,
+  gridKey,
   canEnableWrite,
   onEnableWrite,
   onRetry,
@@ -105,7 +103,7 @@ export function RecordsView({
   onImport,
   emptyHint = null,
 }: RecordsViewProps) {
-  const writeFeedback = useWriteFeedback(conflict, writeError);
+  useWriteFeedback(feedbackSeq, conflict, writeError);
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
 
   const activateCell = (cell: CellActivation) => {
@@ -140,7 +138,6 @@ export function RecordsView({
     activeCell === null ? undefined : fields.find((field) => field.id === activeCell.fieldId);
   const toolbar = (
     <RecordsToolbar
-      readOnlyReason={readOnlyReason}
       canEnableWrite={canEnableWrite}
       onEnableWrite={onEnableWrite}
       hasNext={hasNext}
@@ -149,10 +146,7 @@ export function RecordsView({
   );
 
   return (
-    <div className="flex flex-col gap-3">
-      {writeFeedback === null ? null : (
-        <output className="sr-only">{writeFeedback.announcement}</output>
-      )}
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {narrow ? (
         <div className="flex items-center justify-end">
           <ViewConfigSheet>{toolbar}</ViewConfigSheet>
@@ -160,12 +154,23 @@ export function RecordsView({
       ) : (
         toolbar
       )}
-      <Grid
-        fields={fields}
-        records={records}
-        onCellCommit={onCellCommit}
-        onCellActivate={narrow ? activateCell : undefined}
-      />
+      {/* 只读是当前状态，不是抽屉里的选项：窄屏也常驻在网格上方（约定第 4 条、票 ui-foundation-10）。 */}
+      {readOnlyReason === null ? null : (
+        <Notice tone="info" title="只读">
+          {readOnlyReason}
+        </Notice>
+      )}
+      <div ref={gridAreaRef} className="min-h-0 flex-1">
+        <Grid
+          key={gridKey}
+          fields={fields}
+          records={records}
+          onCellCommit={onCellCommit}
+          viewportHeight={viewportHeight}
+          onColumnResize={onColumnResize}
+          onCellActivate={narrow ? activateCell : undefined}
+        />
+      </div>
       {narrow && activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
         <CellSheet
           field={activeField}

@@ -27,6 +27,8 @@ export interface CellWriteState {
   conflict: string | null;
   readOnlyReason: string | null;
   error: string | null;
+  /** 每次冲突/失败事件递增：Toast 按事件序号去重，同一原因的第二次也要提示。 */
+  feedbackSeq: number;
   pending: boolean;
 }
 
@@ -36,6 +38,7 @@ export function useCellWrite(tableId: string): CellWriteState {
   const [conflict, setConflict] = useState<string | null>(null);
   const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedbackSeq, setFeedbackSeq] = useState(0);
   const [pending, setPending] = useState(false);
 
   const writeCell = useCallback(
@@ -49,6 +52,7 @@ export function useCellWrite(tableId: string): CellWriteState {
       if (version === undefined) {
         const reason = "记录缺少版本号，无法提交";
         setError(reason);
+        setFeedbackSeq((current) => current + 1);
         await invalidateRecords(queryClient, tableId);
         return { ok: false, reason };
       }
@@ -67,6 +71,7 @@ export function useCellWrite(tableId: string): CellWriteState {
         const apiError = asApiError(rawError);
         if (apiError.status === 409) {
           setConflict(apiError.message);
+          setFeedbackSeq((current) => current + 1);
           await invalidateRecords(queryClient, tableId);
           return { ok: false, reason: apiError.message };
         }
@@ -77,6 +82,7 @@ export function useCellWrite(tableId: string): CellWriteState {
         }
         // 其它失败也要重取：网格的乐观显示需要回到服务端值，不能留下「看起来已保存」的假象。
         setError(apiError.message);
+        setFeedbackSeq((current) => current + 1);
         await invalidateRecords(queryClient, tableId);
         return { ok: false, reason: apiError.message };
       } finally {
@@ -86,5 +92,5 @@ export function useCellWrite(tableId: string): CellWriteState {
     [queryClient, readOnlyReason, tableId, transport],
   );
 
-  return { writeCell, conflict, readOnlyReason, error, pending };
+  return { writeCell, conflict, readOnlyReason, error, feedbackSeq, pending };
 }

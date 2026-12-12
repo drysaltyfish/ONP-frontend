@@ -15,6 +15,13 @@ describe("EmptyState", () => {
     expect(screen.getByRole("button", { name: "新建记录" })).toBeInTheDocument();
   });
 
+  it("空态标题是二级标题，页头 h1 之下仍有层级", () => {
+    render(<EmptyState title="没有记录" actions={[]} />);
+
+    expect(screen.getByRole("heading", { level: 2, name: "没有记录" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
   it("入口被选中时把事件交给调用方", () => {
     const onSelect = vi.fn<() => void>();
     render(<EmptyState title="没有记录" actions={[{ label: "新建记录", onSelect }]} />);

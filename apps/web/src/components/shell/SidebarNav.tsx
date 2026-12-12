@@ -17,6 +17,8 @@ export interface SidebarNavProps {
   /** 当前应用：表列表这一层依赖它，未进入应用时缺省。 */
   currentAppId: string | null;
   tables: ShellNavItem[];
+  /** 点链接后的通知：窄屏抽屉靠它收起（宽屏侧栏不传）。 */
+  onNavigate?: () => void;
 }
 
 function itemClass({ isActive }: { isActive: boolean }): string {
@@ -40,7 +42,14 @@ function tablePath(appId: string, tableId: string): string {
  * 侧栏：应用 → 当前应用的表。当前页由 NavLink 的 aria-current 标出，不靠颜色单独传达（约定第 4 条）。
  * 纯展示：数据与事件都由外壳给（约定第 1 条）。
  */
-export function SidebarNav({ id, visible, apps, currentAppId, tables }: SidebarNavProps) {
+export function SidebarNav({
+  id,
+  visible,
+  apps,
+  currentAppId,
+  tables,
+  onNavigate,
+}: SidebarNavProps) {
   return (
     <nav
       id={id}
@@ -53,7 +62,7 @@ export function SidebarNav({ id, visible, apps, currentAppId, tables }: SidebarN
         {apps.map((app) => (
           <li key={app.id}>
             {/* end：进入某张表后当前页是表，应用那一层不再标成当前页。 */}
-            <NavLink end to={appPath(app.id)} className={itemClass}>
+            <NavLink end to={appPath(app.id)} className={itemClass} onClick={onNavigate}>
               {app.name}
             </NavLink>
           </li>
@@ -65,7 +74,12 @@ export function SidebarNav({ id, visible, apps, currentAppId, tables }: SidebarN
           <ul className="flex flex-col">
             {tables.map((table) => (
               <li key={table.id}>
-                <NavLink end to={tablePath(currentAppId, table.id)} className={itemClass}>
+                <NavLink
+                  end
+                  to={tablePath(currentAppId, table.id)}
+                  className={itemClass}
+                  onClick={onNavigate}
+                >
                   {table.name}
                 </NavLink>
               </li>

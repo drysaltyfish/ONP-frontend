@@ -88,6 +88,29 @@ describe("单格写入", () => {
     queryClient.clear();
   });
 
+  it("同一原因的第二次冲突也给出新的事件序号（Toast 去重靠它，不靠文案）", async () => {
+    const conflict = new ApiError(409, "record.version_conflict", "记录已被他人修改");
+    const { result, queryClient, unmount } = setup(conflict);
+    await waitFor(() => {
+      expect(result.current.records.records).toHaveLength(1);
+    });
+
+    await act(async () => {
+      await result.current.write.writeCell("rec-1", 3, "title", "改后");
+    });
+    const firstSeq = result.current.write.feedbackSeq;
+    expect(firstSeq).toBeGreaterThan(0);
+
+    await act(async () => {
+      await result.current.write.writeCell("rec-1", 3, "title", "再改");
+    });
+    expect(result.current.write.conflict).toBe("记录已被他人修改");
+    expect(result.current.write.feedbackSeq).toBeGreaterThan(firstSeq);
+
+    unmount();
+    queryClient.clear();
+  });
+
   it("403 触发权限降级并带原因，之后不再发出写入", async () => {
     const forbidden = new ApiError(403, "field.forbidden", "字段不可写");
     const { result, calls, queryClient, unmount } = setup(forbidden);
