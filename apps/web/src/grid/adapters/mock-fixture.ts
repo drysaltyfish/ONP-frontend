@@ -12,7 +12,8 @@ export const MOCK_GRID_FIXTURE: {
 } = {
   seed: 20261210,
   titles: ["需求评审", "接口联调", "回归测试", "数据迁移", "灰度发布", "故障复盘"],
-  statuses: ["待开始", "进行中", "已完成", "已阻塞"],
+  // 记录里存选项 ID（与后端一致），名称只在字段声明的 options 里。
+  statuses: ["o1", "o2", "o3", "o4"],
   // 列宽属于视图模型：PoC 的字段名只出现在这里，网格内核不认识它们。
   fields: [
     { id: "title", name: "标题", type: "text", options: [], width: 280 },

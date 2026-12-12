@@ -22,8 +22,7 @@ export function createMockRecords(
   const records: CellViewRecord[] = [];
   for (let index = 0; index < count; index += 1) {
     const status =
-      MOCK_GRID_FIXTURE.statuses[Math.floor(random() * MOCK_GRID_FIXTURE.statuses.length)] ??
-      "待开始";
+      MOCK_GRID_FIXTURE.statuses[Math.floor(random() * MOCK_GRID_FIXTURE.statuses.length)] ?? "o1";
     const month = 1 + Math.floor(random() * 12);
     const day = 1 + Math.floor(random() * 28);
     const monthText = String(month).padStart(2, "0");

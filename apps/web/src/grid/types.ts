@@ -8,7 +8,7 @@
  */
 export type FieldType = string;
 
-/** 选项的存储值与显示名分开：记录里存 ID，名称来自字段声明（票 m2-frontend-02 负责按 ID 找名称）。 */
+/** 选项的存储值与显示名分开：记录里存 ID，名称来自字段声明，渲染时按 ID 匹配（grid/format.ts）。 */
 export interface CellViewFieldOption {
   id: string;
   name: string;
