@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
+import { COMPACT_CONTROL_CLASS, CONTROL_CLASS } from "@/components/common/controlClass";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -24,11 +25,6 @@ export interface ViewBarProps {
   onRename: (viewId: string, name: string) => void;
   onDelete: (viewId: string) => void;
 }
-
-// 输入框没有生成物可用（components/ui 只生成了 label / button 等），
-// 与登录页一样用 token 类写原生 input（约定第 10 条）。
-const INPUT_CLASS =
-  "h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
 
 /**
  * 新视图的预填名：后端要求表内名称唯一（docs/views.md「生命周期」），
@@ -102,7 +98,7 @@ export function ViewBar({
             value={currentId ?? ""}
             disabled={busy}
             onChange={(event) => onSelect(event.target.value)}
-            className="h-8 max-w-40 rounded-md border border-border bg-surface px-2 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+            className={COMPACT_CONTROL_CLASS + " max-w-40"}
           >
             {views.map((view) => (
               <option key={view.id} value={view.id}>
@@ -156,7 +152,7 @@ export function ViewBar({
                 id={nameInputId}
                 value={nameDraft}
                 onChange={(event) => setNameDraft(event.target.value)}
-                className={INPUT_CLASS}
+                className={CONTROL_CLASS}
               />
             </div>
             <div className="flex justify-end gap-2">
