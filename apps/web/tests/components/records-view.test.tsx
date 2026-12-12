@@ -28,6 +28,10 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     onDeleteRecord: async () => ({ ok: true }),
     onImport: () => {},
     emptyHint: null,
+    // 粘贴入口与结果面板属于票 m2-frontend-05：这批用例不覆盖它们。
+    onPaste: () => {},
+    pasteReport: null,
+    onClosePasteReport: () => {},
     viewportHeight: 480,
     onColumnResize: () => {},
     gridKey: "tbl-1",

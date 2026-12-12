@@ -15,18 +15,20 @@ import {
 import { CellSheet } from "@/features/records/CellSheet";
 import { ColumnMenu, type ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { CreateRecordDialog } from "@/features/records/CreateRecordDialog";
+import { PasteResultDialog } from "@/features/records/PasteResultDialog";
 import { DeleteRecordDialog } from "@/features/records/DeleteRecordDialog";
 import type { CreateRecordField } from "@/features/records/createRecordForm";
 import { FilterSortBar, type FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
-import { Grid, type CellActivation, type CellCommitHandler } from "@/grid/Grid";
+import { Grid, type CellActivation, type CellCommitHandler, type GridPaste } from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
 import type { GridDensity } from "@/grid/density";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 import type { CreateRecordResult, DeleteRecordResult } from "@/hooks/useRecordMutations";
+import type { PasteReport } from "@/hooks/usePasteWrite";
 
 export interface RecordsViewProps {
   fields: CellViewField[];
@@ -77,6 +79,11 @@ export interface RecordsViewProps {
   /** 导入入口（后端能力未就绪，页面只回提示）。 */
   onImport: () => void;
   emptyHint?: string | null;
+  /** 粘贴入口（票 m2-frontend-05）：网格交出锚点与剪贴板文本，解析与写入在页面。 */
+  onPaste: (paste: GridPaste) => void;
+  /** 粘贴结果；null 表示没有结果可看，结果面板收起。 */
+  pasteReport: PasteReport | null;
+  onClosePasteReport: () => void;
 }
 
 /** 弹层正在处理的单元格；returnFocusTo 记下打开前的焦点落点。 */
@@ -175,6 +182,9 @@ export function RecordsView({
   onDeleteRecord,
   onImport,
   emptyHint = null,
+  onPaste,
+  pasteReport,
+  onClosePasteReport,
 }: RecordsViewProps) {
   useWriteFeedback(feedbackSeq, conflict, writeError, readOnlyReason);
   useColumnFeedback(columnFeedback);
@@ -336,6 +346,7 @@ export function RecordsView({
             describedBy={describedBy}
             columnHeaderAction={columnHeaderAction}
             rowActions={rowActions}
+            onPaste={onPaste}
           />
         </div>
         {createFooter}
@@ -382,6 +393,12 @@ export function RecordsView({
         fields={createFields}
         onOpenChange={setCreateOpen}
         onSubmit={onSubmitCreate}
+      />
+      <PasteResultDialog
+        report={pasteReport}
+        onOpenChange={(next) => {
+          if (!next) onClosePasteReport();
+        }}
       />
       {deleteTarget === null ? null : (
         <DeleteRecordDialog

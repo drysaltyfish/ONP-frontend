@@ -124,6 +124,15 @@ function switchTo(viewId: string) {
   });
 }
 
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
+
 describe("记录页按视图配置渲染", () => {
   it("config.fields 决定列：hidden 的字段不出列，width 覆盖默认，row_height 决定密度", () => {
     renderPage();

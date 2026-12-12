@@ -121,6 +121,15 @@ beforeEach(() => {
   state.calls = [];
 });
 
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
+
 describe("记录页的筛选与排序接线", () => {
   it("应用筛选只写 filter 小节，记录页带着它交给视图配置写回", async () => {
     renderPage();

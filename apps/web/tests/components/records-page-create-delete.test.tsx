@@ -151,6 +151,15 @@ beforeEach(() => {
   table.failure = null;
 });
 
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
+
 describe("记录页新建记录", () => {
   it("空表从空态入口新建一条：表单只列可写字段，提交后列表出现 1 行", async () => {
     renderPage();
