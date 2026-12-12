@@ -1,20 +1,16 @@
 /**
  * 筛选 DSL 的构造与解析（票 m2-frontend-07）。
  *
- * 后端的事实来源：`docs/queries.md`「筛选 DSL」与 `internal/fieldtype/operators.go` 的
- * OperatorsByType；另按 docs/queries.md 的说明，创建人/更新人系统字段补 has_member。
- * 视图筛选存在服务端的 config.filter 里（docs/views.md「配置语义」：出现的小节整体替换），
- * 前端只做「配置 → 草稿 → DSL」的纯变换，算子与值的语义以后端为准。
- *
- * 白名单为什么放在这里：注册表（grid/fields/registry）里的 filterOperators 在本票基线里
- * 只填了 text / single_select / date 三类，票 03 正在改同一批注册字面量；并行改动会冲突，
- * 所以本票先按后端矩阵在这里补齐，收口票再把镜像合并回注册表（界面的唯一消费者是本模块）。
+ * 算子白名单只声明一处：字段类型注册表（grid/fields/registry 的 filterOperators，
+ * spec「注册表是唯一的类型分派点」）。本模块只做「配置 → 草稿 → DSL」的纯变换，
+ * 不另存类型矩阵——两份矩阵迟早会对不上。
+ * 后端的事实来源见注册表上方的矩阵注释（docs/queries.md、internal/fieldtype/operators.go）。
  *
  * 草稿（FilterDraft）是编辑器的形状：顶层一层 and/or 加最多一层子组，条件带稳定 id 供删除与
  * React key 使用（id 不参与提交）。后端允许的 not 与更深的嵌套不在这里假装能编辑，
  * parseFilter 会以 editable=false 明确拒绝（见 parseFilter 注释）。
  */
-import type { FieldFilterOperator } from "@/grid/fields/registry";
+import { fieldRegistry, type FieldFilterOperator } from "@/grid/fields/registry";
 import type { Filter, FilterGroup, FilterLeaf } from "@/lib/contract";
 
 /** 筛选算子词汇表：与后端 FilterLeaf.op 一致，声明仍留在字段注册表。 */
@@ -54,30 +50,12 @@ export interface FilterDraft {
 }
 
 /**
- * 字段类型 → 可用筛选算子。顺序即界面选项顺序：比较/文本算子在前面，判空在最后。
- * 表的键只包含后端 M1 注册过的类型；未列出的类型（lookup、关联、未注册的新类型）
- * 不给筛选入口，避免界面先让用户选、再吃 422 validation.operator_not_supported。
+ * 类型可用的筛选算子：查字段类型注册表。未注册类型拿到的是兜底注册（空表），
+ * 关联、查找引用等不在后端矩阵里的类型同样是空表，界面据此不给筛选入口，
+ * 避免先让用户选、再吃 422 validation.operator_not_supported。
  */
-const OPERATORS_BY_TYPE: Readonly<Record<string, readonly FilterOperator[]>> = {
-  text: ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"],
-  number: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
-  single_select: ["eq", "neq", "is_empty", "is_not_empty"],
-  multi_select: ["has_member", "has_any", "has_all", "is_empty", "is_not_empty"],
-  date: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
-  checkbox: ["eq", "neq", "is_empty", "is_not_empty"],
-  user: ["has_member", "has_any", "is_empty", "is_not_empty"],
-  phone: ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"],
-  url: ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"],
-  auto_number: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
-  created_time: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
-  created_by: ["eq", "neq", "is_empty", "is_not_empty", "has_member"],
-  updated_time: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
-  updated_by: ["eq", "neq", "is_empty", "is_not_empty", "has_member"],
-};
-
-/** 类型可用的筛选算子；没有筛选能力的类型返回空表。 */
 export function filterOperatorsFor(type: string): readonly FilterOperator[] {
-  return OPERATORS_BY_TYPE[type] ?? [];
+  return fieldRegistry.get(type).filterOperators;
 }
 
 /** 草稿 id 只需要在本次会话内唯一；不用随机源，测试与 StrictMode 重放都不受影响。 */

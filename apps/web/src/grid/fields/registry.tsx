@@ -183,14 +183,80 @@ const AUTO_NUMBER_REASON = "自动编号由服务端分配：只读";
 const LOOKUP_REASON = "查找引用字段由关联字段取值：只读";
 
 /**
+ * 筛选算子矩阵（票 m2-frontend-07）：来源是后端 internal/fieldtype/operators.go 的
+ * OperatorsByType，并按 docs/queries.md 给创建人/更新人系统字段补 has_member。
+ * 顺序即界面选项顺序（比较/文本类在前、判空在后）；空数组表示没有筛选入口——
+ * 关联、查找引用与公式/附件/位置/阶段/按钮不在后端矩阵里。
+ * 这是算子的唯一声明处：lib/filter 只按字段类型查这里，不自带第二份矩阵。
+ */
+const NO_OPERATORS: readonly FieldFilterOperator[] = [];
+const TEXT_OPERATORS: readonly FieldFilterOperator[] = [
+  "eq",
+  "neq",
+  "contains",
+  "starts_with",
+  "ends_with",
+  "is_empty",
+  "is_not_empty",
+];
+const NUMBER_OPERATORS: readonly FieldFilterOperator[] = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "between",
+  "is_empty",
+  "is_not_empty",
+];
+const DATE_OPERATORS: readonly FieldFilterOperator[] = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "between",
+  "is_empty",
+  "is_not_empty",
+];
+/** 选项类（单选、复选框）：只按等值判断。 */
+const OPTION_OPERATORS: readonly FieldFilterOperator[] = ["eq", "neq", "is_empty", "is_not_empty"];
+/** 多值选项（多选）：成员与集合判断。 */
+const MULTI_SELECT_OPERATORS: readonly FieldFilterOperator[] = [
+  "has_member",
+  "has_any",
+  "has_all",
+  "is_empty",
+  "is_not_empty",
+];
+/** 人员（可多值）：成员判断。 */
+const USER_OPERATORS: readonly FieldFilterOperator[] = [
+  "has_member",
+  "has_any",
+  "is_empty",
+  "is_not_empty",
+];
+/** 创建人/更新人是单值用户 ID：等值比较之外补 has_member（docs/queries.md）。 */
+const CREATOR_OPERATORS: readonly FieldFilterOperator[] = [
+  "eq",
+  "neq",
+  "is_empty",
+  "is_not_empty",
+  "has_member",
+];
+
+/**
  * 只读注册的公共形状：没有编辑入口、不可编辑，带一条用户能看到的原因。
- * 筛选算子白名单留到票 m2-frontend-07 按后端的类型矩阵补齐，这些类型当前没有筛选入口。
+ * 筛选算子按后端矩阵传入；不传即该类型没有筛选入口。
  */
 function readOnlyRegistration(
   type: FieldType,
   render: FieldRegistration["render"],
   toText: FieldRegistration["toText"],
   readOnlyReason: string,
+  filterOperators: readonly FieldFilterOperator[] = NO_OPERATORS,
 ): FieldRegistration {
   return {
     type,
@@ -199,29 +265,39 @@ function readOnlyRegistration(
     normalize: (input) => input,
     editor: "none",
     editable: false,
-    filterOperators: [],
+    filterOperators,
     convertibleTo: [],
     readOnlyReason,
   };
 }
 
 /** 系统时间字段：存储值是 UTC RFC3339，显示到分钟。 */
-function timestampRegistration(type: FieldType, readOnlyReason: string): FieldRegistration {
+function timestampRegistration(
+  type: FieldType,
+  readOnlyReason: string,
+  filterOperators: readonly FieldFilterOperator[] = NO_OPERATORS,
+): FieldRegistration {
   return readOnlyRegistration(
     type,
     (value) => textNode(formatTimestampCell(value), "tabular-nums"),
     (value) => formatTimestampCell(value),
     readOnlyReason,
+    filterOperators,
   );
 }
 
 /** 人员系字段：显示用户 ID 尾段，原因区分「系统字段」与「待编辑器」。 */
-function userRegistration(type: FieldType, readOnlyReason: string): FieldRegistration {
+function userRegistration(
+  type: FieldType,
+  readOnlyReason: string,
+  filterOperators: readonly FieldFilterOperator[] = NO_OPERATORS,
+): FieldRegistration {
   return readOnlyRegistration(
     type,
     (value) => userNode(value),
     (value) => formatUserCell(value),
     readOnlyReason,
+    filterOperators,
   );
 }
 
@@ -378,15 +454,7 @@ const TEXT_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "text",
   editable: true,
-  filterOperators: [
-    "eq",
-    "neq",
-    "contains",
-    "starts_with",
-    "ends_with",
-    "is_empty",
-    "is_not_empty",
-  ],
+  filterOperators: TEXT_OPERATORS,
   convertibleTo: ["single_select", "multi_select"],
 };
 
@@ -400,8 +468,7 @@ const NUMBER_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "number",
   editable: true,
-  // 筛选算子白名单留到票 m2-frontend-07 按后端的类型矩阵补齐。
-  filterOperators: [],
+  filterOperators: NUMBER_OPERATORS,
   convertibleTo: [],
 };
 
@@ -418,7 +485,7 @@ const SINGLE_SELECT_FIELD: FieldRegistration = {
   editor: "sheet",
   editControl: "single_option",
   editable: true,
-  filterOperators: ["eq", "neq", "is_empty", "is_not_empty"],
+  filterOperators: OPTION_OPERATORS,
   convertibleTo: ["text"],
 };
 
@@ -435,7 +502,7 @@ const MULTI_SELECT_FIELD: FieldRegistration = {
   editor: "sheet",
   editControl: "multi_option",
   editable: true,
-  filterOperators: [],
+  filterOperators: MULTI_SELECT_OPERATORS,
   convertibleTo: [],
 };
 
@@ -452,7 +519,7 @@ const DATE_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "text",
   editable: true,
-  filterOperators: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
+  filterOperators: DATE_OPERATORS,
   convertibleTo: ["text"],
 };
 
@@ -466,11 +533,11 @@ const CHECKBOX_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "checkbox",
   editable: true,
-  filterOperators: [],
+  filterOperators: OPTION_OPERATORS,
   convertibleTo: [],
 };
 
-const USER_FIELD = userRegistration("user", PENDING_EDITOR_REASON);
+const USER_FIELD = userRegistration("user", PENDING_EDITOR_REASON, USER_OPERATORS);
 
 const PHONE_FIELD: FieldRegistration = {
   type: "phone",
@@ -480,7 +547,7 @@ const PHONE_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "tel",
   editable: true,
-  filterOperators: [],
+  filterOperators: TEXT_OPERATORS,
   convertibleTo: [],
 };
 
@@ -492,7 +559,7 @@ const URL_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "url",
   editable: true,
-  filterOperators: [],
+  filterOperators: TEXT_OPERATORS,
   convertibleTo: [],
 };
 
@@ -502,12 +569,21 @@ const AUTO_NUMBER_FIELD = readOnlyRegistration(
   (value) => textNode(formatNumberCell(value, 0), "tabular-nums"),
   (value) => formatNumberCell(value, 0),
   AUTO_NUMBER_REASON,
+  NUMBER_OPERATORS,
 );
 
-const CREATED_TIME_FIELD = timestampRegistration("created_time", SYSTEM_FIELD_REASON);
-const CREATED_BY_FIELD = userRegistration("created_by", SYSTEM_FIELD_REASON);
-const UPDATED_TIME_FIELD = timestampRegistration("updated_time", SYSTEM_FIELD_REASON);
-const UPDATED_BY_FIELD = userRegistration("updated_by", SYSTEM_FIELD_REASON);
+const CREATED_TIME_FIELD = timestampRegistration(
+  "created_time",
+  SYSTEM_FIELD_REASON,
+  DATE_OPERATORS,
+);
+const CREATED_BY_FIELD = userRegistration("created_by", SYSTEM_FIELD_REASON, CREATOR_OPERATORS);
+const UPDATED_TIME_FIELD = timestampRegistration(
+  "updated_time",
+  SYSTEM_FIELD_REASON,
+  DATE_OPERATORS,
+);
+const UPDATED_BY_FIELD = userRegistration("updated_by", SYSTEM_FIELD_REASON, CREATOR_OPERATORS);
 
 const LINK_FIELD = relationRegistration("link");
 const DUPLEX_LINK_FIELD = relationRegistration("duplex_link");
