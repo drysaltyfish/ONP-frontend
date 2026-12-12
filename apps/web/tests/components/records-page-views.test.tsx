@@ -1,0 +1,148 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { RecordsPage } from "@/features/records/RecordsPage";
+
+// 记录页的视图接线：字段与记录来自 hooks，视图列表换成可切换的替身，
+// 断言的是「config 决定列与行高」以及「切换视图重挂网格」（票 m2-frontend-06）。
+vi.mock("@/hooks/useFields", () => ({
+  useFields: () => ({
+    fields: [
+      { id: "name", name: "名称", type: "text" },
+      { id: "budget", name: "预算", type: "number" },
+    ],
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
+}));
+
+vi.mock("@/hooks/useRecords", () => ({
+  useRecords: () => ({
+    records: [{ id: "rec-1", values: { name: "项目一", budget: "100" } }],
+    total: 1,
+    hasNext: false,
+    loading: false,
+    error: null,
+    reload: () => {},
+    nextPage: () => {},
+  }),
+}));
+
+vi.mock("@/hooks/useCellWrite", () => ({
+  useCellWrite: () => ({
+    writeCell: async () => ({ ok: true }),
+    conflict: null,
+    readOnlyReason: null,
+    error: null,
+    feedbackSeq: 0,
+    pending: false,
+  }),
+}));
+
+vi.mock("@/hooks/useViews", async () => {
+  const { useCallback, useMemo, useState } = await import("react");
+  const VIEWS = [
+    {
+      id: "v1",
+      name: "表格",
+      type: "grid",
+      config: {
+        fields: [
+          { field: "name", width: 321 },
+          { field: "budget", hidden: true },
+        ],
+        row_height: "medium",
+      },
+    },
+    {
+      id: "v2",
+      name: "本周",
+      type: "grid",
+      config: { fields: [{ field: "name", width: 240 }, { field: "budget" }] },
+    },
+  ];
+
+  return {
+    useViews: () => {
+      const [currentId, setCurrentId] = useState("v1");
+      const current = useMemo(
+        () => VIEWS.find((view) => view.id === currentId) ?? null,
+        [currentId],
+      );
+      const select = useCallback((viewId: string) => setCurrentId(viewId), []);
+      return {
+        views: VIEWS,
+        gridViews: VIEWS,
+        current,
+        loading: false,
+        error: null,
+        reload: () => {},
+        select,
+        createGridView: async () => false,
+        renameView: async () => false,
+        deleteView: async () => false,
+        mutating: false,
+        mutationError: null,
+      };
+    },
+  };
+});
+
+function renderPage() {
+  const router = createMemoryRouter(
+    [{ path: "/apps/:appId/tables/:tableId", element: <RecordsPage /> }],
+    { initialEntries: ["/apps/app-1/tables/tbl-1"] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+function firstHandle(): HTMLElement {
+  return screen.getAllByRole("separator")[0]!;
+}
+
+function switchTo(viewId: string) {
+  fireEvent.change(screen.getByRole("combobox", { name: "视图" }), {
+    target: { value: viewId },
+  });
+}
+
+describe("记录页按视图配置渲染", () => {
+  it("config.fields 决定列：hidden 的字段不出列，width 覆盖默认，row_height 决定密度", () => {
+    renderPage();
+
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers).toHaveLength(1);
+    expect(headers[0]).toHaveTextContent("名称");
+    expect(headers[0]).toHaveStyle({ width: "321px" });
+    expect(screen.getByRole("grid")).toHaveAttribute("data-density", "comfortable");
+  });
+
+  it("切换视图后列与行高各自跟随视图，会话内调过的列宽不串到另一个视图", async () => {
+    renderPage();
+
+    const handle = firstHandle();
+    handle.focus();
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(handle).toHaveAttribute("aria-valuenow", "337");
+
+    await act(async () => {
+      switchTo("v2");
+    });
+
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers).toHaveLength(2);
+    expect(headers[0]).toHaveStyle({ width: "240px" });
+    expect(screen.getByRole("grid")).toHaveAttribute("data-density", "compact");
+
+    await act(async () => {
+      switchTo("v1");
+    });
+
+    // 回到第一个视图：列宽回到视图配置的值，上一次会话的拖动不跟回来。
+    expect(screen.getAllByRole("columnheader")[0]).toHaveStyle({ width: "321px" });
+    expect(screen.getByRole("grid")).toHaveAttribute("data-density", "comfortable");
+  });
+});
