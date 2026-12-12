@@ -33,7 +33,7 @@ const DEFAULT_FIELD_TYPE = "text";
 
 /**
  * 字段 → 列。被响应裁剪的字段已经在调用方过滤；这里决定列的顺序无关，顺序由 toViewModel 统一排。
- * 选项拆成 id 与 name 两份：记录里存 ID，名称单独携带（按 ID 显示名称留给 m2-frontend-02）。
+ * 选项拆成 id 与 name 两份：记录里存 ID，名称单独携带，渲染时由注册表按 ID 匹配。
  */
 function toViewField(field: Field & { id: string }): CellViewField {
   const type = field.type ?? DEFAULT_FIELD_TYPE;
