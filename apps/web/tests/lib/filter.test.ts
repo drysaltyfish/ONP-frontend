@@ -9,9 +9,12 @@ import {
   type FilterDraft,
   type FilterFieldRef,
   type FilterOperator,
+  FILTER_OPERATOR_LABELS,
   filterIssues,
   filterOperatorsFor,
   filterPatch,
+  operatorIsRange,
+  operatorNeedsValue,
   parseFilter,
   withCondition,
   withoutCondition,
@@ -200,5 +203,22 @@ describe("筛选配置的读取", () => {
       FIELDS,
     );
     expect(deep.editable).toBe(false);
+  });
+});
+describe("算子到界面文案", () => {
+  it("矩阵里出现的每个算子都有中文文案，判空不需要值、区间需要两个端点", () => {
+    const seen = new Set<string>();
+    for (const [, operators] of MATRIX) for (const op of operators) seen.add(op);
+    for (const type of ["created_by", "updated_by"])
+      for (const op of filterOperatorsFor(type)) seen.add(op);
+
+    for (const op of seen) {
+      expect(FILTER_OPERATOR_LABELS[op as FilterOperator]).toBeTruthy();
+    }
+    expect(operatorNeedsValue("is_empty")).toBe(false);
+    expect(operatorNeedsValue("is_not_empty")).toBe(false);
+    expect(operatorNeedsValue("contains")).toBe(true);
+    expect(operatorIsRange("between")).toBe(true);
+    expect(operatorIsRange("gt")).toBe(false);
   });
 });

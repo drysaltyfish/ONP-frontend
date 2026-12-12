@@ -91,8 +91,37 @@ function firstOperator(type: string): FilterOperator | "" {
   return filterOperatorsFor(type)[0] ?? "";
 }
 
-function needsValue(op: FilterOperator | ""): boolean {
+/** 界面文案：算子的中文说法（约定第 5 条，界面文案中文）。 */
+export const FILTER_OPERATOR_LABELS: Readonly<Record<FilterOperator, string>> = {
+  eq: "等于",
+  neq: "不等于",
+  contains: "包含",
+  starts_with: "开头是",
+  ends_with: "结尾是",
+  gt: "大于",
+  gte: "大于等于",
+  lt: "小于",
+  lte: "小于等于",
+  between: "介于",
+  is_empty: "为空",
+  is_not_empty: "不为空",
+  has_member: "包含成员",
+  has_any: "包含任一项",
+  has_all: "包含全部",
+};
+
+/** 算子里判空不取值；其余要一个值（区间要两个）。 */
+export function operatorNeedsValue(op: FilterOperator | ""): boolean {
   return op !== "" && op !== "is_empty" && op !== "is_not_empty";
+}
+
+/** 区间算子：值形态是 {from, to}，界面上要两个输入。 */
+export function operatorIsRange(op: FilterOperator | ""): boolean {
+  return op === "between";
+}
+
+function needsValue(op: FilterOperator | ""): boolean {
+  return operatorNeedsValue(op);
 }
 
 function isListOperator(op: FilterOperator | ""): boolean {
