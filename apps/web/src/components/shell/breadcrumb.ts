@@ -1,3 +1,5 @@
+import { appTablesPath, tableRecordsPath } from "@/lib/paths";
+
 /**
  * 面包屑的纯函数接缝：路由表只在 handle 里声明「这一层是什么」，名称由外壳从 hooks 的数据里查。
  * 名称缺失时退化为 id，连 id 都没有时省略该层——不留空占位（票面 05「实现范围」）。
@@ -29,14 +31,6 @@ export interface BreadcrumbItem {
   label: string;
   /** 当前页那一层没有链接；其余层可点回上一层。 */
   to: string | null;
-}
-
-export function appTablesPath(appId: string): string {
-  return "/apps/" + encodeURIComponent(appId) + "/tables";
-}
-
-export function tableRecordsPath(appId: string, tableId: string): string {
-  return appTablesPath(appId) + "/" + encodeURIComponent(tableId);
 }
 
 /** 从 handle 里取层级声明；不是本仓库声明的 handle 就当没有层。 */

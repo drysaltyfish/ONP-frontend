@@ -8,6 +8,12 @@ import { routes } from "@/app/router";
 // 断言的是「外壳 + 页面」拼装后的行为，而不是组件内部状态（票面「Testing Decisions」）。
 const logout = vi.hoisted(() => vi.fn<() => Promise<void>>(async () => {}));
 
+// 会话态由用例控制：登录守卫要能覆盖「未登录」这一支。
+const session = vi.hoisted(() => ({
+  authenticated: true,
+  user: { id: "user-1", username: "zhangsan" },
+}));
+
 vi.mock("@/hooks/useApps", () => ({
   useApps: () => ({
     apps: [
@@ -33,10 +39,10 @@ vi.mock("@/hooks/useTables", () => ({
 
 vi.mock("@/hooks/useSession", () => ({
   useSession: () => ({
-    user: { id: "user-1", username: "zhangsan" },
+    user: session.authenticated ? session.user : undefined,
     tenantId: "tenant-1",
     scopes: [],
-    authenticated: true,
+    authenticated: session.authenticated,
     sessionEnded: false,
     loading: false,
     error: null,
@@ -104,9 +110,20 @@ function breadcrumbItems(): string[] {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  session.authenticated = true;
 });
 
 describe("应用外壳", () => {
+  it("未登录直接访问主界面会回到登录页", async () => {
+    session.authenticated = false;
+    const router = renderAt("/apps/app-1/tables");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/login");
+    });
+    expect(screen.getByRole("heading", { name: "登录" })).toBeInTheDocument();
+  });
+
   it("顶栏是 banner，侧栏是 navigation，当前应用带 aria-current", () => {
     renderAt("/apps/app-1/tables");
 

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Outlet, useMatches, useNavigate } from "react-router";
+import { Navigate, Outlet, useMatches, useNavigate } from "react-router";
 
 import { AppShell } from "@/components/shell/AppShell";
 import type { ShellNavItem } from "@/components/shell/SidebarNav";
@@ -26,6 +26,11 @@ function toNavItems(items: ReadonlyArray<{ id?: string; name?: string }>): Shell
 export function ShellLayout() {
   const matches = useMatches();
   const appId = matches.at(-1)?.params.appId ?? null;
+  const { authenticated } = useSession();
+
+  // 未登录直接访问主界面时回到登录页：外壳不渲染任何真实数据请求之外的内容。
+  // 会话令牌缺失即未登录（docs/adr/0004 的存储口径）；续期失败由 useSession 置为 false。
+  if (!authenticated) return <Navigate to="/login" replace />;
 
   // useTables 需要应用 id，而 hook 不能条件调用：有应用时另起一层组件。
   return appId === null ? (
