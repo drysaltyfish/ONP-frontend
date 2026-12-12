@@ -177,6 +177,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
+
 describe("列宽写回", () => {
   it("拖拽期间只改本地宽度，停手后才写一次；body 是 config.fields 全量数组", async () => {
     vi.useFakeTimers();

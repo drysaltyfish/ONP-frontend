@@ -149,6 +149,15 @@ afterEach(() => {
   session.authenticated = true;
 });
 
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
+
 describe("应用外壳", () => {
   it("未登录直接访问主界面会回到登录页", async () => {
     session.authenticated = false;
