@@ -158,6 +158,35 @@ describe("字段表单规则", () => {
     });
   });
 
+  it("属性里本票没编辑的键原样保留，不静默丢掉时区与取值范围", () => {
+    // 后端 PATCH 的 property 是整节替换：只带 format 会把 datetime 的 timezone 抹掉。
+    const when = field({
+      id: "f-when",
+      name: "开始",
+      type: "date",
+      property: { format: "datetime", timezone: "Asia/Shanghai" },
+    });
+    expect(fieldPatchBody({ ...draftFromField(when), name: "开始时间" }, when)).toEqual({
+      name: "开始时间",
+      required: false,
+      unique: false,
+      property: { format: "datetime", timezone: "Asia/Shanghai" },
+    });
+
+    const amount = field({
+      id: "f-amount",
+      name: "金额",
+      type: "number",
+      property: { precision: 2, min: "0", max: "100" },
+    });
+    expect(fieldPatchBody({ ...draftFromField(amount), precision: 3 }, amount)).toEqual({
+      name: "金额",
+      required: false,
+      unique: false,
+      property: { precision: 3, min: "0", max: "100" },
+    });
+  });
+
   it("主字段固定首位：任何字段都不会被移到它前面", () => {
     const fields = [PRIMARY, STATUS, NOTE];
     expect(moveFieldIds(fields, 2, -1)).toEqual([PRIMARY.id, NOTE.id, STATUS.id]);

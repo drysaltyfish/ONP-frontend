@@ -259,10 +259,16 @@ function optionsBody(draft: FieldDraft): { id?: string; name: string }[] {
   });
 }
 
-/** 属性小节按类型给：数字带精度、日期带格式，其余类型由后端补默认值。 */
-function propertyBody(draft: FieldDraft): Record<string, unknown> | null {
-  if (draft.type === "number") return { precision: draft.precision };
-  if (draft.type === "date") return { format: draft.dateFormat };
+/**
+ * 属性小节按类型给：数字带精度、日期带格式，其余类型由后端补默认值。
+ * 同类型编辑时以现有属性为底——后端 PATCH 的 property 是整节替换，
+ * 只带本票编辑的那几个键会把 min / max / timezone 这类没在表单里的声明抹掉。
+ * 换类型时不带旧属性：旧类型的键对新类型是未知属性，会被 422 拒绝。
+ */
+function propertyBody(draft: FieldDraft, current: Field | null): Record<string, unknown> | null {
+  const base = current !== null && current.type === draft.type ? { ...current.property } : {};
+  if (draft.type === "number") return { ...base, precision: draft.precision };
+  if (draft.type === "date") return { ...base, format: draft.dateFormat };
   return null;
 }
 
@@ -275,7 +281,7 @@ export function fieldCreateBody(draft: FieldDraft): FieldCreateBody {
     unique: draft.unique,
   };
   if (isSelect(draft.type)) body.options = optionsBody(draft);
-  const property = propertyBody(draft);
+  const property = propertyBody(draft, null);
   if (property !== null) body.property = property;
   return body;
 }
@@ -292,7 +298,7 @@ export function fieldPatchBody(draft: FieldDraft, current: Field): FieldPatchBod
   };
   if (draft.type !== current.type) body.type = draft.type;
   if (isSelect(draft.type)) body.options = optionsBody(draft);
-  const property = propertyBody(draft);
+  const property = propertyBody(draft, current);
   if (property !== null) body.property = property;
   return body;
 }
