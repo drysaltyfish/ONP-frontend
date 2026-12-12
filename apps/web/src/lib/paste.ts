@@ -124,8 +124,12 @@ export interface PasteSkippedColumn {
   reason: string;
 }
 
+/** 写入来源：更新是逐条独立，新建是单事务全或无（spec「写入路径与批量」）。 */
+export type PasteFailureSource = "update" | "create";
+
 /** 一条失败：整行失败时 fieldId / fieldName 为 null。 */
 export interface PasteFailure {
+  source: PasteFailureSource;
   row: number;
   fieldId: string | null;
   fieldName: string | null;
@@ -202,10 +206,17 @@ export function planPaste(input: PastePlanInput): PastePlan {
     if (record !== undefined) {
       const access = rowWriteAccess(record);
       if (!access.writable) {
-        failures.push({ row: rowNumber, fieldId: null, fieldName: null, reason: access.reason });
+        failures.push({
+          source: "update",
+          row: rowNumber,
+          fieldId: null,
+          fieldName: null,
+          reason: access.reason,
+        });
         return;
       }
     }
+    const source: PasteFailureSource = record === undefined ? "create" : "update";
 
     const values: Record<string, unknown> = {};
     const rowFailures: PasteFailure[] = [];
@@ -219,6 +230,7 @@ export function planPaste(input: PastePlanInput): PastePlan {
       } catch (error) {
         if (!(error instanceof FieldValueRejected)) throw error;
         rowFailures.push({
+          source,
           row: rowNumber,
           fieldId: column.field.id,
           fieldName: column.field.name,
@@ -240,6 +252,7 @@ export function planPaste(input: PastePlanInput): PastePlan {
     const version = versions.get(record.id);
     if (version === undefined) {
       failures.push({
+        source: "update",
         row: rowNumber,
         fieldId: null,
         fieldName: null,

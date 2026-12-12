@@ -111,6 +111,7 @@ describe("粘贴矩阵 → 写入计划", () => {
       { row: 2, values: { title: "第二行" } },
       { row: 3, values: { title: "第三行" } },
     ]);
+    expect(output.failures).toEqual([]);
   });
 
   it("只读与没有编辑形态的列跳过并计数，不进请求", () => {
@@ -140,7 +141,13 @@ describe("粘贴矩阵 → 写入计划", () => {
 
     expect(output.updates.map((update) => update.recordId)).toEqual(["rec-1"]);
     expect(output.failures).toEqual([
-      { row: 2, fieldId: null, fieldName: null, reason: "当前主体不能更新这一行" },
+      {
+        source: "update",
+        row: 2,
+        fieldId: null,
+        fieldName: null,
+        reason: "当前主体不能更新这一行",
+      },
     ]);
   });
 
@@ -152,6 +159,7 @@ describe("粘贴矩阵 → 写入计划", () => {
     expect(output.updates).toEqual([]);
     expect(output.failures).toEqual([
       {
+        source: "update",
         row: 1,
         fieldId: "status",
         fieldName: "状态",
@@ -160,6 +168,22 @@ describe("粘贴矩阵 → 写入计划", () => {
     ]);
   });
 
+  it("新建行上的本地归一化失败标为 create，且不拖累同一片里的更新", () => {
+    const output = plan([STATUS], [record("rec-1")], { row: 0, col: 0 }, [["待开始"], ["坏选项"]]);
+
+    expect(output.updates).toHaveLength(1);
+    expect(output.updates[0]?.values).toEqual({ status: "o1" });
+    expect(output.creates).toEqual([]);
+    expect(output.failures).toEqual([
+      {
+        source: "create",
+        row: 2,
+        fieldId: "status",
+        fieldName: "状态",
+        reason: "「坏选项」不是「状态」的选项",
+      },
+    ]);
+  });
   it("空单元格视为没带值，不进请求；超出网格宽度的列忽略", () => {
     const output = plan([TEXT, NUMBER], [record("rec-1")], { row: 0, col: 0 }, [
       ["", "7", "多余列"],
