@@ -52,15 +52,20 @@ interface ActiveCell {
 /**
  * 视觉 Toast 的完整文案：原因 + 后果。
  * 403 降级也在其中：工具栏那行只说明原因，一次性事件要靠 Toast 宣告「本表已转为只读」。
+ * 降级原因本身是常驻状态（会话内记住的），所以它必须先有事件序号才算一次事件——
+ * 翻回已经降级的表时不能假装刚刚又拒绝了一次。
  */
 function feedbackOf(
   conflict: string | null,
   writeError: string | null,
   readOnlyReason: string | null,
+  feedbackSeq: number,
 ): string | null {
   if (conflict !== null) return "写入冲突：" + conflict + "，已重新载入当前页";
   if (writeError !== null) return "写入失败：" + writeError + "，已重新载入当前页";
-  if (readOnlyReason !== null) return "写入被拒绝：" + readOnlyReason + "，本表已转为只读";
+  if (readOnlyReason !== null && feedbackSeq > 0) {
+    return "写入被拒绝：" + readOnlyReason + "，本表已转为只读";
+  }
   return null;
 }
 
@@ -74,7 +79,7 @@ function useWriteFeedback(
   writeError: string | null,
   readOnlyReason: string | null,
 ): void {
-  const message = feedbackOf(conflict, writeError, readOnlyReason);
+  const message = feedbackOf(conflict, writeError, readOnlyReason, feedbackSeq);
   const lastSeq = useRef<number | null>(null);
 
   useEffect(() => {

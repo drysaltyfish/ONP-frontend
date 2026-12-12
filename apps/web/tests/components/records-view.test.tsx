@@ -207,6 +207,31 @@ describe("RecordsView", () => {
     expect(screen.getByRole("status")).toHaveTextContent(reason);
   });
 
+  it("翻回已经降级的表不再重播拒绝提示：一次性事件靠事件序号宣告", async () => {
+    const reason = "字段不可写（服务端拒绝）";
+    render(
+      <>
+        <RecordsView
+          {...props({
+            readOnlyReason: reason,
+            // 重新进入这张表：没有新事件，序号仍是 0。
+            feedbackSeq: 0,
+            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
+          })}
+        />
+        <Toaster theme="light" />
+      </>,
+    );
+
+    // 常驻状态行照旧说明原因，但不再假装刚刚发生了一次拒绝。
+    expect(screen.getByRole("status")).toHaveTextContent(reason);
+    await waitFor(() => {
+      expect(screen.getByRole("grid")).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/写入被拒绝/)).toBeNull();
+  });
+
   it("同一文案的第二次写入事件仍然提示（按事件序号去重，不按文案）", async () => {
     const fields = [{ id: "title", name: "标题", kind: "text" as const, options: [] }];
     const records = [{ id: "rec-1", values: { title: "第一条" } }];
