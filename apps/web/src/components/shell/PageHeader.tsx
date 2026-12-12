@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { Link, useMatches } from "react-router";
 
 import { buildBreadcrumb, crumbsFromHandle, type NamedItem } from "@/components/shell/breadcrumb";
@@ -6,15 +6,14 @@ import { buildBreadcrumb, crumbsFromHandle, type NamedItem } from "@/components/
 export interface PageHeaderProps {
   apps: readonly NamedItem[];
   tables: readonly NamedItem[];
-  /** 当前页的主操作位；本票只留位置，具体动作随页面票接入。 */
-  action?: ReactNode;
 }
 
 /**
- * 页头：面包屑由路由 handle 声明生成（票面 05），右侧是当前页主操作位。
+ * 页头：面包屑由路由 handle 声明生成（票面 05）。
  * 层级取自 useMatches 的深层参数，页面不再各写标题。
+ * 主操作位不在这里预留：等真有页面要放主操作时再随那个页面一起加，避免留一个从没被传过的空位。
  */
-export function PageHeader({ apps, tables, action }: PageHeaderProps) {
+export function PageHeader({ apps, tables }: PageHeaderProps) {
   const matches = useMatches();
   const current = matches.at(-1);
   const handle = current?.handle;
@@ -50,7 +49,6 @@ export function PageHeader({ apps, tables, action }: PageHeaderProps) {
           ))}
         </ol>
       </nav>
-      <div className="ml-auto flex items-center gap-2">{action}</div>
     </div>
   );
 }

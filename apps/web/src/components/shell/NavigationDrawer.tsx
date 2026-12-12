@@ -1,15 +1,10 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
+import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 export interface NavigationDrawerProps {
   apps: ShellNavItem[];
@@ -42,7 +37,6 @@ function NavigationDialog({
   renderTables,
   onToggleApp,
 }: NavigationDrawerProps) {
-  const sidebarId = useId();
   const [open, setOpen] = useState(false);
 
   return (
@@ -52,9 +46,8 @@ function NavigationDialog({
           打开导航
         </Button>
       </DialogTrigger>
-      <DialogContent
+      <AppDialogContent
         aria-describedby={undefined}
-        showCloseButton={false}
         className="fixed top-0 left-0 flex h-full w-56 max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0"
       >
         <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2">
@@ -67,8 +60,6 @@ function NavigationDialog({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <SidebarNav
-            id={sidebarId}
-            visible
             apps={apps}
             ancestorAppId={ancestorAppId}
             expandedAppId={expandedAppId}
@@ -77,7 +68,7 @@ function NavigationDialog({
             onNavigate={() => setOpen(false)}
           />
         </div>
-      </DialogContent>
+      </AppDialogContent>
     </Dialog>
   );
 }

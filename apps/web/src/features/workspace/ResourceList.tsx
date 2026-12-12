@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
-import { ListSkeleton } from "@/components/common/ListSkeleton";
+import { Skeleton } from "@/components/common/Skeleton";
 
 /**
  * 工作台与应用内两张列表页共用的展示壳：只接收数据与回调（约定第 1 条）。
@@ -45,7 +45,7 @@ export function ResourceList({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
-      {loading ? <ListSkeleton /> : null}
+      {loading ? <Skeleton variant="list" /> : null}
       {!loading && error !== null ? <ErrorState message={error} onRetry={onRetry} /> : null}
       {!loading && error === null && linked.length === 0 ? (
         <EmptyState

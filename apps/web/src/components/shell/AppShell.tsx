@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { NavigationDrawer } from "@/components/shell/NavigationDrawer";
@@ -40,8 +40,8 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const narrow = useNarrowScreen();
-  const sidebarId = useId();
   // 两档（docs/adr/0008）：宽屏侧栏常驻；窄屏收进抽屉，由顶栏按钮打开。
+  // 两档各自渲染自己的侧栏，同名导航元素不同时存在，所以没有跨档的 id / aria-controls 关联。
 
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
@@ -73,8 +73,6 @@ export function AppShell({
       <div className="flex min-h-0 flex-1">
         {narrow ? null : (
           <SidebarNav
-            id={sidebarId}
-            visible
             apps={apps}
             ancestorAppId={ancestorAppId}
             expandedAppId={expandedAppId}

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
+import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogTitle } from "@/components/ui/dialog";
 
 export interface BottomSheetProps {
   open: boolean;
@@ -25,9 +26,8 @@ export function BottomSheet({
 }: BottomSheetProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+      <AppDialogContent
         aria-describedby={undefined}
-        showCloseButton={false}
         onCloseAutoFocus={(event) => {
           // 没有回位目标时不拦默认行为：先 preventDefault 再 focus(null) 会把焦点丢在 body 上，
           // 读屏与键盘用户从弹层出来后无处可去。有目标才接管回位。
@@ -46,7 +46,7 @@ export function BottomSheet({
           </DialogClose>
         </div>
         <div className="px-4 py-3">{children}</div>
-      </DialogContent>
+      </AppDialogContent>
     </Dialog>
   );
 }

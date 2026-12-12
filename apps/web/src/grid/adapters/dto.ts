@@ -15,8 +15,11 @@ import type { CellViewField, CellViewRecord, FieldKind } from "../types";
 const READ_ONLY_TYPES = new Set(["formula", "attachment", "location", "stage", "button", "lookup"]);
 
 export interface RecordMappingOptions {
-  /** 服务端拒绝写（403）之后整表只读的原因；它落在每条记录上，压过字段级原因。 */
-  readOnlyReason?: string | null;
+  /**
+   * 服务端拒绝写（403）之后整表只读的原因；它落在每条记录上，压过字段级原因。
+   * 必填无默认值：调用方忘了传就等于悄悄丢掉降级，写不出原因时显式传 null。
+   */
+  readOnlyReason: string | null;
 }
 
 export interface RecordViewModel {
