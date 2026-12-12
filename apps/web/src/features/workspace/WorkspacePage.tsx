@@ -8,7 +8,6 @@ export function WorkspacePage() {
 
   return (
     <ResourceList
-      title="维枢表格"
       items={apps}
       loading={loading}
       error={error?.message ?? null}

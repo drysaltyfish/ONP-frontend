@@ -45,6 +45,35 @@ vi.mock("@/hooks/useSession", () => ({
   }),
 }));
 
+// 记录页的 hooks 同样换成替身：面包屑要穿过真实路由表取到最深一层的表参数。
+vi.mock("@/hooks/useFields", () => ({
+  useFields: () => ({ fields: [], loading: false, error: null, reload: () => {} }),
+}));
+
+vi.mock("@/hooks/useRecords", () => ({
+  useRecords: () => ({
+    records: [],
+    total: 0,
+    nextCursor: undefined,
+    hasNext: false,
+    position: { kind: "offset", offset: 0 },
+    loading: false,
+    error: null,
+    reload: () => {},
+    nextPage: () => {},
+  }),
+}));
+
+vi.mock("@/hooks/useCellWrite", () => ({
+  useCellWrite: () => ({
+    writeCell: async () => ({ ok: true }),
+    conflict: null,
+    readOnlyReason: null,
+    error: null,
+    pending: false,
+  }),
+}));
+
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
@@ -63,6 +92,13 @@ function stubNarrowScreen(narrow: boolean) {
     removeListener: () => {},
     dispatchEvent: () => false,
   }));
+}
+
+function breadcrumbItems(): string[] {
+  const nav = screen.getByRole("navigation", { name: "面包屑" });
+  return within(nav)
+    .getAllByRole("listitem")
+    .map((item) => item.textContent ?? "");
 }
 
 afterEach(() => {
@@ -106,5 +142,26 @@ describe("应用外壳", () => {
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("navigation", { name: "应用与数据表" })).toBeVisible();
+  });
+
+  it("面包屑按路由声明给出「市场部 → 客户」", () => {
+    renderAt("/apps/app-1/tables/tbl-1");
+
+    expect(breadcrumbItems()).toEqual(["市场部", "客户"]);
+
+    const trail = within(screen.getByRole("navigation", { name: "面包屑" })).getAllByRole(
+      "listitem",
+    );
+    expect(within(trail[0]!).getByRole("link")).toHaveAttribute("href", "/apps/app-1/tables");
+    expect(within(trail[1]!).getByRole("heading", { name: "客户" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("应用列表的页头只有一层「应用」", () => {
+    renderAt("/");
+
+    expect(breadcrumbItems()).toEqual(["应用"]);
   });
 });

@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { createBrowserRouter, type RouteObject } from "react-router";
 
 import { ShellLayout } from "@/app/ShellLayout";
+import type { ShellHandle } from "@/components/shell/breadcrumb";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RecordsPage } from "@/features/records/RecordsPage";
 import { TablesPage } from "@/features/workspace/TablesPage";
@@ -17,9 +18,21 @@ export const routes: RouteObject[] = [
     path: "/",
     element: <ShellLayout />,
     children: [
-      { index: true, element: <WorkspacePage /> },
-      { path: "apps/:appId/tables", element: <TablesPage /> },
-      { path: "apps/:appId/tables/:tableId", element: <RecordsPage /> },
+      {
+        index: true,
+        element: <WorkspacePage />,
+        handle: { breadcrumb: [{ kind: "text", title: "应用" }] } satisfies ShellHandle,
+      },
+      {
+        path: "apps/:appId/tables",
+        element: <TablesPage />,
+        handle: { breadcrumb: [{ kind: "app" }] } satisfies ShellHandle,
+      },
+      {
+        path: "apps/:appId/tables/:tableId",
+        element: <RecordsPage />,
+        handle: { breadcrumb: [{ kind: "app" }, { kind: "table" }] } satisfies ShellHandle,
+      },
     ],
   },
   { path: "/login", element: <LoginPage /> },

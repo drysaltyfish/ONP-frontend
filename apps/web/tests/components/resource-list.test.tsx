@@ -6,7 +6,6 @@ import { ResourceList, type ResourceListProps } from "@/features/workspace/Resou
 
 function props(overrides: Partial<ResourceListProps> = {}): ResourceListProps {
   return {
-    title: "维枢表格",
     items: [],
     loading: false,
     error: null,
@@ -59,8 +58,9 @@ describe("ResourceList", () => {
     expect(links[1]).toHaveTextContent("app-2");
   });
 
-  it("标题就是页面标题", () => {
-    renderList({ title: "数据表" });
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("数据表");
+  it("不再自己渲染页面标题：标题由页头从路由元数据接管", () => {
+    renderList({ items: [{ id: "app-1", name: "应用一" }] });
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.getByRole("link", { name: "应用一" })).toBeInTheDocument();
   });
 });

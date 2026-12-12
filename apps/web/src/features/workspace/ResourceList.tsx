@@ -13,7 +13,6 @@ export interface ResourceListItem {
 }
 
 export interface ResourceListProps {
-  title: string;
   items: ResourceListItem[];
   loading: boolean;
   error: string | null;
@@ -22,14 +21,13 @@ export interface ResourceListProps {
   href: (id: string) => string;
 }
 
-export function ResourceList({ title, items, loading, error, onRetry, href }: ResourceListProps) {
+export function ResourceList({ items, loading, error, onRetry, href }: ResourceListProps) {
   const linked = items.filter(
     (item): item is ResourceListItem & { id: string } => item.id !== undefined,
   );
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
-      <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
       {loading ? <output className="text-sm text-muted-foreground">加载中</output> : null}
       {!loading && error !== null ? (
         <div className="flex flex-col items-start gap-2">

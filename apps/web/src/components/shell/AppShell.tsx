@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
+import { PageHeader } from "@/components/shell/PageHeader";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
 import { Button } from "@/components/ui/button";
@@ -71,7 +72,10 @@ export function AppShell({
           currentAppId={currentAppId}
           tables={tables}
         />
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">{children}</main>
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+          <PageHeader apps={apps} tables={tables} />
+          {children}
+        </main>
       </div>
     </div>
   );

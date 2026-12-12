@@ -11,7 +11,6 @@ export function TablesPage() {
 
   return (
     <ResourceList
-      title="数据表"
       items={tables}
       loading={loading}
       error={error?.message ?? null}
