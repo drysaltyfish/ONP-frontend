@@ -26,6 +26,10 @@ type TableCreateRequest =
 export interface CreateTableFieldInput {
   name: string;
   type: FieldTypeName;
+  /** 单选 / 多选建表时的初始选项；选项 id 由后端生成，客户端只交名称（票 m2-frontend-10）。 */
+  options?: { name: string }[];
+  /** 类型属性（数字的 precision、日期的 format 等）。 */
+  property?: Record<string, unknown>;
 }
 
 export interface CreateTableInput {

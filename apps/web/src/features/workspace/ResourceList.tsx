@@ -20,6 +20,12 @@ export interface ResourceListAction {
   onSelect: () => void;
 }
 
+/** 每一项自带的操作（如进入该表的字段管理）：动作同样由页面给。 */
+export interface ResourceListItemAction {
+  label: string;
+  onSelect: (id: string) => void;
+}
+
 export interface ResourceListProps {
   items: ResourceListItem[];
   loading: boolean;
@@ -40,6 +46,8 @@ export interface ResourceListProps {
    * 建应用会顺带建默认表，表列表因此几乎不会为空，这个位置才是日常入口。
    */
   action?: ResourceListAction | null;
+  /** 每行自带的操作入口；无障碍名称带资源名，避免一屏几十个「字段」按钮。 */
+  itemAction?: ResourceListItemAction | null;
 }
 
 export function ResourceList({
@@ -53,6 +61,7 @@ export function ResourceList({
   onEmptyAction,
   emptyHint = null,
   action = null,
+  itemAction = null,
 }: ResourceListProps) {
   const linked = items.filter(
     (item): item is ResourceListItem & { id: string } => item.id !== undefined,
@@ -79,13 +88,23 @@ export function ResourceList({
       {!loading && error === null && linked.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {linked.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className="flex items-center justify-between gap-2">
               <Link
                 className="text-sm text-foreground underline-offset-4 hover:underline"
                 to={href(item.id)}
               >
                 {item.name ?? item.id}
               </Link>
+              {itemAction === null ? null : (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={itemAction.label + "「" + (item.name ?? item.id) + "」"}
+                  onClick={() => itemAction.onSelect(item.id)}
+                >
+                  {itemAction.label}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
