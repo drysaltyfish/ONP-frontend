@@ -9,16 +9,29 @@ export type RecordsPosition =
   | { kind: "offset"; offset: number }
   | { kind: "cursor"; cursor: string };
 
+/** 分页位置在键里的写法：两种形态前缀不同，游标与偏移不会撞到同一个缓存槽。 */
+function positionKey(position: RecordsPosition): readonly [string, string] {
+  return position.kind === "cursor"
+    ? (["cursor", position.cursor] as const)
+    : (["offset", String(position.offset)] as const);
+}
+
 export const queryKeys = {
   identity: ["identity"] as const,
   apps: ["apps"] as const,
   tables: (appId: string) => ["tables", appId] as const,
   fields: (tableId: string) => ["fields", tableId] as const,
+  /** 表的全部视图：列表即配置，视图维护（新建/改名/删除/写配置）失效这一条（票 m2-frontend-06/08）。 */
+  views: (tableId: string) => ["views", tableId] as const,
   records: (tableId: string) => ["records", tableId] as const,
   recordsPage: (tableId: string, position: RecordsPosition) =>
-    position.kind === "cursor"
-      ? (["records", tableId, "cursor", position.cursor] as const)
-      : (["records", tableId, "offset", position.offset] as const),
+    ["records", tableId, ...positionKey(position)] as const,
+  /**
+   * 按视图取数：视图决定筛选、排序与分页能力，所以键里带视图 id；
+   * 它仍在 records 前缀下，invalidateRecords 的前缀失效同样覆盖视图取数。
+   */
+  viewRecords: (tableId: string, viewId: string, position: RecordsPosition) =>
+    ["records", tableId, "view", viewId, ...positionKey(position)] as const,
 };
 
 /** 写入成功、冲突或权限降级后都要重取该表的当前页：失效范围与键在同一处定义。 */

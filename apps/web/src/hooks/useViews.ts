@@ -6,7 +6,7 @@
  * 五种视图类型的创建留给 W2（票 12），所以这里只建 grid。
  * 默认视图取服务端列表里第一个表格视图（建表时自动创建的「表格」），不新增 is_default 概念。
  *
- * 视图列表的查询键定义在本 hook：本票写范围不含 lib/queryKeys.ts；记录取数的键仍以那里为前缀，
+ * 视图列表的查询键收编在 lib/queryKeys.ts（票 m2-frontend-08）；记录取数的键也以那里为前缀，
  * invalidateRecords 的前缀失效不会被视图段打断。
  */
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ import { useListQuery } from "@/hooks/useListQuery";
 import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
 import type { Filter, SortKey } from "@/lib/contract";
-import { invalidateRecords } from "@/lib/queryKeys";
+import { invalidateRecords, queryKeys } from "@/lib/queryKeys";
 
 type ViewsResponse =
   paths["/tables/{table_id}/views"]["get"]["responses"][200]["content"]["application/json"];
@@ -28,7 +28,7 @@ type GridView = ViewRecord & { id: string };
 /** 本票只做表格视图；其它类型在 W2 才可呈现，列表里存在但不参与默认与选择。 */
 const GRID_TYPE = "grid";
 
-const viewsKey = (tableId: string) => ["views", tableId] as const;
+const viewsKey = (tableId: string) => queryKeys.views(tableId);
 
 /**
  * 一次配置写回只带用户真正改过的小节：后端对小节是整体替换（docs/views.md「配置语义」），
