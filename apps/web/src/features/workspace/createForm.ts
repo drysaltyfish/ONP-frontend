@@ -8,6 +8,7 @@ import {
   type CreatableFieldTypeName,
 } from "@/features/workspace/fieldRules";
 import type { ApiError } from "@/lib/api";
+import { describeApiError, type ErrorCopy, type ErrorCopyBuilder } from "@/lib/errorCopy";
 import { MAX_NAME_LENGTH } from "@/lib/limits";
 
 /**
@@ -32,11 +33,8 @@ export const CREATABLE_FIELD_TYPES: readonly CreatableFieldTypeOption[] =
 
 export type CreateKind = "app" | "table";
 
-/** 失败时给用户看的两段：标题说为什么，detail 只在服务端给了具体字段原因时才有。 */
-export interface CreateErrorCopy {
-  title: string;
-  detail: string | null;
-}
+/** 失败时给用户看的两段：与其余错误文案同形。 */
+export type CreateErrorCopy = ErrorCopy;
 
 const APP_NAME_CONFLICT = "已有同名应用，换个名称再试";
 const TABLE_NAME_CONFLICT = "该应用下已有同名数据表，换个名称再试";
@@ -98,32 +96,21 @@ export function validateInitialFields(fields: readonly InitialFieldDraft[]): str
   return null;
 }
 
-/**
- * 把创建失败翻译成用户能读的原因。
- * 409 冲突与限额按错误码给中文（服务端文案是英文）；422 保留服务端的字段原因，
- * 其余失败退回服务端文案——不编造原因，也不吞掉它。
- */
+/** 建应用 / 建表的错误码文案：409 冲突与限额按错误码给中文，422 保留服务端的字段原因。 */
+const CREATE_ERROR_COPY: Readonly<Record<string, ErrorCopyBuilder>> = {
+  "app.name_conflict": () => ({ title: APP_NAME_CONFLICT, detail: null }),
+  "table.name_conflict": () => ({ title: TABLE_NAME_CONFLICT, detail: null }),
+  "field.name_conflict": () => ({ title: FIELD_NAME_CONFLICT, detail: null }),
+  "limit.app_count_exceeded": () => ({ title: APP_LIMIT, detail: null }),
+  "limit.table_count_exceeded": () => ({ title: TABLE_LIMIT, detail: null }),
+  "validation.invalid": (error) => ({ title: "提交内容未通过校验", detail: error.message }),
+};
+
+/** 把创建失败翻译成用户能读的原因。 */
 export function describeCreateError(error: ApiError, kind: CreateKind): CreateErrorCopy {
-  switch (error.code) {
-    case "app.name_conflict":
-      return { title: APP_NAME_CONFLICT, detail: null };
-    case "table.name_conflict":
-      return { title: TABLE_NAME_CONFLICT, detail: null };
-    case "field.name_conflict":
-      return { title: FIELD_NAME_CONFLICT, detail: null };
-    case "limit.app_count_exceeded":
-      return { title: APP_LIMIT, detail: null };
-    case "limit.table_count_exceeded":
-      return { title: TABLE_LIMIT, detail: null };
-    case "validation.invalid":
-      return { title: "提交内容未通过校验", detail: error.message };
-    default:
-      if (error.status === 403) {
-        return {
-          title: kind === "app" ? "没有创建应用的权限" : "没有创建数据表的权限",
-          detail: null,
-        };
-      }
-      return { title: error.message, detail: null };
-  }
+  return describeApiError(
+    error,
+    CREATE_ERROR_COPY,
+    kind === "app" ? "没有创建应用的权限" : "没有创建数据表的权限",
+  );
 }

@@ -6,8 +6,10 @@
  * 规则在本地先算一遍只是省一次往返；后端仍是边界，422 / 409 原因原样展示（见 describeFieldError）。
  */
 import { fieldRegistry } from "@/grid/fields/registry";
+import { validationFieldEntriesOf } from "@/grid/write";
 import type { ApiError } from "@/lib/api";
 import type { Field, FieldCreateRequest, FieldPatchRequest } from "@/lib/contract";
+import { describeApiError, type ErrorCopy, type ErrorCopyBuilder } from "@/lib/errorCopy";
 import { MAX_NAME_LENGTH } from "@/lib/limits";
 
 export type FieldTypeName = NonNullable<Field["type"]>;
@@ -280,11 +282,8 @@ export function moveFieldIds(
   return next;
 }
 
-/** 删除 / 改类型后的后果说明：标题说为什么，detail 只在有具体记录时给。 */
-export interface FieldErrorCopy {
-  title: string;
-  detail: string | null;
-}
+/** 删除 / 改类型后的后果说明：与其余错误文案同形。 */
+export type FieldErrorCopy = ErrorCopy;
 
 /** 冲突记录最多展示前 10 条：更多记录在列表页看，弹层里给到能定位的程度。 */
 const MAX_LISTED_RECORDS = 10;
@@ -330,57 +329,46 @@ const VALIDATION_LABELS: Record<string, string> = {
   field_ids: "字段顺序",
 };
 
+/** 冲突记录明细：没有 record_ids 时不给 detail（空列表不是「没有问题」）。 */
+function recordsDetail(details: unknown, verb: string): string | null {
+  const ids = conflictingRecordIds(details);
+  return ids.length === 0 ? null : recordIdDetail(ids, verb);
+}
+
+/** 422 details.fields[] 的逐项原因，字段名翻成界面用语；解析走网格接缝的同一份 helper。 */
 function validationDetail(details: unknown): string | null {
-  if (typeof details !== "object" || details === null) return null;
-  const fields = (details as { fields?: unknown }).fields;
-  if (!Array.isArray(fields)) return null;
-  const parts: string[] = [];
-  for (const entry of fields) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const record = entry as { field?: unknown; reason?: unknown };
-    if (typeof record.field !== "string") continue;
-    const label = VALIDATION_LABELS[record.field] ?? record.field;
-    const reason = typeof record.reason === "string" ? record.reason : "";
-    parts.push(reason === "" ? label : label + "：" + reason);
-  }
+  const parts = validationFieldEntriesOf(details).map((entry) => {
+    const label = VALIDATION_LABELS[entry.field] ?? entry.field;
+    return entry.reason === "" ? label : label + "：" + entry.reason;
+  });
   return parts.length === 0 ? null : parts.join("；");
 }
 
 /**
- * 把字段维护失败翻译成用户能读的两段。
- * 409 / 422 的错误码按后果给中文（服务端文案是英文）；带上 record_ids 的两种失败列出冲突记录。
- * 其余失败退回服务端文案——不编造原因，也不吞掉它。
+ * 字段维护的错误码文案：409 / 422 按后果给中文（服务端文案是英文），
+ * 带上 record_ids 的两种失败列出冲突记录。
  */
+const FIELD_ERROR_COPY: Readonly<Record<string, ErrorCopyBuilder>> = {
+  "field.type_mismatch": (error) => ({
+    title: "字段类型变更失败",
+    detail: recordsDetail(error.details, "无法转换"),
+  }),
+  "validation.duplicate_value": (error) => ({
+    title: "字段已有重复值，不能设为唯一",
+    detail: recordsDetail(error.details, "无法使用"),
+  }),
+  "field.index_locked": () => ({ title: "主字段不能删除或移动", detail: null }),
+  "field.readonly": () => ({ title: "系统字段不可修改", detail: null }),
+  "field.name_conflict": () => ({ title: "该表已有同名字段", detail: null }),
+  "limit.field_count_exceeded": () => ({ title: "字段数量已达当前套餐上限", detail: null }),
+  "limit.option_count_exceeded": () => ({ title: "选项数量已达当前套餐上限", detail: null }),
+  "validation.invalid": (error) => ({
+    title: "提交内容未通过校验",
+    detail: validationDetail(error.details),
+  }),
+};
+
+/** 把字段维护失败翻译成用户能读的两段。 */
 export function describeFieldError(error: ApiError): FieldErrorCopy {
-  switch (error.code) {
-    case "field.type_mismatch": {
-      const ids = conflictingRecordIds(error.details);
-      return {
-        title: "字段类型变更失败",
-        detail: ids.length === 0 ? null : recordIdDetail(ids, "无法转换"),
-      };
-    }
-    case "validation.duplicate_value": {
-      const ids = conflictingRecordIds(error.details);
-      return {
-        title: "字段已有重复值，不能设为唯一",
-        detail: ids.length === 0 ? null : recordIdDetail(ids, "无法使用"),
-      };
-    }
-    case "field.index_locked":
-      return { title: "主字段不能删除或移动", detail: null };
-    case "field.readonly":
-      return { title: "系统字段不可修改", detail: null };
-    case "field.name_conflict":
-      return { title: "该表已有同名字段", detail: null };
-    case "limit.field_count_exceeded":
-      return { title: "字段数量已达当前套餐上限", detail: null };
-    case "limit.option_count_exceeded":
-      return { title: "选项数量已达当前套餐上限", detail: null };
-    case "validation.invalid":
-      return { title: "提交内容未通过校验", detail: validationDetail(error.details) };
-    default:
-      if (error.status === 403) return { title: "没有维护该表的权限", detail: null };
-      return { title: error.message, detail: null };
-  }
+  return describeApiError(error, FIELD_ERROR_COPY, "没有维护该表的权限");
 }
