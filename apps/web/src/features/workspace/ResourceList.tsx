@@ -39,8 +39,6 @@ export interface ResourceListProps {
   emptyTitle: string;
   emptyActionLabel: string;
   onEmptyAction: () => void;
-  /** 入口未接通后端时的提示，由页面决定何时给。 */
-  emptyHint?: string | null;
   /**
    * 列表非空时的新建入口：空态已经带了一个同名入口，两处不同时出现。
    * 建应用会顺带建默认表，表列表因此几乎不会为空，这个位置才是日常入口。
@@ -59,7 +57,6 @@ export function ResourceList({
   emptyTitle,
   emptyActionLabel,
   onEmptyAction,
-  emptyHint = null,
   action = null,
   itemAction = null,
 }: ResourceListProps) {
@@ -75,7 +72,6 @@ export function ResourceList({
         <EmptyState
           title={emptyTitle}
           actions={[{ label: emptyActionLabel, onSelect: onEmptyAction }]}
-          hint={emptyHint}
         />
       ) : null}
       {!loading && error === null && linked.length > 0 && action !== null ? (

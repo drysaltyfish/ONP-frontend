@@ -75,13 +75,14 @@ describe("应用列表页", () => {
     expect(screen.getByRole("button", { name: "新建应用" })).toBeInTheDocument();
   });
 
-  it("点入口打开表单，不直接发请求：占位提示已不存在", () => {
+  it("点入口打开表单，不直接发请求", () => {
     renderPage();
     openForm();
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByLabelText("名称")).toBeInTheDocument();
-    expect(screen.queryByText("新建应用尚未接入后端")).toBeNull();
+    // 占位入口已删（票 11）：点入口只开表单，不发请求，也没有「尚未接入后端」的提示。
+    expect(screen.queryByRole("status")).toBeNull();
     expect(mocks.createApp).not.toHaveBeenCalled();
   });
 

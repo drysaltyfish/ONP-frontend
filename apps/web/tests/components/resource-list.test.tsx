@@ -14,7 +14,6 @@ function props(overrides: Partial<ResourceListProps> = {}): ResourceListProps {
     emptyTitle: "没有应用",
     emptyActionLabel: "新建应用",
     onEmptyAction: () => {},
-    emptyHint: null,
     ...overrides,
   };
 }
@@ -56,14 +55,15 @@ describe("ResourceList", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("空态入口把事件交给页面，提示按调用方传的文案渲染", () => {
+  it("空态入口把事件交给页面，空态本身不写说明句", () => {
     const onEmptyAction = vi.fn<() => void>();
-    renderList({ onEmptyAction, emptyHint: "新建应用尚未接入后端" });
+    renderList({ onEmptyAction });
 
     fireEvent.click(screen.getByRole("button", { name: "新建应用" }));
 
     expect(onEmptyAction).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent("新建应用尚未接入后端");
+    // 约定第 3 条：空态只有标题与入口；提示位已随占位文案一起删掉。
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("每项按 id 生成链接，名称缺失时退回 id", () => {
