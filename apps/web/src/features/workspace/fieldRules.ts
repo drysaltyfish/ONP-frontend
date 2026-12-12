@@ -38,48 +38,6 @@ export const FIELD_TYPE_LABELS: Record<FieldTypeName, string> = {
 };
 
 /**
- * 一种字段类型在本票里的能力：能不能建、能不能打必填 / 唯一标记、能不能当主字段。
- * 转换白名单不在这里——它是字段注册表的一列（唯一的类型分派点），由 conversionTargets 取。
- */
-export interface FieldTypeRule {
-  /** 本票的建字段入口是否列出该类型；系统字段随建表生成，link 需要目标表，都不在这里。 */
-  creatable: boolean;
-  required: boolean;
-  unique: boolean;
-  /** 主字段可用的类型：后端只允许 text / number / date / phone / url。 */
-  primary: boolean;
-}
-
-/**
- * 22 种契约类型的能力表，对齐后端 fieldtype 注册表的 RequiredAllowed / UniqueAllowed / PrimaryAllowed。
- * 转换方向与筛选算子留在网格注册表里：同一份类型知识不在这里再维护一遍。
- */
-export const FIELD_TYPE_RULES: Record<FieldTypeName, FieldTypeRule> = {
-  text: { creatable: true, required: true, unique: true, primary: true },
-  number: { creatable: true, required: true, unique: true, primary: true },
-  single_select: { creatable: true, required: true, unique: true, primary: false },
-  multi_select: { creatable: true, required: true, unique: false, primary: false },
-  date: { creatable: true, required: true, unique: true, primary: true },
-  checkbox: { creatable: true, required: true, unique: false, primary: false },
-  user: { creatable: true, required: true, unique: false, primary: false },
-  phone: { creatable: true, required: true, unique: true, primary: true },
-  url: { creatable: true, required: true, unique: true, primary: true },
-  auto_number: { creatable: true, required: false, unique: false, primary: false },
-  created_time: { creatable: false, required: false, unique: false, primary: false },
-  created_by: { creatable: false, required: false, unique: false, primary: false },
-  updated_time: { creatable: false, required: false, unique: false, primary: false },
-  updated_by: { creatable: false, required: false, unique: false, primary: false },
-  link: { creatable: false, required: false, unique: false, primary: false },
-  duplex_link: { creatable: false, required: false, unique: false, primary: false },
-  lookup: { creatable: false, required: false, unique: false, primary: false },
-  formula: { creatable: false, required: false, unique: false, primary: false },
-  attachment: { creatable: false, required: false, unique: false, primary: false },
-  location: { creatable: false, required: false, unique: false, primary: false },
-  stage: { creatable: false, required: false, unique: false, primary: false },
-  button: { creatable: false, required: false, unique: false, primary: false },
-};
-
-/**
  * 类型变更白名单：从字段注册表取（后端 fieldtype.Conversions 的镜像，不在表里的转换会被 409 拒绝）。
  * 例如 text → 单选 / 多选，其余类型回 text；主字段另受主字段白名单约束，调用方再过滤。
  */
@@ -106,28 +64,26 @@ export function isSystemField(field: Field): boolean {
 }
 
 /**
- * 建字段 / 建表初始字段的类型下拉顺序：与后端的展示顺序一致，单选多选排在一起。
- * 用 as const 固定成字面量元组，建表表单的 CreatableFieldType 由它推导，避免两处各写一份。
+ * 建字段 / 建表初始字段的类型下拉顺序：来自注册表的 creatable 声明，顺序与后端展示顺序一致
+ * （单选多选排在一起）；系统字段、需要目标表的关联与未排期类型都没有这条声明。
  */
-export const CREATABLE_FIELD_TYPE_NAMES = [
-  "text",
-  "number",
-  "single_select",
-  "multi_select",
-  "date",
-  "checkbox",
-  "user",
-  "phone",
-  "url",
-  "auto_number",
-] as const satisfies readonly FieldTypeName[];
+export const CREATABLE_FIELD_TYPE_NAMES: readonly FieldTypeName[] = fieldRegistry.types.filter(
+  (type): type is FieldTypeName => isFieldTypeName(type) && fieldRegistry.get(type).form.creatable,
+);
 
 /** 建表与建字段能直接建出来的类型（系统字段、关联与未排期类型不在内）。 */
 export type CreatableFieldTypeName = (typeof CREATABLE_FIELD_TYPE_NAMES)[number];
 
+/** 主字段可用的类型：后端只允许 text / number / date / phone / url，注册表按 primary 声明给出。 */
+export function primaryFieldTypes(): readonly FieldTypeName[] {
+  return fieldRegistry.types.filter(
+    (type): type is FieldTypeName => isFieldTypeName(type) && fieldRegistry.get(type).form.primary,
+  );
+}
+
 /** 数字精度的合法区间：后端 fieldtype.numberProperty 是 0–6 的整数。 */
-const MIN_PRECISION = 0;
-const MAX_PRECISION = 6;
+export const MIN_PRECISION = 0;
+export const MAX_PRECISION = 6;
 /** 选项名上限：后端 fieldtype.MaxOptionNameLength。 */
 const MAX_OPTION_NAME_LENGTH = 100;
 /** 名称上限与后端 data.MaxNameLength 一致。 */
@@ -194,9 +150,9 @@ export function validateFieldDraft(draft: FieldDraft, current: Field | null): st
   const name = draft.name.trim();
   if (name === "") return "名称不能为空";
   if (name.length > MAX_NAME_LENGTH) return "名称最多 " + MAX_NAME_LENGTH + " 个字符";
-  const rule = FIELD_TYPE_RULES[draft.type];
-  if (draft.required && !rule.required) return "该类型不支持必填";
-  if (draft.unique && !rule.unique) return "该类型不支持唯一";
+  const form = fieldRegistry.get(draft.type).form;
+  if (draft.required && !form.required) return "该类型不支持必填";
+  if (draft.unique && !form.unique) return "该类型不支持唯一";
 
   if (draft.type === "number") {
     if (

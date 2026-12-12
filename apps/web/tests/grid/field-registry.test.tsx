@@ -72,6 +72,14 @@ function registration(type: string, overrides: Partial<FieldRegistration> = {}):
     editor: "inline",
     editControl: "text",
     editable: true,
+    form: {
+      creatable: false,
+      required: false,
+      unique: false,
+      primary: false,
+      options: false,
+      properties: [],
+    },
     filterOperators: ["eq"],
     convertibleTo: [],
     ...overrides,
@@ -108,7 +116,158 @@ describe("字段注册表", () => {
   });
 });
 
+/** 表单能力表的一行：类型名与它声明的建表 / 字段表单能力。 */
+type FormCapabilityRow = {
+  creatable: boolean;
+  required: boolean;
+  unique: boolean;
+  primary: boolean;
+  options: boolean;
+  properties: string[];
+};
+
 describe("内置字段类型", () => {
+  // 期望值来自 ONP-backend internal/fieldtype 的 RequiredAllowed / UniqueAllowed / PrimaryAllowed，
+  // 以及建表入口的范围（票 m2-frontend-09/10）。字段表单、建表表单与本地校验都查这张声明。
+  it.each<[string, FormCapabilityRow]>([
+    [
+      "text",
+      {
+        creatable: true,
+        required: true,
+        unique: true,
+        primary: true,
+        options: false,
+        properties: [],
+      },
+    ],
+    [
+      "number",
+      {
+        creatable: true,
+        required: true,
+        unique: true,
+        primary: true,
+        options: false,
+        properties: ["precision"],
+      },
+    ],
+    [
+      "single_select",
+      {
+        creatable: true,
+        required: true,
+        unique: true,
+        primary: false,
+        options: true,
+        properties: [],
+      },
+    ],
+    [
+      "multi_select",
+      {
+        creatable: true,
+        required: true,
+        unique: false,
+        primary: false,
+        options: true,
+        properties: [],
+      },
+    ],
+    [
+      "date",
+      {
+        creatable: true,
+        required: true,
+        unique: true,
+        primary: true,
+        options: false,
+        properties: ["date_format"],
+      },
+    ],
+    [
+      "checkbox",
+      {
+        creatable: true,
+        required: true,
+        unique: false,
+        primary: false,
+        options: false,
+        properties: [],
+      },
+    ],
+    [
+      "user",
+      {
+        creatable: true,
+        required: true,
+        unique: false,
+        primary: false,
+        options: false,
+        properties: [],
+      },
+    ],
+    [
+      "phone",
+      {
+        creatable: true,
+        required: true,
+        unique: true,
+        primary: true,
+        options: false,
+        properties: [],
+      },
+    ],
+    [
+      "url",
+      {
+        creatable: true,
+        required: true,
+        unique: true,
+        primary: true,
+        options: false,
+        properties: [],
+      },
+    ],
+    [
+      "auto_number",
+      {
+        creatable: true,
+        required: false,
+        unique: false,
+        primary: false,
+        options: false,
+        properties: [],
+      },
+    ],
+    ...[
+      "created_time",
+      "created_by",
+      "updated_time",
+      "updated_by",
+      "link",
+      "duplex_link",
+      "lookup",
+      "formula",
+      "attachment",
+      "location",
+      "stage",
+      "button",
+    ].map((type): [string, FormCapabilityRow] => [
+      type,
+      {
+        creatable: false,
+        required: false,
+        unique: false,
+        primary: false,
+        options: false,
+        properties: [],
+      },
+    ]),
+  ])("%s 的表单能力声明在注册表里", (type, expected) => {
+    expect(fieldRegistry.get(type).form).toEqual(expected);
+  });
+
   it("文本与日期用行内入口，单选与多选留给浮层入口", () => {
     for (const field of [textField, dateField]) {
       const found = fieldRegistry.get(field.type);
