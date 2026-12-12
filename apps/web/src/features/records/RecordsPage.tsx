@@ -33,7 +33,7 @@ export function RecordsPage() {
   );
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-4 px-4 py-10">
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
       <h1 className="text-2xl font-semibold text-foreground">记录</h1>
       <RecordsView
         fields={model.fields}
@@ -54,6 +54,6 @@ export function RecordsPage() {
         hasNext={records.hasNext}
         onCellCommit={onCellCommit}
       />
-    </main>
+    </div>
   );
 }

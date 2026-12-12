@@ -16,7 +16,7 @@ export function TablesPage() {
       loading={loading}
       error={error?.message ?? null}
       onRetry={reload}
-      href={(id) => "/tables/" + encodeURIComponent(id)}
+      href={(id) => "/apps/" + encodeURIComponent(appId) + "/tables/" + encodeURIComponent(id)}
     />
   );
 }

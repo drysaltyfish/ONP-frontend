@@ -1,0 +1,110 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { routes } from "@/app/router";
+
+// 外壳只通过 hooks 取数据（约定第 1 条），因此这里替换 hooks、保留真实路由表：
+// 断言的是「外壳 + 页面」拼装后的行为，而不是组件内部状态（票面「Testing Decisions」）。
+const logout = vi.hoisted(() => vi.fn<() => Promise<void>>(async () => {}));
+
+vi.mock("@/hooks/useApps", () => ({
+  useApps: () => ({
+    apps: [
+      { id: "app-1", name: "市场部" },
+      { id: "app-2", name: "研发部" },
+    ],
+    total: 2,
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
+}));
+
+vi.mock("@/hooks/useTables", () => ({
+  useTables: (appId: string) => ({
+    tables: appId === "app-1" ? [{ id: "tbl-1", app_id: "app-1", name: "客户" }] : [],
+    total: appId === "app-1" ? 1 : 0,
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
+}));
+
+vi.mock("@/hooks/useSession", () => ({
+  useSession: () => ({
+    user: { id: "user-1", username: "zhangsan" },
+    tenantId: "tenant-1",
+    scopes: [],
+    authenticated: true,
+    sessionEnded: false,
+    loading: false,
+    error: null,
+    login: async () => true,
+    logout,
+  }),
+}));
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+/** 模拟 matchMedia：jsdom 不实现它，窄屏档只能由替身驱动。 */
+function stubNarrowScreen(narrow: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: narrow,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("应用外壳", () => {
+  it("顶栏是 banner，侧栏是 navigation，当前应用带 aria-current", () => {
+    renderAt("/apps/app-1/tables");
+
+    const banner = screen.getByRole("banner");
+    expect(within(banner).getByText("维枢表格")).toBeInTheDocument();
+    expect(within(banner).getByText("zhangsan")).toBeInTheDocument();
+
+    const nav = screen.getByRole("navigation", { name: "应用与数据表" });
+    expect(within(nav).getByRole("link", { name: "市场部" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(nav).getByRole("link", { name: "客户" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("侧栏从应用进到当前应用的表，登出走会话 hook", async () => {
+    renderAt("/apps/app-1/tables");
+
+    fireEvent.click(screen.getByRole("button", { name: "登出" }));
+    await waitFor(() => {
+      expect(logout).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("窄屏默认收起侧栏，开关展开后可见", () => {
+    stubNarrowScreen(true);
+    renderAt("/apps/app-1/tables");
+
+    expect(screen.queryByRole("navigation", { name: "应用与数据表" })).toBeNull();
+    const toggle = screen.getByRole("button", { name: "目录" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("navigation", { name: "应用与数据表" })).toBeVisible();
+  });
+});
