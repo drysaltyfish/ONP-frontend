@@ -93,8 +93,13 @@ vi.mock("@/hooks/useViews", async () => {
         createGridView: async () => false,
         renameView: async () => false,
         deleteView: async () => false,
+        // 票 m2-frontend-08 的列配置写回：这批用例只关心列与密度的映射，写回给空实现。
+        updateViewConfig: async () => false,
         mutating: false,
         mutationError: null,
+        configConflict: null,
+        configError: null,
+        configFeedbackSeq: 0,
       };
     },
   };

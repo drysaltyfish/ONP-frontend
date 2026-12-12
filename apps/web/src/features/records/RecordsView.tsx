@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CellSheet } from "@/features/records/CellSheet";
+import { ColumnMenu, type ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { CreateRecordDialog } from "@/features/records/CreateRecordDialog";
 import { DeleteRecordDialog } from "@/features/records/DeleteRecordDialog";
 import type { CreateRecordField } from "@/features/records/createRecordForm";
@@ -49,6 +50,10 @@ export interface RecordsViewProps {
   gridAreaRef?: (node: HTMLDivElement | null) => void;
   /** 网格的 key：换表或换视图时重挂网格，清掉本地列宽覆盖与选区。 */
   gridKey: string;
+  /** 列头菜单的动作（票 m2-frontend-08）；null 表示没有可写的视图配置，列头不给菜单入口。 */
+  columnMenu: ColumnMenuActions | null;
+  /** 列配置写回失败的一次性提示：与写入失败共用 Toast 去重（票 m2-frontend-08）。 */
+  columnFeedback: { message: string; seq: number } | null;
   /** 视图入口：切换与最简维护（票 m2-frontend-06）。 */
   views: ViewBarProps;
   /** 筛选与排序面板的数据与回调；null 表示没有当前视图，配置无处可写（票 m2-frontend-07）。 */
@@ -122,6 +127,20 @@ function useWriteFeedback(
 }
 
 /**
+ * 列配置写回失败走 Toast：拖完列宽后视线在表格里，提示必须出现在视线附近。
+ * 去重按事件序号：同一原因的第二次失败（例如换一列再拖）也要提示。
+ */
+function useColumnFeedback(feedback: { message: string; seq: number } | null): void {
+  const lastSeq = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (feedback === null || lastSeq.current === feedback.seq) return;
+    lastSeq.current = feedback.seq;
+    toast.error(feedback.message);
+  }, [feedback]);
+}
+
+/**
  * 记录页的展示壳：只接收数据与回调（约定第 1 条），加载 / 错误 / 空三态都在这里。
  * 视图入口与分页是页面 chrome，三态切换时不消失：换个视图常常正是为了离开空态或错误态。
  */
@@ -140,6 +159,8 @@ export function RecordsView({
   onColumnResize,
   gridAreaRef,
   gridKey,
+  columnMenu,
+  columnFeedback,
   views,
   query,
   queryRevision,
@@ -156,6 +177,7 @@ export function RecordsView({
   emptyHint = null,
 }: RecordsViewProps) {
   useWriteFeedback(feedbackSeq, conflict, writeError, readOnlyReason);
+  useColumnFeedback(columnFeedback);
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
   // 新建表单与删除确认框的开关归展示壳：它们由本页的入口打开（票 m2-frontend-04）。
   const [createOpen, setCreateOpen] = useState(false);
@@ -221,6 +243,28 @@ export function RecordsView({
       </DropdownMenu>
     );
   };
+
+  /**
+   * 列头操作位（票 m2-frontend-08）：能隐藏 / 左右移到哪一列由这里的可见列序决定，
+   * 具体写什么由页面的回调决定；没有可写视图时整块为 undefined，网格里就不出现菜单。
+   */
+  const columnHeaderAction =
+    columnMenu === null
+      ? undefined
+      : (field: CellViewField, index: number) => (
+          <ColumnMenu
+            fieldName={field.name}
+            canHide={fields.length > 1}
+            canShowAll={columnMenu.canShowAll}
+            canMoveLeft={index > 0}
+            canMoveRight={index < fields.length - 1}
+            busy={columnMenu.busy}
+            onHide={() => columnMenu.onHide(field.id)}
+            onShowAll={columnMenu.onShowAll}
+            onMoveLeft={() => columnMenu.onMove(field.id, -1)}
+            onMoveRight={() => columnMenu.onMove(field.id, 1)}
+          />
+        );
 
   const viewBar = <ViewBar {...views} />;
   // 面板只在有当前视图时出现：没有视图就没有可写的 config.filter / config.sort。
@@ -290,6 +334,7 @@ export function RecordsView({
             onColumnResize={onColumnResize}
             onCellActivate={narrow ? activateCell : undefined}
             describedBy={describedBy}
+            columnHeaderAction={columnHeaderAction}
             rowActions={rowActions}
           />
         </div>

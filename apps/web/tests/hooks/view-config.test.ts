@@ -41,6 +41,8 @@ interface Options {
   /** PATCH 挂起，用来观察乐观更新；resolve 由用例手动触发。 */
   deferPatch?: boolean;
   failure?: ApiError;
+  /** 只让第一次 PATCH 失败：用来验证 409 重取后的重放。 */
+  failureOnce?: ApiError;
 }
 
 /** 传输替身：视图列表与视图配置写回，记录取数只做占位。 */
@@ -51,6 +53,7 @@ function setup(options: Options = {}) {
   const gate = new Promise<void>((resolve) => {
     releasePatch = resolve;
   });
+  let patchAttempts = 0;
 
   const transport = (async (path: string, request: ApiFetchOptions = {}) => {
     const method = (request.method ?? "GET").toUpperCase();
@@ -63,6 +66,8 @@ function setup(options: Options = {}) {
 
     if (path.startsWith("/views/") && method === "PATCH") {
       if (options.deferPatch === true) await gate;
+      patchAttempts += 1;
+      if (options.failureOnce !== undefined && patchAttempts === 1) throw options.failureOnce;
       if (options.failure !== undefined) throw options.failure;
       const viewId = path.slice("/views/".length);
       const body = JSON.parse(String(request.body)) as {
@@ -95,6 +100,7 @@ function setup(options: Options = {}) {
     queryClient,
     releasePatch: () => releasePatch?.(),
     viewsOf: () => views,
+    patchAttempts: () => patchAttempts,
   };
 }
 
@@ -224,6 +230,122 @@ describe("视图配置写回", () => {
     expect(ok).toBe(false);
     expect(result.current.configError).toBe("算子不适用于该字段");
     expect(result.current.configConflict).toBeNull();
+
+    unmount();
+    queryClient.clear();
+  });
+  it("列显隐与宽度写回：body 只带 config.fields 全量数组，字段节整节替换", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    const fields = [
+      { field: "f-text", width: 321 },
+      { field: "f-number", hidden: true },
+    ];
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.updateViewConfig("v-grid", { fields });
+    });
+
+    expect(ok).toBe(true);
+    const patch = calls.find((call) => call.method === "PATCH");
+    expect(patch?.path).toBe("/views/v-grid");
+    expect(JSON.parse(patch?.body ?? "{}")).toEqual({ config: { fields }, version: 1 });
+    const body = JSON.parse(patch?.body ?? "{}") as { config: Record<string, unknown> };
+    expect(body.config).not.toHaveProperty("filter");
+    expect(body.config).not.toHaveProperty("sort");
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("列宽乐观更新：请求在飞时当前视图已经是新宽度", async () => {
+    const { wrapper, releasePatch, queryClient } = setup({ deferPatch: true });
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    const fields = [{ field: "f-text", width: 321 }];
+    let pending: Promise<boolean> | null = null;
+    act(() => {
+      pending = result.current.updateViewConfig("v-grid", { fields });
+    });
+
+    await waitFor(() => {
+      expect(result.current.current?.config?.fields).toEqual(fields);
+    });
+    // 还没被响应覆盖：这就是乐观更新本身。
+    expect(result.current.current?.version).toBe(1);
+
+    await act(async () => {
+      releasePatch();
+      await pending;
+    });
+    await waitFor(() => {
+      expect(result.current.current?.version).toBe(2);
+    });
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("409 之后重取视图并重放一次：列宽最终落库，不再提示冲突", async () => {
+    // 列宽是拖一次写一次的高频配置：一次版本冲突不该让用户重拖。
+    const conflict = new ApiError(409, "view.version_conflict", "视图已被他人修改");
+    const { wrapper, calls, queryClient, patchAttempts } = setup({ failureOnce: conflict });
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    const fields = [{ field: "f-text", width: 360 }];
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.updateViewConfig("v-grid", { fields }, { replayOnConflict: true });
+    });
+
+    expect(ok).toBe(true);
+    expect(patchAttempts()).toBe(2);
+    expect(result.current.configConflict).toBeNull();
+    expect(result.current.current?.config?.fields).toEqual(fields);
+    // 冲突后先重取视图拿新版本：第二次 PATCH 用的是重取后的 version。
+    const listCalls = calls.filter(
+      (call) => call.method === "GET" && call.path === "/tables/tbl-1/views",
+    );
+    expect(listCalls.length).toBe(2);
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("重放仍冲突时收敛成冲突原因、撤掉乐观值，并把原因交给调用方", async () => {
+    const conflict = new ApiError(409, "view.version_conflict", "视图已被他人修改");
+    const { wrapper, queryClient, patchAttempts } = setup({ failure: conflict });
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    const failures: string[] = [];
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.updateViewConfig(
+        "v-grid",
+        { fields: [{ field: "f-text", width: 360 }] },
+        { replayOnConflict: true, onFailure: (reason) => failures.push(reason) },
+      );
+    });
+
+    expect(ok).toBe(false);
+    expect(patchAttempts()).toBe(2);
+    expect(result.current.configConflict).toBe("视图已被他人修改");
+    expect(failures).toEqual(["视图已被他人修改"]);
+    // 冲突后回到服务端值：乐观写进去的列宽不能留在界面上冒充已保存。
+    expect(result.current.current?.config?.fields).toBeUndefined();
 
     unmount();
     queryClient.clear();
