@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
 import { RecordsView, type RecordsViewProps } from "@/features/records/RecordsView";
+import type { CellCommitHandler } from "@/grid/Grid";
 
 function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
   return {
+    narrow: false,
     fields: [],
     records: [],
     loading: false,
@@ -34,52 +36,6 @@ afterEach(() => {
 });
 
 describe("RecordsView", () => {
-  it("写入冲突走 Toast 并说明后果，页面不再留常驻冲突块", async () => {
-    render(
-      <>
-        <RecordsView
-          {...props({
-            conflict: "版本已过期",
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
-            records: [{ id: "rec-1", values: { title: "第一条" } }],
-          })}
-        />
-        <Toaster theme="light" />
-      </>,
-    );
-
-    const status = await screen.findByRole("status");
-    expect(status).toHaveTextContent("已重新载入当前页");
-
-    await waitFor(() => {
-      expect(screen.getByText("写入冲突：版本已过期，已重新载入当前页")).toBeInTheDocument();
-    });
-    // 一次性事件不再占页面：原实现这里是常驻的 role=alert 块。
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("写入失败同样走 Toast 说明后果", async () => {
-    render(
-      <>
-        <RecordsView
-          {...props({
-            writeError: "网络中断",
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
-            records: [{ id: "rec-1", values: { title: "第一条" } }],
-          })}
-        />
-        <Toaster theme="light" />
-      </>,
-    );
-
-    const status = await screen.findByRole("status");
-    expect(status).toHaveTextContent("已重新载入当前页");
-    await waitFor(() => {
-      expect(screen.getByText("写入失败：网络中断，已重新载入当前页")).toBeInTheDocument();
-    });
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
   it("加载态给骨架（忙碌状态），不渲染网格", () => {
     render(<RecordsView {...props({ loading: true })} />);
 
@@ -147,5 +103,124 @@ describe("RecordsView", () => {
     // 提示条与单元格的可读描述各有一份原因，按角色定位提示条本身。
     expect(screen.getByRole("status")).toHaveTextContent(reason);
     expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "true");
+  });
+
+  it("写入冲突走 Toast 并说明后果，页面不再留常驻冲突块", async () => {
+    render(
+      <>
+        <RecordsView
+          {...props({
+            conflict: "版本已过期",
+            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" } }],
+          })}
+        />
+        <Toaster theme="light" />
+      </>,
+    );
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("已重新载入当前页");
+
+    await waitFor(() => {
+      expect(screen.getByText("写入冲突：版本已过期，已重新载入当前页")).toBeInTheDocument();
+    });
+    // 一次性事件不再占页面：原实现这里是常驻的 role=alert 块。
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("写入失败同样走 Toast 说明后果", async () => {
+    render(
+      <>
+        <RecordsView
+          {...props({
+            writeError: "网络中断",
+            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" } }],
+          })}
+        />
+        <Toaster theme="light" />
+      </>,
+    );
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("已重新载入当前页");
+    await waitFor(() => {
+      expect(screen.getByText("写入失败：网络中断，已重新载入当前页")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("窄屏点按单元格打开底部弹层，编辑后提交单格", async () => {
+    const onCellCommit = vi.fn<CellCommitHandler>();
+    render(
+      <RecordsView
+        {...props({
+          narrow: true,
+          onCellCommit,
+          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("第一条"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "标题" })).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "标题 值" }), {
+      target: { value: "改过的标题" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    expect(onCellCommit).toHaveBeenCalledWith({
+      recordId: "rec-1",
+      fieldId: "title",
+      value: "改过的标题",
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("窄屏弹层把只读原因显示在容器里，不依赖悬停", async () => {
+    const reason = "字段只读：无写权限";
+    render(
+      <RecordsView
+        {...props({
+          narrow: true,
+          fields: [{ id: "note", name: "备注", kind: "text", options: [], readOnlyReason: reason }],
+          records: [{ id: "rec-1", values: { note: "不可改" } }],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("不可改"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(reason)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+  });
+
+  it("窄屏工具栏收进「视图配置」抽屉，只读说明与分页在其中", async () => {
+    const reason = "可写性未下发（G1）：暂按只读";
+    render(
+      <RecordsView
+        {...props({
+          narrow: true,
+          readOnlyReason: reason,
+          hasNext: true,
+          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+
+    // 窄屏不在表格上方常驻工具栏；入口是「视图配置」。
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "视图配置" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("status")).toHaveTextContent(reason);
+    expect(within(dialog).getByRole("button", { name: "下一页" })).toBeEnabled();
   });
 });

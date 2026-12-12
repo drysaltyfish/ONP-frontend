@@ -1,6 +1,7 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 
+import { NavigationDrawer } from "@/components/shell/NavigationDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
@@ -30,10 +31,7 @@ export function AppShell({
 }: AppShellProps) {
   const narrow = useNarrowScreen();
   const sidebarId = useId();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  // 两档（docs/adr/0008）：宽屏侧栏常驻；窄屏默认收起，由顶栏开关展开。
-  // 抽屉的遮罩与浮层归属由 10 号票收尾，这里只保证窄屏不被侧栏挤掉内容宽度。
-  const sidebarVisible = narrow ? drawerOpen : true;
+  // 两档（docs/adr/0008）：宽屏侧栏常驻；窄屏收进抽屉，由顶栏按钮打开。
 
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
@@ -42,15 +40,7 @@ export function AppShell({
         className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-4"
       >
         {narrow ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={drawerOpen}
-            aria-controls={sidebarId}
-            onClick={() => setDrawerOpen((open) => !open)}
-          >
-            目录
-          </Button>
+          <NavigationDrawer apps={apps} currentAppId={currentAppId} tables={tables} />
         ) : null}
         <Link to="/" className="text-sm font-semibold text-foreground">
           维枢表格
@@ -65,13 +55,15 @@ export function AppShell({
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
-        <SidebarNav
-          id={sidebarId}
-          visible={sidebarVisible}
-          apps={apps}
-          currentAppId={currentAppId}
-          tables={tables}
-        />
+        {narrow ? null : (
+          <SidebarNav
+            id={sidebarId}
+            visible
+            apps={apps}
+            currentAppId={currentAppId}
+            tables={tables}
+          />
+        )}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           <PageHeader apps={apps} tables={tables} />
           {children}

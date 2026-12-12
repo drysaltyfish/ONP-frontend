@@ -1,11 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { TableSkeleton } from "@/components/common/TableSkeleton";
+import { CellSheet } from "@/features/records/CellSheet";
 import { RecordsToolbar } from "@/features/records/RecordsToolbar";
-import { Grid, type CellCommitHandler } from "@/grid/Grid";
+import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
+import { Grid, type CellActivation, type CellCommitHandler } from "@/grid/Grid";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 export interface RecordsViewProps {
@@ -14,6 +16,8 @@ export interface RecordsViewProps {
   loading: boolean;
   error: string | null;
   empty: boolean;
+  /** 窄屏形态（<480px）：工具栏进抽屉，单元格点按打开底部弹层（票 ui-foundation-10）。 */
+  narrow: boolean;
   readOnlyReason: string | null;
   conflict: string | null;
   writeError: string | null;
@@ -27,6 +31,13 @@ export interface RecordsViewProps {
   onCreateRecord: () => void;
   onImport: () => void;
   emptyHint?: string | null;
+}
+
+/** 弹层正在处理的单元格；returnFocusTo 记下打开前的焦点落点。 */
+interface ActiveCell {
+  recordId: string;
+  fieldId: string;
+  returnFocusTo: HTMLElement | null;
 }
 
 interface WriteFeedback {
@@ -80,6 +91,7 @@ export function RecordsView({
   loading,
   error,
   empty,
+  narrow,
   readOnlyReason,
   conflict,
   writeError,
@@ -94,6 +106,15 @@ export function RecordsView({
   emptyHint = null,
 }: RecordsViewProps) {
   const writeFeedback = useWriteFeedback(conflict, writeError);
+  const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
+
+  const activateCell = (cell: CellActivation) => {
+    setActiveCell({
+      recordId: cell.recordId,
+      fieldId: cell.fieldId,
+      returnFocusTo: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    });
+  };
 
   if (loading) return <TableSkeleton />;
 
@@ -113,19 +134,50 @@ export function RecordsView({
     );
   }
 
+  const activeRecord =
+    activeCell === null ? undefined : records.find((record) => record.id === activeCell.recordId);
+  const activeField =
+    activeCell === null ? undefined : fields.find((field) => field.id === activeCell.fieldId);
+  const toolbar = (
+    <RecordsToolbar
+      readOnlyReason={readOnlyReason}
+      canEnableWrite={canEnableWrite}
+      onEnableWrite={onEnableWrite}
+      hasNext={hasNext}
+      onNextPage={onNextPage}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-3">
       {writeFeedback === null ? null : (
         <output className="sr-only">{writeFeedback.announcement}</output>
       )}
-      <RecordsToolbar
-        readOnlyReason={readOnlyReason}
-        canEnableWrite={canEnableWrite}
-        onEnableWrite={onEnableWrite}
-        hasNext={hasNext}
-        onNextPage={onNextPage}
+      {narrow ? (
+        <div className="flex items-center justify-end">
+          <ViewConfigSheet>{toolbar}</ViewConfigSheet>
+        </div>
+      ) : (
+        toolbar
+      )}
+      <Grid
+        fields={fields}
+        records={records}
+        onCellCommit={onCellCommit}
+        onCellActivate={narrow ? activateCell : undefined}
       />
-      <Grid fields={fields} records={records} onCellCommit={onCellCommit} />
+      {narrow && activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
+        <CellSheet
+          field={activeField}
+          record={activeRecord}
+          returnFocusTo={activeCell.returnFocusTo}
+          onClose={() => setActiveCell(null)}
+          onSubmit={(value) => {
+            onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value });
+            setActiveCell(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
