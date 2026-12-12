@@ -111,6 +111,11 @@ export function CellSheet({
         return;
       }
       onClose();
+    } catch (failure) {
+      // 传输层直接抛出时也要留在弹层里：草稿是用户的输入，不能因为一次失败就丢掉。
+      setError(
+        failure instanceof Error && failure.message !== "" ? failure.message : "提交失败：未知原因",
+      );
     } finally {
       setPending(false);
     }

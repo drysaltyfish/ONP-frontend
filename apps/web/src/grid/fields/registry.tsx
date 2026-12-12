@@ -290,8 +290,8 @@ function normalizeNumberInput(input: unknown, field: CellViewField): unknown {
   if (!DECIMAL_LITERAL.test(text)) return text;
   const precision = declaredNumberPrecision(field);
   if (precision === undefined) return trimTrailingZeros(text);
-  const rounded = Number(text);
-  return trimTrailingZeros(Number.isFinite(rounded) ? rounded.toFixed(precision) : text);
+  const parsed = Number(text);
+  return trimTrailingZeros(Number.isFinite(parsed) ? parsed.toFixed(precision) : text);
 }
 
 /** 草稿里的选项文本：ID 与名称都认，名称按大小写不敏感匹配（用户手输的是名称）。 */
