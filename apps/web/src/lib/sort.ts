@@ -6,12 +6,13 @@
  * 其余 M1 类型按存储形态排序。本模块只在能确定可排序的类型上给入口，未知类型不提供，
  * 免得界面先让用户选、再吃 422。
  *
- * 与注册表的关系：注册表声明筛选算子（filterOperators），但不声明排序能力——可排序与可筛选
- * 不是一回事（复选框可筛不可排，多选可筛不可排）。后端 sortableField 是排序白名单的来源，
- * 这张允许集因此放在本模块；若将来注册表补上 sortable 声明，这里应改成查注册表，保持单一来源。
+ * 与注册表的关系：注册表同时声明筛选算子（filterOperators）与排序能力（sortable）——
+ * 可排序与可筛选是两回事（复选框可筛不可排，多选可筛不可排）。后端 sortableField 是排序白名单的
+ * 来源，本模块只查注册表，不自带第二份允许集。
  *
  * 排序存在服务端视图的 config.sort 里（docs/views.md「配置语义」：出现的小节整体替换）。
  */
+import { fieldRegistry } from "@/grid/fields/registry";
 import type { SortKey } from "@/lib/contract";
 
 /** 编辑器需要的字段信息：只依赖 id 与类型，不搬契约 DTO。 */
@@ -23,27 +24,8 @@ export interface SortFieldRef {
 /** 后端接受的最多排序键数（docs/queries.md「排序与分页」）。 */
 export const MAX_SORT_KEYS = 3;
 
-/**
- * 可排序的 M1 类型白名单。与后端 sortableField 的排除法等价，但写成允许集：
- * 未注册的类型（未来的公式等）同样不提供排序入口。
- */
-const SORTABLE_TYPES: ReadonlySet<string> = new Set([
-  "text",
-  "number",
-  "single_select",
-  "date",
-  "user",
-  "phone",
-  "url",
-  "auto_number",
-  "created_time",
-  "created_by",
-  "updated_time",
-  "updated_by",
-]);
-
 export function isSortableField(type: string): boolean {
-  return SORTABLE_TYPES.has(type);
+  return fieldRegistry.get(type).sortable;
 }
 
 export function canAddSortKey(sort: readonly SortKey[]): boolean {
