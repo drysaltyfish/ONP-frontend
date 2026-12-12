@@ -109,4 +109,26 @@ describe("窄屏弹层按字段类型编辑", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "标题 值" })).toHaveValue("改过的标题");
   });
+
+  it("被拒时优先显示这一格的字段原因（422 details.fields[]）", async () => {
+    const onSubmit = vi.fn<
+      (next: unknown) => Promise<{
+        ok: false;
+        reason: string;
+        fieldErrors: { fieldId: string; message: string }[];
+      }>
+    >(async () => ({
+      ok: false,
+      reason: "请求校验失败",
+      fieldErrors: [{ fieldId: "tel", message: "号码格式不正确" }],
+    }));
+    open({ id: "tel", name: "电话", type: "phone", options: [] }, "13800138000", onSubmit);
+
+    const input = screen.getByRole("textbox", { name: "电话 值" });
+    fireEvent.change(input, { target: { value: "138-abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("号码格式不正确");
+    expect(screen.getByRole("textbox", { name: "电话 值" })).toHaveValue("138-abc");
+  });
 });

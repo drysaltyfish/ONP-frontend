@@ -105,7 +105,9 @@ export function CellSheet({
     try {
       const outcome = await onSubmit(value);
       if (outcome !== undefined && !outcome.ok) {
-        setError(outcome.reason);
+        // 422 的逐字段原因比整条原因更具体：先说这一格的问题。
+        const fieldError = outcome.fieldErrors?.find((failure) => failure.fieldId === field.id);
+        setError(fieldError?.message ?? outcome.reason);
         return;
       }
       onClose();

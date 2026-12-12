@@ -108,6 +108,17 @@ describe("编辑会话", () => {
     expect(editingCell(inputted.state)).toEqual({ recordId: "rec-1", fieldId: "title" });
   });
 
+  it("提交在飞时被服务端判读，可以立刻结束会话", () => {
+    const submitted = reduceEditSession(editing(record, titleField), {
+      type: "submit",
+      value: "新标题",
+    });
+    const cancelled = reduceEditSession(submitted.state, { type: "cancel" });
+    expect(cancelled.intent).toBeNull();
+    expect(isEditingSession(cancelled.state)).toBe(false);
+    expect(editingCell(cancelled.state)).toBeNull();
+  });
+
   it("归一化在提交前就被拒时，停在编辑态并带原因（不产出意图）", () => {
     const rejected = reduceEditSession(editing(record, titleField), {
       type: "reject",

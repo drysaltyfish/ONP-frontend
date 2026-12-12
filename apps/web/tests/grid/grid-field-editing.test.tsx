@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Grid } from "@/grid/Grid";
 import type { CellCommitIntent } from "@/grid/session";
-import type { CellViewField, CellViewRecord } from "@/grid/types";
+import type { CellCommitResult, CellViewField, CellViewRecord } from "@/grid/types";
 
 /**
  * 票 m2-frontend-03：行内编辑按字段注册表分派控件与归一化，网格内核不 switch 字段类型。
@@ -141,6 +141,46 @@ describe("行内编辑器按注册表分派", () => {
       fieldId: "tags",
       value: ["o1", "o2"],
     });
+  });
+
+  it("服务端 422 的逐字段原因落到那一格，草稿不丢", () => {
+    const fields: CellViewField[] = [{ id: "tel", name: "电话", type: "phone", options: [] }];
+    const records: CellViewRecord[] = [{ id: "r1", values: { tel: "13800138000" } }];
+    const onCellCommit = vi.fn<(intent: CellCommitIntent) => CellCommitResult>(() => ({
+      ok: false,
+      reason: "请求校验失败",
+      fieldErrors: [{ fieldId: "tel", message: "号码格式不正确" }],
+    }));
+    renderGrid(fields, records, onCellCommit);
+
+    fireEvent.doubleClick(screen.getByText("13800138000"));
+    const input = screen.getByRole("textbox", { name: "电话 编辑" });
+    fireEvent.change(input, { target: { value: "138-abc" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const retry = screen.getByRole("textbox", { name: "电话 编辑" });
+    expect(retry).toHaveValue("138-abc");
+    const describedBy = cellOf(retry)?.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(describedBy)).toHaveTextContent("号码格式不正确");
+  });
+
+  it("field.readonly 把那一格归入只读原因，不再可编辑", () => {
+    const fields: CellViewField[] = [{ id: "done", name: "完成", type: "checkbox", options: [] }];
+    const records: CellViewRecord[] = [{ id: "r1", values: { done: false } }];
+    const onCellCommit = vi.fn<(intent: CellCommitIntent) => CellCommitResult>(() => ({
+      ok: false,
+      reason: "server-assigned fields are read-only",
+      readOnlyFields: ["done"],
+    }));
+    renderGrid(fields, records, onCellCommit);
+
+    fireEvent.doubleClick(screen.getByText("否"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "完成 编辑" }));
+
+    const cell = screen.getByText("否").closest("[data-row][data-col]");
+    expect(cell).toHaveAttribute("aria-readonly", "true");
+    const describedBy = cell?.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(describedBy)).toHaveTextContent("服务端维护的字段不能改：只读");
   });
 
   it("归一化拒绝时不提交，草稿与原因都留在那一格", () => {
