@@ -1,17 +1,31 @@
+import { EllipsisIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { CellSheet } from "@/features/records/CellSheet";
+import { CreateRecordDialog } from "@/features/records/CreateRecordDialog";
+import { DeleteRecordDialog } from "@/features/records/DeleteRecordDialog";
+import type { CreateRecordField } from "@/features/records/createRecordForm";
 import { FilterSortBar, type FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
 import { Grid, type CellActivation, type CellCommitHandler } from "@/grid/Grid";
+import { rowWriteAccess } from "@/grid/access";
 import type { GridDensity } from "@/grid/density";
+import { fieldRegistry } from "@/grid/fields/registry";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
+import type { CreateRecordResult, DeleteRecordResult } from "@/hooks/useRecordMutations";
 
 export interface RecordsViewProps {
   fields: CellViewField[];
@@ -47,8 +61,15 @@ export interface RecordsViewProps {
   onNextPage: () => void;
   hasNext: boolean;
   onCellCommit: CellCommitHandler;
-  /** 空表入口：页面给动作（后端未就绪时只回提示），展示壳不判断后端能力。 */
-  onCreateRecord: () => void;
+  /** 新建表单的字段（只含可写字段）与主字段标记（票 m2-frontend-04）。 */
+  createFields: readonly CreateRecordField[];
+  /** 主字段：删除确认框与行操作的可读标识用它取值；没有主字段时退回记录 id。 */
+  primaryField: CellViewField | null;
+  /** 提交新建表单：结果回给表单，失败时弹层留在原地。 */
+  onSubmitCreate: (values: Record<string, unknown>) => Promise<CreateRecordResult>;
+  /** 删除一条记录：结果回给确认框，失败时弹层留在原地。 */
+  onDeleteRecord: (recordId: string) => Promise<DeleteRecordResult>;
+  /** 导入入口（后端能力未就绪，页面只回提示）。 */
   onImport: () => void;
   emptyHint?: string | null;
 }
@@ -127,12 +148,18 @@ export function RecordsView({
   onNextPage,
   hasNext,
   onCellCommit,
-  onCreateRecord,
+  createFields,
+  primaryField,
+  onSubmitCreate,
+  onDeleteRecord,
   onImport,
   emptyHint = null,
 }: RecordsViewProps) {
   useWriteFeedback(feedbackSeq, conflict, writeError, readOnlyReason);
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
+  // 新建表单与删除确认框的开关归展示壳：它们由本页的入口打开（票 m2-frontend-04）。
+  const [createOpen, setCreateOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<CellViewRecord | null>(null);
   // 所有 hook 必须在任何提前 return 之前：加载/错误/空态都会改变渲染分支，
   // hook 顺序一变就是「Rendered more hooks than during the previous render」。
   const statusId = useId();
@@ -158,6 +185,43 @@ export function RecordsView({
   // 没有具体原因就没有状态行：可写性未知不解释、不拦编辑（docs/adr/0010）。
   const describedBy = readOnlyReason === null ? undefined : statusId;
 
+  /** 记录的可读标识：主字段的文本投影，没有主字段时退回记录 id。 */
+  const labelOf = (record: CellViewRecord): string => {
+    if (primaryField === null) return record.id;
+    const text = fieldRegistry
+      .get(primaryField.type)
+      .toText(record.values[primaryField.id] ?? null, primaryField);
+    return text === "" ? record.id : text;
+  };
+
+  /**
+   * 行尾操作：删除是整行动作，能不能做的判据走 grid/access 的同一个入口；
+   * 入口只是提示，服务端仍是边界（spec「权限与可写性」）。
+   */
+  const rowActions = (record: CellViewRecord) => {
+    const access = rowWriteAccess(record);
+    const disabled = readOnlyReason !== null || !access.writable;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={"记录操作：" + labelOf(record)}>
+            <EllipsisIcon aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={disabled}
+            title={access.writable ? undefined : access.reason}
+            onSelect={() => setDeleteTarget(record)}
+          >
+            删除记录
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+
   const viewBar = <ViewBar {...views} />;
   // 面板只在有当前视图时出现：没有视图就没有可写的 config.filter / config.sort。
   const queryBar =
@@ -171,15 +235,37 @@ export function RecordsView({
         {queryBar}
       </div>
     );
+  const toolbarCreate = empty || loading || error !== null ? undefined : () => setCreateOpen(true);
   const pagination = (
     <RecordsToolbar
       statusId={statusId}
       readOnlyReason={narrow ? null : readOnlyReason}
       hasNext={hasNext}
       onNextPage={onNextPage}
+      onCreateRecord={toolbarCreate}
+      createDisabled={readOnlyReason !== null}
       leading={narrow ? null : toolbarLeading}
     />
   );
+
+  // 空表只留空态里的入口；只读降级后不再给新建入口（按钮状态只是提示，服务端仍是边界）。
+  const createOpenEntry = () => setCreateOpen(true);
+  const emptyActions =
+    readOnlyReason === null
+      ? [
+          { label: "新建记录", onSelect: createOpenEntry },
+          { label: "导入", onSelect: onImport },
+        ]
+      : [{ label: "导入", onSelect: onImport }];
+  // 行尾入口：滚到最后一行时也够得着「新建记录」，不必回到工具栏。
+  const createFooter =
+    readOnlyReason === null ? (
+      <div className="flex items-center">
+        <Button variant="ghost" size="sm" onClick={createOpenEntry}>
+          新建记录
+        </Button>
+      </div>
+    ) : null;
 
   let content;
   if (loading) {
@@ -187,33 +273,28 @@ export function RecordsView({
   } else if (error !== null) {
     content = <ErrorState message={error} onRetry={onRetry} />;
   } else if (empty) {
-    // 空表不是空白页：给标题与入口（用户故事 5）。
-    content = (
-      <EmptyState
-        title="没有记录"
-        actions={[
-          { label: "新建记录", onSelect: onCreateRecord },
-          { label: "导入", onSelect: onImport },
-        ]}
-        hint={emptyHint}
-      />
-    );
+    // 空表不是空白页：给标题与入口（用户故事 4）。
+    content = <EmptyState title="没有记录" actions={emptyActions} hint={emptyHint} />;
   } else {
     content = (
-      <div ref={gridAreaRef} className="min-h-0 flex-1">
-        <Grid
-          ref={gridRef}
-          key={gridKey}
-          fields={fields}
-          records={records}
-          density={density}
-          onCellCommit={onCellCommit}
-          viewportHeight={viewportHeight}
-          onColumnResize={onColumnResize}
-          onCellActivate={narrow ? activateCell : undefined}
-          describedBy={describedBy}
-        />
-      </div>
+      <>
+        <div ref={gridAreaRef} className="min-h-0 flex-1">
+          <Grid
+            ref={gridRef}
+            key={gridKey}
+            fields={fields}
+            records={records}
+            density={density}
+            onCellCommit={onCellCommit}
+            viewportHeight={viewportHeight}
+            onColumnResize={onColumnResize}
+            onCellActivate={narrow ? activateCell : undefined}
+            describedBy={describedBy}
+            rowActions={rowActions}
+          />
+        </div>
+        {createFooter}
+      </>
     );
   }
 
@@ -245,12 +326,28 @@ export function RecordsView({
           record={activeRecord}
           returnFocusTo={activeCell.returnFocusTo}
           onClose={() => setActiveCell(null)}
-          onSubmit={(value) => {
-            onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value });
-            setActiveCell(null);
-          }}
+          // 提交结果原样交给弹层：被拒时不关闭、草稿不丢（票 m2-frontend-03 留下的接缝）。
+          onSubmit={(value) =>
+            onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
+          }
         />
       ) : null}
+      <CreateRecordDialog
+        open={createOpen}
+        fields={createFields}
+        onOpenChange={setCreateOpen}
+        onSubmit={onSubmitCreate}
+      />
+      {deleteTarget === null ? null : (
+        <DeleteRecordDialog
+          open
+          label={labelOf(deleteTarget)}
+          onOpenChange={(next) => {
+            if (!next) setDeleteTarget(null);
+          }}
+          onConfirm={() => onDeleteRecord(deleteTarget.id)}
+        />
+      )}
     </div>
   );
 }

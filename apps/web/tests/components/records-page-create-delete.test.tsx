@@ -1,0 +1,262 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { RecordsPage } from "@/features/records/RecordsPage";
+
+/**
+ * 记录页的新建与删除：字段、记录与写入 hook 都换成替身，记录放在一块共享的内存表里。
+ * 判据是「提交后列表真的变了」——只断言发过请求，会漏掉页面没把结果接回去的情况。
+ */
+const table = vi.hoisted(() => {
+  type Row = { id: string; table_id: string; version: number; data: Record<string, unknown> };
+  type Failure = {
+    ok: false;
+    kind: string;
+    reason: string;
+    fieldErrors?: Array<{ fieldId: string; message: string }>;
+  };
+  const listeners = new Set<() => void>();
+  const state = { rows: [] as Row[], snapshot: [] as Row[] };
+  const publish = (rows: Row[]) => {
+    state.rows = rows;
+    state.snapshot = rows;
+    for (const listener of listeners) listener();
+  };
+  return {
+    state,
+    createCalls: [] as Array<Record<string, unknown>>,
+    deleteCalls: [] as string[],
+    failure: null as Failure | null,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    reset(rows: Row[]) {
+      publish(rows);
+    },
+    add(row: Row) {
+      publish([...state.rows, row]);
+    },
+    remove(id: string) {
+      publish(state.rows.filter((row) => row.id !== id));
+    },
+  };
+});
+
+vi.mock("@/hooks/useFields", () => ({
+  useFields: () => ({
+    fields: [
+      { id: "title", name: "标题", type: "text", is_primary: true, position: 0 },
+      { id: "amount", name: "金额", type: "number", position: 1 },
+    ],
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
+}));
+
+vi.mock("@/hooks/useRecords", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useRecords: () => ({
+      records: useSyncExternalStore(table.subscribe, () => table.state.snapshot),
+      total: table.state.snapshot.length,
+      nextCursor: undefined,
+      hasNext: false,
+      position: { kind: "offset", offset: 0 },
+      loading: false,
+      error: null,
+      reload: () => {},
+      nextPage: () => {},
+    }),
+  };
+});
+
+vi.mock("@/hooks/useRecordMutations", () => ({
+  useRecordMutations: () => ({
+    createRecord: async (data: Record<string, unknown>) => {
+      table.createCalls.push(data);
+      if (table.failure !== null) return table.failure;
+      const row = { id: "rec-new", table_id: "tbl-1", version: 1, data };
+      table.add(row);
+      return { ok: true, recordId: row.id };
+    },
+    deleteRecord: async (recordId: string) => {
+      table.deleteCalls.push(recordId);
+      table.remove(recordId);
+      return { ok: true };
+    },
+    readOnlyReason: null,
+    pending: false,
+  }),
+}));
+
+vi.mock("@/hooks/useCellWrite", () => ({
+  useCellWrite: () => ({
+    writeCell: async () => ({ ok: true }),
+    conflict: null,
+    readOnlyReason: null,
+    error: null,
+    feedbackSeq: 0,
+    pending: false,
+  }),
+}));
+
+vi.mock("@/hooks/useViews", () => ({
+  useViews: () => ({
+    views: [],
+    gridViews: [],
+    current: null,
+    loading: false,
+    error: null,
+    reload: () => {},
+    select: () => {},
+    createGridView: async () => false,
+    renameView: async () => false,
+    deleteView: async () => false,
+    updateViewConfig: async () => false,
+    mutating: false,
+    mutationError: null,
+    configConflict: null,
+    configError: null,
+    configFeedbackSeq: 0,
+  }),
+}));
+
+function renderPage() {
+  const router = createMemoryRouter(
+    [{ path: "/apps/:appId/tables/:tableId", element: <RecordsPage /> }],
+    { initialEntries: ["/apps/app-1/tables/tbl-1"] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+function rowOf(id: string, title: string) {
+  return { id, table_id: "tbl-1", version: 1, data: { title } };
+}
+
+function openRowMenu(label: string) {
+  // Radix 的下拉在指针按下时打开（不是 click）。
+  fireEvent.pointerDown(screen.getByRole("button", { name: "记录操作：" + label }), { button: 0 });
+}
+
+beforeEach(() => {
+  table.reset([]);
+  table.createCalls.length = 0;
+  table.deleteCalls.length = 0;
+  table.failure = null;
+});
+
+describe("记录页新建记录", () => {
+  it("空表从空态入口新建一条：表单只列可写字段，提交后列表出现 1 行", async () => {
+    renderPage();
+
+    expect(screen.getByText("没有记录")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("标题")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("金额")).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText("标题"), {
+      target: { value: "第一条" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(table.createCalls).toEqual([{ title: "第一条" }]);
+    // 列表真的出现了这一行：空态让位给网格。
+    expect(await screen.findByText("第一条")).toBeInTheDocument();
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+    expect(screen.queryByText("没有记录")).toBeNull();
+  });
+
+  it("非空表在工具栏与行尾各给一个入口，工具栏的入口打开表单", async () => {
+    table.reset([rowOf("rec-1", "第一条")]);
+    renderPage();
+
+    // 行尾入口在网格之后，工具栏入口在右侧操作区：两处不是同一个按钮。
+    expect(screen.getAllByRole("button", { name: "新建记录" })).toHaveLength(2);
+    fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "新建记录" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("标题")).toHaveValue("");
+  });
+
+  it("主字段为空时前端先拦下：不发请求，原因挂在主字段上", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
+    const dialog = await screen.findByRole("dialog");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));
+
+    expect(await within(dialog).findByText("「标题」不能为空")).toBeInTheDocument();
+    expect(table.createCalls).toHaveLength(0);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("服务端 422 的逐字段原因落到字段上，表单不关闭、草稿不丢", async () => {
+    table.failure = {
+      ok: false,
+      kind: "invalid",
+      reason: "请求校验失败",
+      fieldErrors: [{ fieldId: "title", message: "must not be blank" }],
+    };
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
+    const dialog = await screen.findByRole("dialog");
+
+    fireEvent.change(within(dialog).getByLabelText("标题"), {
+      target: { value: "第一条" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));
+
+    expect(await within(dialog).findByText("must not be blank")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("标题")).toHaveValue("第一条");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("记录页删除记录", () => {
+  it("行菜单打开确认框并写清后果；取消后行保留，确认后行消失", async () => {
+    table.reset([rowOf("rec-1", "第一条")]);
+    renderPage();
+
+    openRowMenu("第一条");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除记录" }));
+
+    let dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleName("删除「第一条」");
+    // 删除必须写后果（约定第 3 条）：30 天内可恢复是用户做决定需要的信息。
+    expect(within(dialog).getByText(/30 天内可恢复/)).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription("记录会被归档，30 天内可恢复。");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(screen.getByText("第一条")).toBeInTheDocument();
+    expect(table.deleteCalls).toHaveLength(0);
+
+    openRowMenu("第一条");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除记录" }));
+    dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("第一条")).toBeNull();
+    });
+    expect(table.deleteCalls).toEqual(["rec-1"]);
+    // 删掉唯一一条记录后回到空态，入口仍在。
+    expect(screen.getByText("没有记录")).toBeInTheDocument();
+  });
+});

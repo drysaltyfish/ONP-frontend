@@ -41,6 +41,16 @@ vi.mock("@/hooks/useCellWrite", () => ({
   }),
 }));
 
+// 本票（m2-frontend-04）的记录写入：这批用例只验证视图配置接线，写入给空实现。
+vi.mock("@/hooks/useRecordMutations", () => ({
+  useRecordMutations: () => ({
+    createRecord: async () => ({ ok: true, recordId: "rec-new" }),
+    deleteRecord: async () => ({ ok: true }),
+    readOnlyReason: null,
+    pending: false,
+  }),
+}));
+
 vi.mock("@/hooks/useViews", async () => {
   const { useCallback, useMemo, useState } = await import("react");
   const VIEWS = [
@@ -113,10 +123,9 @@ describe("记录页按视图配置渲染", () => {
   it("config.fields 决定列：hidden 的字段不出列，width 覆盖默认，row_height 决定密度", () => {
     renderPage();
 
-    const headers = screen.getAllByRole("columnheader");
-    expect(headers).toHaveLength(1);
-    expect(headers[0]).toHaveTextContent("名称");
-    expect(headers[0]).toHaveStyle({ width: "321px" });
+    // 数据列之外还有行尾的「记录操作」列头（票 m2-frontend-04），按名称查数据列。
+    expect(screen.getByRole("columnheader", { name: "名称" })).toHaveStyle({ width: "321px" });
+    expect(screen.queryByRole("columnheader", { name: "预算" })).toBeNull();
     expect(screen.getByRole("grid")).toHaveAttribute("data-density", "comfortable");
   });
 
@@ -132,9 +141,9 @@ describe("记录页按视图配置渲染", () => {
       switchTo("v2");
     });
 
-    const headers = screen.getAllByRole("columnheader");
-    expect(headers).toHaveLength(2);
-    expect(headers[0]).toHaveStyle({ width: "240px" });
+    expect(screen.getByRole("columnheader", { name: "名称" })).toHaveStyle({ width: "240px" });
+    // 切到第二个视图后隐藏的预算列回来（隐藏与否按视图配置，不按上一视图）。
+    expect(screen.getByRole("columnheader", { name: "预算" })).toBeInTheDocument();
     expect(screen.getByRole("grid")).toHaveAttribute("data-density", "compact");
 
     await act(async () => {
