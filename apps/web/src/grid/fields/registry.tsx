@@ -30,19 +30,15 @@ import type { CellViewField, FieldType } from "../types";
 /** 编辑入口：行内输入、浮层（窄屏弹层、记录详情）、没有编辑形态。 */
 export type FieldEditorEntry = "inline" | "sheet" | "none";
 
+/** 行内输入控件：文本类、电话、网址与复选框。 */
+export type FieldInlineControl = "text" | "number" | "tel" | "url" | "checkbox";
+/** 浮层控件：单选给选项清单、多选给选项勾选。 */
+export type FieldOptionControl = "single_option" | "multi_option";
 /**
  * 编辑器控件：控件形状属于网格与弹层，注册表只声明用哪一种。
- * text/number/tel/url 是文本类输入，checkbox 是切换布尔，
- * single_option / multi_option 是浮层里的选项清单（单选）与选项勾选（多选）。
+ * 行内控件与浮层控件分开成两组，避免把选项清单塞进一行文本输入。
  */
-export type FieldEditControl =
-  | "text"
-  | "number"
-  | "tel"
-  | "url"
-  | "checkbox"
-  | "single_option"
-  | "multi_option";
+export type FieldEditControl = FieldInlineControl | FieldOptionControl;
 
 /** 字段表单里的属性编辑块：表单按注册声明渲染，不按类型硬分支。 */
 export type FieldFormProperty = "precision" | "date_format";
@@ -64,14 +60,6 @@ export interface FieldFormCapability {
   readonly options: boolean;
   /** 表单要显示的属性块，按声明顺序。 */
   readonly properties: readonly FieldFormProperty[];
-}
-
-/** 行内输入控件：浮层的选项控件在桌面退化成文本输入（过渡形态，见票 m2-frontend-03 报告）。 */
-export function inlineControlOf(
-  control: FieldEditControl,
-): "text" | "number" | "tel" | "url" | "checkbox" {
-  if (control === "single_option" || control === "multi_option") return "text";
-  return control;
 }
 
 /** 筛选算子：与后端 FilterLeaf.op 的词汇表一致，白名单按字段类型给。 */
@@ -755,4 +743,15 @@ export function draftTextOf(field: CellViewField, value: unknown): string {
 export function typeReadOnlyReason(type: FieldType): string | undefined {
   const registration = fieldRegistry.get(type);
   return registration.editable ? undefined : registration.readOnlyReason;
+}
+
+/**
+ * 取某类型的行内编辑控件：只有 editor 为 inline 的注册才有。
+ * 浮层入口的选项控件不在这里降级成文本输入，桌面与窄屏都由调用方的弹层承接选项编辑。
+ */
+export function inlineControlFor(type: FieldType): FieldInlineControl | undefined {
+  const registration = fieldRegistry.get(type);
+  if (registration.editor !== "inline" || registration.editControl === undefined) return undefined;
+  const control = registration.editControl;
+  return control === "single_option" || control === "multi_option" ? undefined : control;
 }
