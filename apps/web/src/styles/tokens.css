@@ -66,6 +66,10 @@
   --sticky-shadow-width: 0.5rem;
   --sticky-shadow-from: color-mix(in oklab, var(--foreground) 12%, transparent);
 
+  /* 行悬停：accent 与 surface-muted 同值，直接复用 accent 的话只读格看不出变化。
+   * 由 accent 混入前景派生，亮暗两边都自动翻转（票 ui-foundation-09 的已知视觉缺陷修复）。 */
+  --row-hover: color-mix(in oklab, var(--accent) 88%, var(--foreground) 12%);
+
   /* 字体栈：中文显式落到 Noto Sans SC，避免各平台各飘一套。 */
   --app-font-sans:
     system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
@@ -118,6 +122,7 @@
   --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-ring: var(--ring);
+  --color-row-hover: var(--row-hover);
 
   --color-background: var(--background);
   --color-card: var(--card);

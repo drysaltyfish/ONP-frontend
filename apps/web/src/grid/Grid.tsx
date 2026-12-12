@@ -370,7 +370,7 @@ export function Grid({
               {/* 行号：非数据列，既不带 data-row/data-col 也不参与选区与编辑。 */}
               <div
                 role="rowheader"
-                className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-r border-border bg-surface text-cell text-muted-foreground tabular-nums group-hover/row:bg-accent"
+                className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-r border-border bg-surface text-cell text-muted-foreground tabular-nums group-hover/row:bg-row-hover"
                 style={{ width: ROW_NUMBER_WIDTH }}
               >
                 {item.index + 1}
@@ -409,7 +409,7 @@ export function Grid({
                     tabIndex={-1}
                     className={[
                       "flex shrink-0 items-center border-b border-r border-border px-3 text-cell",
-                      "group-hover/row:bg-accent",
+                      "group-hover/row:bg-row-hover",
                       isFrozenColumn(colIndex) ? "sticky z-panel shadow-sticky" : "",
                       access.writable ? "bg-surface" : "bg-surface-muted text-muted-foreground",
                       isSelected ? "ring-2 ring-inset ring-ring" : "",
