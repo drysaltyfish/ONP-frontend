@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { XIcon } from "lucide-react";
 
 import { Notice } from "@/components/common/Notice";
+import { CONTROL_CLASS } from "@/components/common/controlClass";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -20,11 +21,6 @@ import {
 } from "@/features/workspace/fieldRules";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { Field } from "@/lib/contract";
-
-// 输入框与下拉没有生成物可用（components/ui 只生成了 label / button 等），
-// 这里与建表弹层一样用 token 类写原生控件，避免手改生成目录（约定第 2、10 条）。
-const controlClass =
-  "h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
 
 /**
  * 类型下拉的范围：新建时是全部可建类型；编辑时是「当前类型 + 后端白名单里的转换目标」。
@@ -134,7 +130,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
           value={draft.name}
           autoComplete="off"
           onChange={(event) => patch({ name: event.target.value })}
-          className={controlClass}
+          className={CONTROL_CLASS}
         />
       </div>
 
@@ -144,7 +140,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
           id={typeId}
           value={draft.type}
           onChange={(event) => handleTypeChange(event.target.value as FieldTypeName)}
-          className={controlClass}
+          className={CONTROL_CLASS}
         >
           {typeChoicesFor(current).map((type) => (
             <option key={type} value={type}>
@@ -186,7 +182,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
             id={precisionId}
             value={String(draft.precision)}
             onChange={(event) => patch({ precision: Number(event.target.value) })}
-            className={controlClass}
+            className={CONTROL_CLASS}
           >
             {precisionChoices(draft.precision).map((value) => (
               <option key={value} value={String(value)}>
@@ -206,7 +202,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
             onChange={(event) =>
               patch({ dateFormat: event.target.value === "datetime" ? "datetime" : "date" })
             }
-            className={controlClass}
+            className={CONTROL_CLASS}
           >
             {current?.property?.["format"] === "datetime" ? null : (
               <option value="date">日期</option>
@@ -234,7 +230,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
                     value={option.name}
                     autoComplete="off"
                     onChange={(event) => renameOption(index, event.target.value)}
-                    className={controlClass}
+                    className={CONTROL_CLASS}
                   />
                 </div>
                 <Button

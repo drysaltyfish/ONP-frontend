@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
+import { COMPACT_CONTROL_CLASS } from "@/components/common/controlClass";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import type { CellViewFieldOption } from "@/grid/types";
@@ -55,10 +56,6 @@ export interface FilterSortBarProps {
   /** 应用排序：空数组表示清除本节。 */
   onApplySort: (sort: SortKey[]) => void;
 }
-
-// 输入框没有生成物可用（components/ui 只生成了 label / button 等），与登录页一致用 token 类写原生控件。
-const INPUT_CLASS =
-  "h-8 w-full rounded-md border border-border bg-surface px-2 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
 
 /** 日期系字段的值输入用浏览器日期控件：提交形态仍是规范文本 YYYY-MM-DD。 */
 const DATE_INPUT_TYPES = new Set(["date", "created_time", "updated_time"]);
@@ -225,7 +222,7 @@ function FilterEditor({ fields, initial, editable, busy, onApply, onCancel }: Fi
         </label>
         <select
           id={logicId}
-          className={INPUT_CLASS + " max-w-32"}
+          className={COMPACT_CONTROL_CLASS + " max-w-32"}
           value={draft.logic}
           disabled={busy}
           onChange={(event) =>
@@ -248,7 +245,7 @@ function FilterEditor({ fields, initial, editable, busy, onApply, onCancel }: Fi
           <div className="flex items-center gap-2">
             <select
               aria-label="条件组逻辑"
-              className={INPUT_CLASS + " max-w-32"}
+              className={COMPACT_CONTROL_CLASS + " max-w-32"}
               value={group.logic}
               disabled={busy}
               onChange={(event) =>
@@ -360,7 +357,7 @@ function ConditionRow({ index, fields, condition, busy, onChange, onRemove }: Co
     >
       <select
         aria-label="字段"
-        className={INPUT_CLASS + " max-w-40"}
+        className={COMPACT_CONTROL_CLASS + " max-w-40"}
         value={condition.field}
         disabled={busy}
         onChange={(event) => {
@@ -377,7 +374,7 @@ function ConditionRow({ index, fields, condition, busy, onChange, onRemove }: Co
 
       <select
         aria-label="算子"
-        className={INPUT_CLASS + " max-w-36"}
+        className={COMPACT_CONTROL_CLASS + " max-w-36"}
         value={condition.op}
         disabled={busy || operators.length === 0}
         onChange={(event) => onChange({ op: event.target.value as FilterOperator })}
@@ -478,7 +475,7 @@ function ValueInput({
         multiple
         aria-label={label}
         size={Math.min(options.length, 3)}
-        className={INPUT_CLASS + " max-w-40"}
+        className={COMPACT_CONTROL_CLASS + " max-w-40"}
         value={selected}
         disabled={busy}
         onChange={(event) =>
@@ -502,7 +499,7 @@ function ValueInput({
     return (
       <select
         aria-label={label}
-        className={INPUT_CLASS + " max-w-40"}
+        className={COMPACT_CONTROL_CLASS + " max-w-40"}
         value={value}
         disabled={busy}
         onChange={(event) => onChange(event.target.value)}
@@ -521,7 +518,7 @@ function ValueInput({
     return (
       <select
         aria-label={label}
-        className={INPUT_CLASS + " max-w-28"}
+        className={COMPACT_CONTROL_CLASS + " max-w-28"}
         value={value}
         disabled={busy}
         onChange={(event) => onChange(event.target.value)}
@@ -538,7 +535,7 @@ function ValueInput({
     <input
       type={type}
       aria-label={label}
-      className={INPUT_CLASS + " max-w-40"}
+      className={COMPACT_CONTROL_CLASS + " max-w-40"}
       inputMode={field.type === "number" || field.type === "auto_number" ? "decimal" : undefined}
       value={value}
       disabled={busy}
@@ -573,7 +570,7 @@ function SortEditor({ fields, initial, busy, onApply, onCancel }: SortEditorProp
           >
             <select
               aria-label="字段"
-              className={INPUT_CLASS + " max-w-40"}
+              className={COMPACT_CONTROL_CLASS + " max-w-40"}
               value={key.field}
               disabled={busy}
               onChange={(event) =>
@@ -592,7 +589,7 @@ function SortEditor({ fields, initial, busy, onApply, onCancel }: SortEditorProp
             </select>
             <select
               aria-label="方向"
-              className={INPUT_CLASS + " max-w-28"}
+              className={COMPACT_CONTROL_CLASS + " max-w-28"}
               value={key.direction}
               disabled={busy}
               onChange={(event) =>
