@@ -1,0 +1,298 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import type { ReactNode } from "react";
+import { describe, expect, it } from "vitest";
+
+import { useRecords } from "@/hooks/useRecords";
+import { type ApiTransport, TransportProvider } from "@/hooks/transport";
+import { useViews } from "@/hooks/useViews";
+import { ApiError } from "@/lib/api";
+import type { ApiFetchOptions } from "@/lib/api";
+
+interface Call {
+  path: string;
+  method: string;
+  body: string | null;
+}
+
+interface FakeView {
+  id: string;
+  name: string;
+  type: string;
+  version?: number;
+  config?: Record<string, unknown>;
+}
+
+const TABLE_VIEWS: FakeView[] = [
+  { id: "v-kanban", name: "看板", type: "kanban" },
+  { id: "v-grid", name: "表格", type: "grid", version: 1, config: { fields: [] } },
+  { id: "v-grid-2", name: "本周", type: "grid", version: 4, config: { fields: [] } },
+];
+
+/** 传输替身：回答视图列表、视图维护与两种取数入口，未预期请求立即失败。 */
+function createTransport(initial: FakeView[] = TABLE_VIEWS, failure?: ApiError) {
+  const calls: Call[] = [];
+  let views = [...initial];
+
+  const page = (scope: string, path: string) => {
+    const params = new URLSearchParams(path.slice(path.indexOf("?") + 1));
+    if (params.has("cursor")) return { items: [{ id: "rec-cursor" }], total: 80 };
+    return { items: [{ id: "rec-" + scope }], total: 80, next_cursor: "cursor-2" };
+  };
+
+  const transport = (async (path: string, options: ApiFetchOptions = {}) => {
+    const method = (options.method ?? "GET").toUpperCase();
+    calls.push({ path, method, body: typeof options.body === "string" ? options.body : null });
+
+    if (failure !== undefined && method !== "GET") throw failure;
+
+    if (path === "/tables/tbl-1/views") {
+      if (method === "GET") return { items: views };
+      if (method === "POST") {
+        const body = JSON.parse(String(options.body)) as { name: string; type: string };
+        const created: FakeView = {
+          id: "v-created",
+          name: body.name,
+          type: body.type,
+          version: 1,
+          config: {},
+        };
+        views = [...views, created];
+        return created;
+      }
+    }
+
+    if (path.startsWith("/views/") && method === "PATCH") {
+      const viewId = path.slice("/views/".length);
+      const body = JSON.parse(String(options.body)) as { name?: string };
+      views = views.map((view) =>
+        view.id === viewId
+          ? { ...view, name: body.name ?? view.name, version: (view.version ?? 1) + 1 }
+          : view,
+      );
+      return views.find((view) => view.id === viewId);
+    }
+
+    if (path.startsWith("/views/") && method === "DELETE") {
+      const viewId = path.slice("/views/".length);
+      views = views.filter((view) => view.id !== viewId);
+      return undefined;
+    }
+
+    if (path.startsWith("/views/") && path.includes("/records")) {
+      const viewId = path.slice("/views/".length, path.indexOf("/records"));
+      return page("view-" + viewId, path);
+    }
+
+    if (path.startsWith("/tables/tbl-1/records")) return page("table", path);
+
+    throw new Error("未预期的请求：" + method + " " + path);
+  }) as ApiTransport;
+
+  return { transport, calls, viewsOf: () => views };
+}
+
+function setup(initial: FakeView[] = TABLE_VIEWS, failure?: ApiError) {
+  const fake = createTransport(initial, failure);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(TransportProvider, { value: fake.transport }, children),
+    );
+  return { ...fake, wrapper, queryClient };
+}
+
+/** 记录页的组合：视图决定取数入口，两者共用一个游标 / 偏移状态。 */
+function useRecordsSlice() {
+  const views = useViews("tbl-1");
+  const records = useRecords("tbl-1", {
+    viewId: views.current?.id ?? null,
+    enabled: !views.loading,
+  });
+  return { views, records };
+}
+describe("视图列表与当前视图", () => {
+  it("默认取列表里第一个表格视图，其它类型的视图不参与选择", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+    expect(result.current.gridViews.map((view) => view.id)).toEqual(["v-grid", "v-grid-2"]);
+    expect(calls[0]).toMatchObject({ path: "/tables/tbl-1/views", method: "GET" });
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("没有表格视图时当前视图为空，记录退回表格入口", async () => {
+    const { wrapper, calls, queryClient } = setup([
+      { id: "v-kanban", name: "看板", type: "kanban" },
+    ]);
+    const { result, unmount } = renderHook(() => useRecordsSlice(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.records.records[0]?.id).toBe("rec-table");
+    });
+    expect(result.current.views.current).toBeNull();
+    expect(calls.some((call) => call.path.startsWith("/tables/tbl-1/records"))).toBe(true);
+
+    unmount();
+    queryClient.clear();
+  });
+});
+
+describe("按视图取数", () => {
+  it("有当前视图时记录走 /views/{id}/records，不再请求表格入口", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useRecordsSlice(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.records.records[0]?.id).toBe("rec-view-v-grid");
+    });
+    const recordCalls = calls.filter((call) => call.path.includes("/records"));
+    expect(recordCalls.map((call) => call.path)).toEqual([
+      "/views/v-grid/records?limit=50&offset=0",
+    ]);
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("切换视图后换取数入口并回到第一页，不把上一视图的游标带过去", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useRecordsSlice(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.records.records[0]?.id).toBe("rec-view-v-grid");
+    });
+
+    await act(async () => {
+      result.current.records.nextPage();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.records.records[0]?.id).toBe("rec-cursor");
+    });
+
+    act(() => {
+      result.current.views.select("v-grid-2");
+    });
+
+    await waitFor(() => {
+      expect(result.current.records.records[0]?.id).toBe("rec-view-v-grid-2");
+    });
+    const switched = calls.filter((call) => call.path.startsWith("/views/v-grid-2/records"));
+    expect(switched.at(-1)?.path).toBe("/views/v-grid-2/records?limit=50&offset=0");
+
+    unmount();
+    queryClient.clear();
+  });
+});
+describe("视图维护的最简入口", () => {
+  it("创建表格视图后重取列表，并把新视图设为当前", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.createGridView("本周");
+    });
+
+    expect(ok).toBe(true);
+    const post = calls.find(
+      (call) => call.method === "POST" && call.path === "/tables/tbl-1/views",
+    );
+    expect(JSON.parse(post?.body ?? "{}")).toEqual({ name: "本周", type: "grid" });
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-created");
+    });
+    const listCalls = calls.filter(
+      (call) => call.method === "GET" && call.path === "/tables/tbl-1/views",
+    );
+    expect(listCalls.length).toBe(2);
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("重命名当前视图后列表跟着更新", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.renameView("v-grid", "全部");
+    });
+
+    expect(ok).toBe(true);
+    const patch = calls.find((call) => call.method === "PATCH");
+    expect(patch?.path).toBe("/views/v-grid");
+    expect(JSON.parse(patch?.body ?? "{}")).toEqual({ name: "全部" });
+    await waitFor(() => {
+      expect(result.current.current?.name).toBe("全部");
+    });
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("删除当前视图后回落到列表里的下一个表格视图", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.deleteView("v-grid");
+    });
+
+    expect(ok).toBe(true);
+    expect(calls.some((call) => call.method === "DELETE" && call.path === "/views/v-grid")).toBe(
+      true,
+    );
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid-2");
+    });
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("维护失败时收敛服务端原因，当前视图不变", async () => {
+    const conflict = new ApiError(409, "view.name_conflict", "视图名称已存在");
+    const { wrapper, queryClient } = setup(TABLE_VIEWS, conflict);
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.renameView("v-grid", "全部");
+    });
+
+    expect(ok).toBe(false);
+    expect(result.current.mutationError).toBe("视图名称已存在");
+    expect(result.current.current?.id).toBe("v-grid");
+
+    unmount();
+    queryClient.clear();
+  });
+});
