@@ -49,10 +49,18 @@ interface ActiveCell {
   returnFocusTo: HTMLElement | null;
 }
 
-/** 视觉 Toast 的完整文案：原因 + 后果。 */
-function feedbackOf(conflict: string | null, writeError: string | null): string | null {
+/**
+ * 视觉 Toast 的完整文案：原因 + 后果。
+ * 403 降级也在其中：工具栏那行只说明原因，一次性事件要靠 Toast 宣告「本表已转为只读」。
+ */
+function feedbackOf(
+  conflict: string | null,
+  writeError: string | null,
+  readOnlyReason: string | null,
+): string | null {
   if (conflict !== null) return "写入冲突：" + conflict + "，已重新载入当前页";
   if (writeError !== null) return "写入失败：" + writeError + "，已重新载入当前页";
+  if (readOnlyReason !== null) return "写入被拒绝：" + readOnlyReason + "，本表已转为只读";
   return null;
 }
 
@@ -64,8 +72,9 @@ function useWriteFeedback(
   feedbackSeq: number,
   conflict: string | null,
   writeError: string | null,
+  readOnlyReason: string | null,
 ): void {
-  const message = feedbackOf(conflict, writeError);
+  const message = feedbackOf(conflict, writeError, readOnlyReason);
   const lastSeq = useRef<number | null>(null);
 
   useEffect(() => {
@@ -99,17 +108,23 @@ export function RecordsView({
   onImport,
   emptyHint = null,
 }: RecordsViewProps) {
-  useWriteFeedback(feedbackSeq, conflict, writeError);
+  useWriteFeedback(feedbackSeq, conflict, writeError, readOnlyReason);
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
   // 所有 hook 必须在任何提前 return 之前：加载/错误/空态都会改变渲染分支，
   // hook 顺序一变就是「Rendered more hooks than during the previous render」。
   const statusId = useId();
+  // 网格视口：没有可聚焦锚点时的焦点回位目标。
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   const activateCell = (cell: CellActivation) => {
+    // 点按在触屏上不给单元格焦点（activeElement 是 body）；此时回位目标是网格本身，
+    // 弹层关闭后键盘与读屏都能接着走（票 ui-foundation-14 第 5 条）。
+    const focused = document.activeElement;
     setActiveCell({
       recordId: cell.recordId,
       fieldId: cell.fieldId,
-      returnFocusTo: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      returnFocusTo:
+        focused instanceof HTMLElement && focused !== document.body ? focused : gridRef.current,
     });
   };
 
@@ -167,6 +182,7 @@ export function RecordsView({
       )}
       <div ref={gridAreaRef} className="min-h-0 flex-1">
         <Grid
+          ref={gridRef}
           key={gridKey}
           fields={fields}
           records={records}

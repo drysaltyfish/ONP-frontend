@@ -3,7 +3,7 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/role-supports-aria-props */
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, Ref } from "react";
 
 import { writeAccess } from "./access";
 import { CellContent } from "./CellContent";
@@ -88,6 +88,11 @@ export interface GridProps {
    * 读屏先播报「为什么整表只读」再读格。只读原因本身仍逐格挂着，两者不互相替代。
    */
   describedBy?: string;
+  /**
+   * 网格视口元素（滚动容器）的引用：窄屏弹层关闭后把焦点还给网格用
+   * （触屏点按没有可聚焦锚点，票 ui-foundation-14 第 5 条）。
+   */
+  ref?: Ref<HTMLDivElement>;
 }
 
 export function Grid({
@@ -101,8 +106,23 @@ export function Grid({
   onColumnResize,
   onCellActivate,
   describedBy,
+  ref,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // 内部虚拟器要拿滚动容器，调用方要拿焦点落点：两个引用都指向同一个元素。
+  const setScrollNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      scrollRef.current = node;
+      if (typeof ref === "function") {
+        ref(node);
+        return;
+      }
+      if (ref !== null && ref !== undefined) {
+        (ref as { current: HTMLDivElement | null }).current = node;
+      }
+    },
+    [ref],
+  );
   const gridId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [position, setPosition] = useState<CellPosition>({ row: 0, col: 0 });
@@ -133,22 +153,48 @@ export function Grid({
     [onColumnResize],
   );
 
-  // 鼠标拖动：按下后跟随指针，松开即停；宽度变化一律经 applyWidth 收口。
+  // 进行中的列宽拖拽：卸载时按这个句柄收尾，监听不会留在 window 上（票 ui-foundation-14 第 3 条）。
+  const stopResizeRef = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      stopResizeRef.current?.();
+    },
+    [],
+  );
+
+  // 拖动手势：指针捕获让事件始终回到手柄本身，指针滑出列头也继续跟手；
+  // 松开、pointercancel 与卸载都会清掉监听，收尾时把手柄放回焦点，键盘可以接着调宽。
   const startResize = useCallback(
     (event: ReactPointerEvent<HTMLSpanElement>, field: CellViewField) => {
       if (event.button !== 0) return;
-      event.preventDefault();
+      const handle = event.currentTarget;
+      const pointerId = event.pointerId;
       const startX = event.clientX;
       const startWidth = widthOf(field);
       const move = (moveEvent: PointerEvent) => {
         applyWidth(field, startWidth + (moveEvent.clientX - startX));
       };
-      const end = () => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", end);
+      const stop = (returnFocus: boolean) => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onCancel);
+        if (handle.hasPointerCapture?.(pointerId) === true) {
+          handle.releasePointerCapture(pointerId);
+        }
+        stopResizeRef.current = null;
+        if (returnFocus) handle.focus();
       };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", end, { once: true });
+      const onUp = () => stop(true);
+      const onCancel = () => stop(false);
+      stopResizeRef.current = () => stop(false);
+      // jsdom 与老浏览器没有指针捕获：退化成「监听从手柄上冒泡」，其余行为一致。
+      handle.setPointerCapture?.(pointerId);
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onCancel);
+      // 拖动期间不选中文字；焦点由 stop 显式给回手柄。
+      event.preventDefault();
     },
     [applyWidth, widthOf],
   );
@@ -267,10 +313,24 @@ export function Grid({
       }
       if (event.key === "Enter") {
         event.preventDefault();
+        // 接了单次点按出口（窄屏弹层）就与点按同一条路径：Enter 打开弹层，不再叠一层行内编辑。
+        if (onCellActivate !== undefined) {
+          const record = records[position.row];
+          const field = fields[position.col];
+          if (record === undefined || field === undefined) return;
+          dispatch({ type: "focus", record, field });
+          onCellActivate({
+            row: position.row,
+            col: position.col,
+            recordId: record.id,
+            fieldId: field.id,
+          });
+          return;
+        }
         beginEdit(position);
       }
     },
-    [beginEdit, bounds, position, session.phase],
+    [beginEdit, bounds, dispatch, fields, onCellActivate, position, records, session.phase],
   );
 
   const handleClick = useCallback(
@@ -320,7 +380,7 @@ export function Grid({
 
   return (
     <div
-      ref={scrollRef}
+      ref={setScrollNode}
       role="grid"
       aria-rowcount={records.length + 1}
       aria-colcount={fields.length}

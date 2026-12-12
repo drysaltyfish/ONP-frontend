@@ -53,7 +53,7 @@ describe("网格密度、行号与首列冻结", () => {
     expect(screen.getByRole("grid")).toHaveAttribute("data-density", "comfortable");
   });
 
-  it("列头铺满内容宽度，首列按行号宽度偏移，整段横向滚动都粘得住", () => {
+  it("列头铺满内容宽度、首列按行号宽度偏移（粘列是否跟手属人工验收）", () => {
     render(<Grid fields={MOCK_FIELDS} records={createMockRecords(2)} onCellCommit={noop} />);
     const contentWidth =
       ROW_NUMBER_WIDTH + MOCK_FIELDS.reduce((sum, field) => sum + (field.width ?? 0), 0);

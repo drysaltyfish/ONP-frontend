@@ -184,6 +184,29 @@ describe("RecordsView", () => {
     expect(document.querySelector("output")).toBeNull();
   });
 
+  it("403 降级也给一次性 Toast 说明后果，并与工具栏的只读状态行并存", async () => {
+    const reason = "字段不可写（服务端拒绝）";
+    render(
+      <>
+        <RecordsView
+          {...props({
+            readOnlyReason: reason,
+            feedbackSeq: 1,
+            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
+          })}
+        />
+        <Toaster theme="light" />
+      </>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("写入被拒绝：" + reason + "，本表已转为只读")).toBeInTheDocument();
+    });
+    // 一次性事件走 Toast；常驻状态行仍然在，两者不互相替代。
+    expect(screen.getByRole("status")).toHaveTextContent(reason);
+  });
+
   it("同一文案的第二次写入事件仍然提示（按事件序号去重，不按文案）", async () => {
     const fields = [{ id: "title", name: "标题", kind: "text" as const, options: [] }];
     const records = [{ id: "rec-1", values: { title: "第一条" } }];
@@ -235,6 +258,33 @@ describe("RecordsView", () => {
     });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("窄屏弹层保存后焦点回到网格，不把焦点丢在 body 上", async () => {
+    render(
+      <RecordsView
+        {...props({
+          narrow: true,
+          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("第一条"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "标题 值" }), {
+      target: { value: "改过的标题" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    // 触屏点按没有可聚焦锚点：回位目标是网格本身，键盘与读屏都能接着走。
+    await waitFor(() => {
+      expect(screen.getByRole("grid")).toHaveFocus();
     });
   });
 
