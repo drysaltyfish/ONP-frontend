@@ -77,14 +77,14 @@ describe("数据表列表页", () => {
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "客户表" } });
     fireEvent.click(screen.getByRole("button", { name: "添加初始字段" }));
     const row = screen.getByRole("group", { name: "初始字段 1" });
-    fireEvent.change(within(row).getByLabelText("字段名"), { target: { value: "状态" } });
-    fireEvent.change(within(row).getByLabelText("类型"), { target: { value: "single_select" } });
+    fireEvent.change(within(row).getByLabelText("字段名"), { target: { value: "金额" } });
+    fireEvent.change(within(row).getByLabelText("类型"), { target: { value: "number" } });
     submitForm();
 
     await waitFor(() => {
       expect(mocks.createTable).toHaveBeenCalledWith("app-1", {
         name: "客户表",
-        fields: [{ name: "状态", type: "single_select" }],
+        fields: [{ name: "金额", type: "number" }],
       });
     });
     expect(mocks.reload).toHaveBeenCalledTimes(1);

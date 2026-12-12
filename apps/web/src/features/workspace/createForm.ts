@@ -8,18 +8,19 @@ import type { ApiError } from "@/lib/api";
 export const MAX_NAME_LENGTH = 100;
 
 /**
- * 客户端可创建的字段类型。
+ * 建表时能直接建出来的字段类型。
  *
  * 来源是后端 M1 的字段类型注册表（ONP-backend docs/data-model.md「字段类型注册表」）。
- * 其中 4 个系统字段（created_time / created_by / updated_time / updated_by）随建表自动生成，
- * 客户端再建会得到 422 `field.readonly`；link 需要 target_table_id，属于票 m2-frontend-10 的范围，
- * 所以这里只列能真正建出来的 10 种。生成物不手写，选项的标签在本地维护。
+ * 四类被排除，都是「在这里选了也建不出来」：
+ * - created_time / created_by / updated_time / updated_by：随建表自动生成，客户端再建是 422 `field.readonly`；
+ * - single_select / multi_select：建表时后端要求至少一个选项（fieldtype.ValidateOptions），
+ *   而选项编辑属于票 m2-frontend-10，这一票的表单给不出选项；
+ * - link：需要 target_table_id，同样留给 m2-frontend-10。
+ * 生成物不手写，选项的标签在本地维护。
  */
 export type CreatableFieldType =
   | "text"
   | "number"
-  | "single_select"
-  | "multi_select"
   | "date"
   | "checkbox"
   | "user"
@@ -35,8 +36,6 @@ export interface CreatableFieldTypeOption {
 export const CREATABLE_FIELD_TYPES: readonly CreatableFieldTypeOption[] = [
   { value: "text", label: "文本" },
   { value: "number", label: "数字" },
-  { value: "single_select", label: "单选" },
-  { value: "multi_select", label: "多选" },
   { value: "date", label: "日期" },
   { value: "checkbox", label: "复选框" },
   { value: "user", label: "人员" },
