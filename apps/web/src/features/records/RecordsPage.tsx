@@ -1,10 +1,21 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
+import {
+  type ColumnConfigEntry,
+  columnConfigEntries,
+  columnPatch,
+  hideColumn,
+  moveColumn,
+  showAllColumns,
+  withColumnWidth,
+} from "@/features/records/columnConfig";
+import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { createFieldsOf } from "@/features/records/createRecordForm";
 import { RecordsView } from "@/features/records/RecordsView";
 import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
+import { useColumnWrite } from "@/features/records/useColumnWrite";
 import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
 import { toViewModel } from "@/grid/adapters/dto";
@@ -24,11 +35,12 @@ import { useViews } from "@/hooks/useViews";
 const IMPORT_HINT = "导入尚未接入后端";
 
 /**
- * 列宽是本次会话内的东西：字段 id → 像素。视图配置里的 width 是权威（服务端视图），
- * 会话宽度只覆盖它并随网格重挂清空；写回属于票 08。
+ * 本地列宽的乐观层：字段 id → 像素，按网格（视图 id，没有视图时是表 id）打标。
+ * 服务端视图配置里的 width 才是权威（票 m2-frontend-08）；这里只负责拖动过程中的即时反馈，
+ * 写回落地后就把这一列交还给配置，失败时丢掉它就是回滚。
  */
 interface ColumnWidths {
-  /** 会话宽度所属的网格：视图 id，没有视图时是表 id。 */
+  /** 这份本地宽度所属的网格。 */
   scope: string;
   widths: Record<string, number>;
 }
@@ -45,8 +57,31 @@ export function RecordsPage() {
   // 写配置的回调在 hook 里是稳定引用，单独取出后 useCallback 的依赖才不会被整个 views 对象带走。
   const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;
+  const viewConfig = views.current?.config;
+
+  // 列配置写回失败的一次性提示（票 m2-frontend-08）：展示壳负责把它变成 Toast。
+  const [columnFeedback, setColumnFeedback] = useState<{ message: string; seq: number } | null>(
+    null,
+  );
+  const reportColumnFailure = useCallback((reason: string) => {
+    setColumnFeedback((current) => ({
+      message: "列设置未保存：" + reason + "，已恢复上一次设置",
+      seq: (current?.seq ?? 0) + 1,
+    }));
+  }, []);
+
+  // 查询形状（筛选 + 排序）：游标绑定它，形状一变分页位置就得作废（票 m2-frontend-08 修票 07 的游标 bug）。
+  // 列宽与显隐不进这个形状：拖一列不该把用户翻回第一页，也不该让记录重新取一遍。
+  const queryShape = useMemo(
+    () => JSON.stringify([viewConfig?.filter ?? null, viewConfig?.sort ?? null]),
+    [viewConfig?.filter, viewConfig?.sort],
+  );
   // 视图列表到位前先不取记录：取数入口还没定，先按表格取一次会白跑同一页。
-  const records = useRecords(tableId, { viewId: currentViewId, enabled: !views.loading });
+  const records = useRecords(tableId, {
+    viewId: currentViewId,
+    enabled: !views.loading,
+    configRevision: queryShape,
+  });
   const write = useCellWrite(tableId);
   const { writeCell } = write;
   // 新建与删除的写入（票 m2-frontend-04）；403 降级与单格写入共用同一份会话记忆。
@@ -61,8 +96,7 @@ export function RecordsPage() {
   }));
   const { gridAreaRef, height: viewportHeight } = useGridAreaHeight();
 
-  // 网格身份一变（换表或换视图）就丢掉上一网格的会话列宽：视图配置里的 width 才是权威，
-  // 拖动后的写回属于票 08；在本页里按「换网格即作废」处理，和换表的行为保持一致。
+  // 网格身份一变（换表或换视图）就丢掉上一网格的本地宽度：视图配置里的 width 才是权威。
   // 渲染期间调整 state 是 React 对「props 变化时重置 state」的推荐写法，比 effect 少一帧旧值。
   if (columnWidths.scope !== gridKey) {
     setColumnWidths({ scope: gridKey, widths: {} });
@@ -72,21 +106,99 @@ export function RecordsPage() {
     () => (columnWidths.scope === gridKey ? columnWidths.widths : NO_WIDTHS),
     [columnWidths, gridKey],
   );
-  const onColumnResize = useCallback(
-    (fieldId: string, width: number) => {
-      setColumnWidths((current) => ({
-        scope: gridKey,
-        widths: { ...(current.scope === gridKey ? current.widths : {}), [fieldId]: width },
-      }));
-    },
-    [gridKey],
-  );
 
   // 可写性未知不进视图模型：未知按可写处理，只有 403 之后整表才带原因（docs/adr/0010）。
   const model = useMemo(
     () => toViewModel(fields.fields, records.records, { readOnlyReason: write.readOnlyReason }),
     [fields.fields, records.records, write.readOnlyReason],
   );
+
+  /**
+   * 列模型：config.fields 是列序、显隐与宽度的唯一权威（票 m2-frontend-08），
+   * 本地宽度只是拖拽过程中的乐观覆盖。渲染与写回都从这一份条目出发，不出现第二套列模型。
+   */
+  const columnEntries = useMemo(() => {
+    const entries = columnConfigEntries(model.fields, viewConfig);
+    return Object.keys(widths).length === 0
+      ? entries
+      : entries.map((entry) =>
+          widths[entry.field] === undefined ? entry : { ...entry, width: widths[entry.field] },
+        );
+  }, [model.fields, viewConfig, widths]);
+
+  const gridFields = useMemo(
+    () => layoutViewFields(model.fields, { fields: [...columnEntries] }),
+    [model.fields, columnEntries],
+  );
+
+  /**
+   * 列宽写回：拖动期间只更新本地宽度，停手后才 PATCH 一次（票面「拖拽结束防抖写回」）。
+   * body 只带 config.fields 全量数组：后端对小节整体替换，少带一列就等于把那一列删掉。
+   */
+  const { schedule: scheduleColumnWrite, flush: flushColumnWrite } = useColumnWrite(
+    useCallback(
+      (pending: { fieldId: string; width: number }) => {
+        if (currentViewId === null) return;
+        const next = withColumnWidth(columnEntries, pending.fieldId, pending.width);
+        void updateViewConfig(
+          currentViewId,
+          { fields: columnPatch(next) },
+          { replayOnConflict: true, onFailure: reportColumnFailure },
+        ).then(() => {
+          // 落地后把本地宽度交还给服务端值：成功时配置里已是同一个宽度，
+          // 失败时这一次本地覆盖就是不该留下的乐观值（回滚）。
+          setColumnWidths((current) => {
+            if (current.widths[pending.fieldId] !== pending.width) return current;
+            const nextWidths = { ...current.widths };
+            delete nextWidths[pending.fieldId];
+            return { ...current, widths: nextWidths };
+          });
+        });
+      },
+      [columnEntries, currentViewId, reportColumnFailure, updateViewConfig],
+    ),
+  );
+
+  // 换表或换视图：把还没写回的那一次立即发出（此时 writer 仍是上一网格的闭包）。
+  useEffect(() => () => flushColumnWrite(), [flushColumnWrite, gridKey]);
+
+  const onColumnResize = useCallback(
+    (fieldId: string, width: number) => {
+      setColumnWidths((current) => ({
+        scope: gridKey,
+        widths: { ...(current.scope === gridKey ? current.widths : {}), [fieldId]: width },
+      }));
+      // 没有当前视图时列宽无处落库：只留会话内的宽度。
+      if (currentViewId === null) return;
+      scheduleColumnWrite({ fieldId, width });
+    },
+    [currentViewId, gridKey, scheduleColumnWrite],
+  );
+
+  /** 列显隐与列序：写回模型算出的下一份全量字段节；无效操作（模型原样返回）不发请求。 */
+  const writeColumns = useCallback(
+    (next: readonly ColumnConfigEntry[]) => {
+      if (currentViewId === null || next === columnEntries) return;
+      void updateViewConfig(
+        currentViewId,
+        { fields: columnPatch(next) },
+        { replayOnConflict: true, onFailure: reportColumnFailure },
+      );
+    },
+    [columnEntries, currentViewId, reportColumnFailure, updateViewConfig],
+  );
+
+  const columnMenu: ColumnMenuActions | null =
+    currentViewId === null
+      ? null
+      : {
+          canShowAll: columnEntries.some((entry) => entry.hidden),
+          busy: views.mutating,
+          onHide: (fieldId) => writeColumns(hideColumn(columnEntries, fieldId)),
+          onShowAll: () => writeColumns(showAllColumns(columnEntries)),
+          onMove: (fieldId, direction) =>
+            writeColumns(moveColumn(columnEntries, fieldId, direction)),
+        };
 
   // 新建表单只列可写字段（注册表可编辑的类型），主字段标记来自契约 is_primary；
   // 表单字段与网格列分开：视图可以隐藏主字段，建行时它仍是必填的。
@@ -98,15 +210,6 @@ export function RecordsPage() {
       ) ?? null,
     [createFields, model.fields],
   );
-
-  const viewConfig = views.current?.config;
-  // 视图配置决定列序、显隐与宽度；会话内拖动过的列宽最后覆盖，受控值才不会被本地覆盖遮蔽。
-  const gridFields = useMemo(() => {
-    const laidOut = layoutViewFields(model.fields, viewConfig);
-    return laidOut.map((field) =>
-      widths[field.id] === undefined ? field : { ...field, width: widths[field.id] },
-    );
-  }, [model.fields, viewConfig, widths]);
 
   const density = densityForRowHeight(views.current?.config?.row_height);
 
@@ -223,11 +326,7 @@ export function RecordsPage() {
         gridKey={gridKey}
         views={viewPanel}
         query={queryPanel}
-        queryRevision={
-          (currentViewId ?? "none") +
-          ":" +
-          JSON.stringify([viewConfig?.filter ?? null, viewConfig?.sort ?? null])
-        }
+        queryRevision={(currentViewId ?? "none") + ":" + queryShape}
         density={density}
         fields={gridFields}
         records={model.records}
@@ -239,6 +338,8 @@ export function RecordsPage() {
         conflict={write.conflict}
         writeError={write.error}
         feedbackSeq={write.feedbackSeq}
+        columnMenu={columnMenu}
+        columnFeedback={columnFeedback}
         onRetry={() => {
           fields.reload();
           records.reload();

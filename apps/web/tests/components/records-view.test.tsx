@@ -31,6 +31,9 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     viewportHeight: 480,
     onColumnResize: () => {},
     gridKey: "tbl-1",
+    // 列菜单与列配置提示属于票 m2-frontend-08：这批用例不覆盖它们，入口给空即可。
+    columnMenu: null,
+    columnFeedback: null,
     views: {
       views: [],
       currentId: null,
@@ -196,6 +199,25 @@ describe("RecordsView", () => {
     });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(document.querySelector("output")).toBeNull();
+  });
+
+  it("列配置写回失败走 Toast，并说清已恢复上一次设置", async () => {
+    render(
+      <>
+        <RecordsView
+          {...props({
+            columnFeedback: { message: "列设置未保存：网络中断，已恢复上一次设置", seq: 1 },
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" } }],
+          })}
+        />
+        <Toaster theme="light" />
+      </>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("列设置未保存：网络中断，已恢复上一次设置")).toBeInTheDocument();
+    });
   });
 
   it("403 降级也给一次性 Toast 说明后果，并与工具栏的只读状态行并存", async () => {
