@@ -10,14 +10,12 @@ import {
 import { ApiError } from "@/lib/api";
 
 describe("建应用与建表的表单规则", () => {
-  it("可建类型只列客户端能创建的后端基础类型", () => {
-    // 后端 docs/data-model.md：4 个系统字段随建表自动生成，客户端重建会得到 422 field.readonly；
-    // link 需要 target_table_id，属于下一票的范围。
+  it("可建类型只列建表时真能建出来的类型", () => {
+    // 后端 docs/data-model.md：4 个系统字段随建表自动生成，客户端建是 422 field.readonly；
+    // 单选/多选建表时要求至少一个选项（选项编辑属票 10），link 需要 target_table_id。
     expect(CREATABLE_FIELD_TYPES.map((option) => option.value)).toEqual([
       "text",
       "number",
-      "single_select",
-      "multi_select",
       "date",
       "checkbox",
       "user",

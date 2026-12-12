@@ -60,7 +60,7 @@ describe("工作区写入口", () => {
     await act(async () => {
       outcome = await result.current.createTable("app-1", {
         name: "客户表",
-        fields: [{ name: "状态", type: "single_select" }],
+        fields: [{ name: "金额", type: "number" }],
       });
     });
 
@@ -70,7 +70,7 @@ describe("工作区写入口", () => {
     expect(calls[0]?.method).toBe("POST");
     expect(JSON.parse(calls[0]?.body ?? "null")).toEqual({
       name: "客户表",
-      fields: [{ name: "状态", type: "single_select" }],
+      fields: [{ name: "金额", type: "number" }],
     });
 
     unmount();
