@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { fieldRegistry } from "@/grid/fields/registry";
 import {
   addCondition,
   addConditionToGroup,
@@ -21,29 +22,27 @@ import {
   withoutSubgroup,
 } from "@/lib/filter";
 
-// 期望值来自后端 `internal/fieldtype/operators.go` 的 OperatorsByType，
-// 以及 docs/queries.md「算子矩阵」对创建人/更新人系统字段补 has_member 的说明。
-// 表驱动：新增字段类型或后端矩阵变化时，这里先红。
-const MATRIX: [string, string[]][] = [
-  ["text", ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"]],
-  ["number", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
-  ["single_select", ["eq", "neq", "is_empty", "is_not_empty"]],
-  ["multi_select", ["has_member", "has_any", "has_all", "is_empty", "is_not_empty"]],
-  ["date", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
-  ["checkbox", ["eq", "neq", "is_empty", "is_not_empty"]],
-  ["user", ["has_member", "has_any", "is_empty", "is_not_empty"]],
-  ["phone", ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"]],
-  ["url", ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"]],
-  ["auto_number", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
-  ["created_time", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
-  ["created_by", ["eq", "neq", "is_empty", "is_not_empty", "has_member"]],
-  ["updated_time", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
-  ["updated_by", ["eq", "neq", "is_empty", "is_not_empty", "has_member"]],
-];
-
+// 算子的唯一声明处是字段类型注册表（tests/grid/field-registry.test.tsx 断言完整矩阵），
+// 这里只验证查询确实经注册表取，以及票面点名的几个类型口径。
 describe("筛选算子白名单", () => {
-  it.each(MATRIX)("%s 只开放后端矩阵里的算子", (type, operators) => {
-    expect(filterOperatorsFor(type)).toEqual(operators);
+  it("算子列表经字段类型注册表取得，本模块不另存矩阵", () => {
+    for (const type of fieldRegistry.types) {
+      expect(filterOperatorsFor(type)).toEqual(fieldRegistry.get(type).filterOperators);
+    }
+  });
+
+  it("关键类型按后端矩阵给算子：文本等值/包含、数字比较与区间、选项成员、人员成员", () => {
+    expect(filterOperatorsFor("text")).toEqual(
+      expect.arrayContaining(["eq", "contains", "starts_with"]),
+    );
+    expect(filterOperatorsFor("number")).toEqual(
+      expect.arrayContaining(["gt", "gte", "lt", "lte", "between"]),
+    );
+    expect(filterOperatorsFor("multi_select")).toEqual(
+      expect.arrayContaining(["has_member", "has_any", "has_all"]),
+    );
+    expect(filterOperatorsFor("user")).toContain("has_member");
+    expect(filterOperatorsFor("created_by")).toContain("has_member");
   });
 
   it("没有筛选能力的类型返回空表，界面据此不提供字段", () => {
@@ -206,11 +205,11 @@ describe("筛选配置的读取", () => {
   });
 });
 describe("算子到界面文案", () => {
-  it("矩阵里出现的每个算子都有中文文案，判空不需要值、区间需要两个端点", () => {
+  it("注册表声明过的每个算子都有中文文案，判空不需要值、区间需要两个端点", () => {
     const seen = new Set<string>();
-    for (const [, operators] of MATRIX) for (const op of operators) seen.add(op);
-    for (const type of ["created_by", "updated_by"])
+    for (const type of fieldRegistry.types) {
       for (const op of filterOperatorsFor(type)) seen.add(op);
+    }
 
     for (const op of seen) {
       expect(FILTER_OPERATOR_LABELS[op as FilterOperator]).toBeTruthy();
