@@ -3,11 +3,19 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/role-supports-aria-props */
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { writeAccess } from "./access";
 import { CellContent } from "./CellContent";
-import { isFrozenColumn, ROW_NUMBER_WIDTH } from "./columns";
+import {
+  clampColumnWidth,
+  DEFAULT_COLUMN_WIDTH,
+  isFrozenColumn,
+  MAX_COLUMN_WIDTH,
+  MIN_COLUMN_WIDTH,
+  ROW_NUMBER_WIDTH,
+  stepColumnWidth,
+} from "./columns";
 import { DEFAULT_DENSITY, rowHeight, type GridDensity } from "./density";
 import { moveSelection, type CellPosition } from "./selection";
 import {
@@ -27,13 +35,6 @@ import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
 const OVERSCAN = 8;
 /** 视口高度的缺省值：调用方不给时保留 PoC 时代的 480（票 ui-foundation-07）。 */
 const DEFAULT_VIEWPORT_HEIGHT = 480;
-/** 视图模型没给宽度时的默认列宽；具体字段的宽度属于视图模型，不属于内核。 */
-const DEFAULT_COLUMN_WIDTH = 200;
-
-function columnWidth(field: CellViewField): number {
-  return field.width ?? DEFAULT_COLUMN_WIDTH;
-}
-
 function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
   const target = event.target as HTMLElement | null;
   const cell = target?.closest("[data-row][data-col]") ?? null;
@@ -64,6 +65,11 @@ export interface GridProps {
   density?: GridDensity;
   /** 视口高度（像素）；调用方按页面高度传，缺省 480。 */
   viewportHeight?: number;
+  /**
+   * 列宽变更的唯一出口（票 ui-foundation-08）：宽度状态归调用方，网格只发变更事件。
+   * 没接线的页面用网格的本地覆盖兜底，调用方回写 fields[].width 后两边同值。
+   */
+  onColumnResize?: (fieldId: string, width: number) => void;
 }
 
 export function Grid({
@@ -74,6 +80,7 @@ export function Grid({
   label = "维枢表格",
   density = DEFAULT_DENSITY,
   viewportHeight = DEFAULT_VIEWPORT_HEIGHT,
+  onColumnResize,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const gridId = useId();
@@ -84,6 +91,54 @@ export function Grid({
   // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
   const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
   const rowHeightPx = rowHeight(density);
+  // 列宽状态归调用方；本地覆盖让还没接线的页面也能拖动，调用方回写后两边同值。
+  const [widthOverrides, setWidthOverrides] = useState<Record<string, number>>({});
+
+  const widthOf = useCallback(
+    (field: CellViewField): number =>
+      clampColumnWidth(widthOverrides[field.id] ?? field.width ?? DEFAULT_COLUMN_WIDTH),
+    [widthOverrides],
+  );
+
+  const applyWidth = useCallback(
+    (fieldId: string, width: number) => {
+      const next = clampColumnWidth(width);
+      setWidthOverrides((current) => ({ ...current, [fieldId]: next }));
+      onColumnResize?.(fieldId, next);
+    },
+    [onColumnResize],
+  );
+
+  // 鼠标拖动：按下后跟随指针，松开即停；宽度变化一律经 applyWidth 收口。
+  const startResize = useCallback(
+    (event: ReactPointerEvent<HTMLSpanElement>, field: CellViewField) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const startX = event.clientX;
+      const startWidth = widthOf(field);
+      const move = (moveEvent: PointerEvent) => {
+        applyWidth(field.id, startWidth + (moveEvent.clientX - startX));
+      };
+      const end = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", end);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", end, { once: true });
+    },
+    [applyWidth, widthOf],
+  );
+
+  const resizeByKey = useCallback(
+    (event: KeyboardEvent<HTMLSpanElement>, field: CellViewField) => {
+      // 手柄本身是个控件：键盘事件不再冒泡给网格，免得 Enter 顺手打开单元格编辑。
+      event.stopPropagation();
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      applyWidth(field.id, stepColumnWidth(widthOf(field), event.key === "ArrowRight" ? 1 : -1));
+    },
+    [applyWidth, widthOf],
+  );
 
   const dispatch = useCallback((command: EditCommand): EditStep => {
     const step = reduceEditSession(sessionRef.current, command);
@@ -142,8 +197,8 @@ export function Grid({
   // 行与列头都要铺满内容宽度：粘列的 containing block 只有覆盖整个内容宽度，
   // 横向滚过一屏后首列才不会被行框一起带走。
   const totalWidth = useMemo(
-    () => ROW_NUMBER_WIDTH + fields.reduce((sum, field) => sum + columnWidth(field), 0),
-    [fields],
+    () => ROW_NUMBER_WIDTH + fields.reduce((sum, field) => sum + widthOf(field), 0),
+    [fields, widthOf],
   );
 
   const beginEdit = useCallback(
@@ -261,23 +316,44 @@ export function Grid({
           className="sticky left-0 z-panel shrink-0 border-b border-r border-border bg-surface-muted"
           style={{ width: ROW_NUMBER_WIDTH }}
         />
-        {fields.map((field, index) => (
-          <div
-            key={field.id}
-            role="columnheader"
-            aria-colindex={index + 1}
-            className={[
-              "shrink-0 border-b border-r border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground",
-              isFrozenColumn(index) ? "sticky z-panel bg-surface-muted shadow-sticky" : "relative",
-            ].join(" ")}
-            style={{
-              width: columnWidth(field),
-              ...(isFrozenColumn(index) ? { left: ROW_NUMBER_WIDTH } : {}),
-            }}
-          >
-            {field.name}
-          </div>
-        ))}
+        {fields.map((field, index) => {
+          const width = widthOf(field);
+          const headerLabelId = gridId + "-header-" + field.id;
+          return (
+            <div
+              key={field.id}
+              role="columnheader"
+              aria-colindex={index + 1}
+              // 手柄自己带可读名称；列头靠 aria-labelledby 保住原名，不让手柄的名字拼进来。
+              aria-labelledby={headerLabelId}
+              className={[
+                "shrink-0 border-b border-r border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground",
+                isFrozenColumn(index)
+                  ? "sticky z-panel bg-surface-muted shadow-sticky"
+                  : "relative",
+              ].join(" ")}
+              style={{
+                width,
+                ...(isFrozenColumn(index) ? { left: ROW_NUMBER_WIDTH } : {}),
+              }}
+            >
+              <span id={headerLabelId}>{field.name}</span>
+              <span
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={"调整" + field.name + "列宽"}
+                aria-valuenow={width}
+                aria-valuemin={MIN_COLUMN_WIDTH}
+                aria-valuemax={MAX_COLUMN_WIDTH}
+                tabIndex={0}
+                onPointerDown={(event) => startResize(event, field)}
+                onKeyDown={(event) => resizeByKey(event, field)}
+                onDoubleClick={() => applyWidth(field.id, DEFAULT_COLUMN_WIDTH)}
+                className="absolute inset-y-0 right-0 w-2 cursor-col-resize hover:bg-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+              />
+            </div>
+          );
+        })}
       </div>
       <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: totalWidth }}>
         {items.map((item) => {
@@ -341,7 +417,7 @@ export function Grid({
                       .filter(Boolean)
                       .join(" ")}
                     style={{
-                      width: columnWidth(field),
+                      width: widthOf(field),
                       ...(isFrozenColumn(colIndex) ? { left: ROW_NUMBER_WIDTH } : {}),
                     }}
                   >
