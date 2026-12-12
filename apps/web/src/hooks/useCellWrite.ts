@@ -16,6 +16,7 @@ import {
   subscribeReadOnlyReasons,
 } from "@/hooks/readOnlyCache";
 import type { CellCommitResult } from "@/grid/types";
+import { cellCommitFailureOf } from "@/grid/write";
 import { asApiError } from "@/lib/api";
 import type { RecordWrite } from "@/lib/contract";
 import { invalidateRecords } from "@/lib/queryKeys";
@@ -102,7 +103,9 @@ export function useCellWrite(tableId: string): CellWriteState {
         setError(apiError.message);
         setFeedbackSeq((current) => current + 1);
         await invalidateRecords(queryClient, tableId);
-        return { ok: false, reason: apiError.message };
+        // 422 的 details.fields[] 与 field.readonly 在这里翻成网格接缝的逐字段信息
+        // （422 validation.invalid → fieldErrors；field.readonly → readOnlyFields）。
+        return cellCommitFailureOf(apiError);
       } finally {
         setPending(false);
       }

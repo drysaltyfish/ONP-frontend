@@ -108,6 +108,31 @@ describe("编辑会话", () => {
     expect(editingCell(inputted.state)).toEqual({ recordId: "rec-1", fieldId: "title" });
   });
 
+  it("提交在飞时被服务端判读，可以立刻结束会话", () => {
+    const submitted = reduceEditSession(editing(record, titleField), {
+      type: "submit",
+      value: "新标题",
+    });
+    const cancelled = reduceEditSession(submitted.state, { type: "cancel" });
+    expect(cancelled.intent).toBeNull();
+    expect(isEditingSession(cancelled.state)).toBe(false);
+    expect(editingCell(cancelled.state)).toBeNull();
+  });
+
+  it("归一化在提交前就被拒时，停在编辑态并带原因（不产出意图）", () => {
+    const rejected = reduceEditSession(editing(record, titleField), {
+      type: "reject",
+      reason: "「旧选项」不是「状态」的选项",
+    });
+    expect(rejected.intent).toBeNull();
+    expect(isEditingSession(rejected.state)).toBe(true);
+    expect(rejectionOf(rejected.state)).toBe("「旧选项」不是「状态」的选项");
+    // 改一下草稿，旧原因就消失，用户不会盯着已经改过的错误。
+    const inputted = reduceEditSession(rejected.state, { type: "input" });
+    expect(rejectionOf(inputted.state)).toBeNull();
+    expect(isEditingSession(inputted.state)).toBe(true);
+  });
+
   it("只读字段不进入编辑", () => {
     const begun = reduceEditSession(editing(record, noteField), { type: "begin" });
     expect(begun.intent).toBeNull();

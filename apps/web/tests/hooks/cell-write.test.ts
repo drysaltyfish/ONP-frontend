@@ -109,6 +109,63 @@ describe("单格写入", () => {
     queryClient.clear();
   });
 
+  it("422 validation.invalid 的逐字段原因随结果回给编辑会话", async () => {
+    const invalid = new ApiError(422, "validation.invalid", "请求校验失败", undefined, {
+      fields: [{ field: "amount", reason: "must be a decimal number" }],
+    });
+    const { result, queryClient, unmount } = setup(invalid);
+    await waitFor(() => {
+      expect(result.current.records.records).toHaveLength(1);
+    });
+
+    let outcome: CellCommitResult | null = null;
+    await act(async () => {
+      outcome = await result.current.write.writeCell("rec-1", 3, "amount", "12a");
+    });
+
+    expect(outcome).toEqual({
+      ok: false,
+      reason: "请求校验失败",
+      fieldErrors: [{ fieldId: "amount", message: "must be a decimal number" }],
+    });
+    // 422 不是权限问题：不降级整表，也不当作冲突。
+    expect(result.current.write.readOnlyReason).toBeNull();
+    expect(result.current.write.conflict).toBeNull();
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("422 field.readonly 把字段归入只读原因（结果里带上字段 ID）", async () => {
+    const readonly = new ApiError(
+      422,
+      "field.readonly",
+      "server-assigned fields are read-only",
+      undefined,
+      { fields: ["created_time"] },
+    );
+    const { result, queryClient, unmount } = setup(readonly);
+    await waitFor(() => {
+      expect(result.current.records.records).toHaveLength(1);
+    });
+
+    let outcome: CellCommitResult | null = null;
+    await act(async () => {
+      outcome = await result.current.write.writeCell("rec-1", 3, "created_time", "2026-03-05");
+    });
+
+    expect(outcome).toEqual({
+      ok: false,
+      reason: "server-assigned fields are read-only",
+      readOnlyFields: ["created_time"],
+    });
+    // field.readonly 是字段级判定，不该把整表打成只读。
+    expect(result.current.write.readOnlyReason).toBeNull();
+
+    unmount();
+    queryClient.clear();
+  });
+
   it("同一原因的第二次冲突也给出新的事件序号（Toast 去重靠它，不靠文案）", async () => {
     const conflict = new ApiError(409, "record.version_conflict", "记录已被他人修改");
     const { result, queryClient, unmount } = setup(conflict);
