@@ -21,6 +21,16 @@ export interface CellViewRecord {
   values: Record<string, string>;
   /** 行级只读原因；它与字段级原因各自独立，合并规则属于判定函数。 */
   rowReadOnlyReason?: string;
+  /**
+   * 服务端下发的行级可写性（can_write，docs/adr/0017-backend）。
+   * 缺省表示服务端没给，按可写处理（乐观编辑，docs/adr/0010）；false 才是明确的行只读。
+   */
+  canWrite?: boolean;
+  /**
+   * 服务端下发的字段级可写集合（fields_writable）。缺省表示没给；给了就以此为准，
+   * 集合外的字段只读——它已经排除了服务端维护字段，与写路径的接受集合相同。
+   */
+  writableFields?: ReadonlySet<string>;
 }
 
 /**

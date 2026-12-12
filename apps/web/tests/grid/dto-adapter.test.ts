@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { toViewModel, UNKNOWN_WRITABILITY_REASON } from "@/grid/adapters/dto";
+import { toViewModel } from "@/grid/adapters/dto";
 
 describe("字段映射", () => {
   it("字段类型映射到三种渲染形态，并按 position 排序", () => {
@@ -20,7 +20,7 @@ describe("字段映射", () => {
         { id: "due", name: "截止日期", type: "date", position: 3 },
       ],
       [],
-      { writeEnabled: true },
+      { readOnlyReason: null },
     );
 
     expect(model.fields).toEqual([
@@ -43,7 +43,7 @@ describe("字段映射", () => {
         { id: "total", name: "公式", type: "formula" },
       ],
       [],
-      { writeEnabled: true },
+      { readOnlyReason: null },
     );
 
     expect(model.fields[0]?.readOnlyReason).toBeUndefined();
@@ -57,7 +57,7 @@ describe("字段映射", () => {
         { id: "salary", name: "薪资", type: "number", position: 2 },
       ],
       [{ id: "rec-1", data: { title: "第一条" }, fields_omitted: ["salary"], version: 3 }],
-      { writeEnabled: true },
+      { readOnlyReason: null },
     );
 
     expect(model.fields.map((field) => field.id)).toEqual(["title"]);
@@ -66,7 +66,7 @@ describe("字段映射", () => {
 });
 
 describe("记录映射", () => {
-  it("记录值收敛成文本，行级只读原因不进单元格值", () => {
+  it("记录值收敛成文本，未知可写性不进单元格值也不带原因", () => {
     const model = toViewModel(
       [
         { id: "title", name: "标题", type: "text" },
@@ -86,16 +86,16 @@ describe("记录映射", () => {
           },
         },
       ],
-      { writeEnabled: false },
+      { readOnlyReason: null },
     );
 
     expect(model.records).toEqual([
       {
         id: "rec-1",
         values: { title: "需求评审", count: "3", tags: "a、b", link: "目标" },
-        rowReadOnlyReason: UNKNOWN_WRITABILITY_REASON,
       },
     ]);
+    expect(model.records[0]?.rowReadOnlyReason).toBeUndefined();
   });
 
   it("版本号按记录 id 收在 versions 里", () => {
@@ -105,7 +105,7 @@ describe("记录映射", () => {
         { id: "rec-1", version: 3, data: { title: "第一条" } },
         { id: "rec-2", data: { title: "第二条" } },
       ],
-      { writeEnabled: true },
+      { readOnlyReason: null },
     );
 
     expect(model.versions.get("rec-1")).toBe(3);
@@ -114,25 +114,73 @@ describe("记录映射", () => {
 });
 
 describe("只读原因", () => {
-  it("可写性未下发时整表只读，字段与行都带同一条原因", () => {
+  it("可写性未下发时不再产生只读原因：未知按可写处理", () => {
     const model = toViewModel(
       [{ id: "title", name: "标题", type: "text" }],
       [{ id: "rec-1", data: { title: "第一条" } }],
-      { writeEnabled: false },
+      { readOnlyReason: null },
     );
 
-    expect(model.fields[0]?.readOnlyReason).toBe(UNKNOWN_WRITABILITY_REASON);
-    expect(model.records[0]?.rowReadOnlyReason).toBe(UNKNOWN_WRITABILITY_REASON);
+    expect(model.fields[0]?.readOnlyReason).toBeUndefined();
+    expect(model.records[0]?.rowReadOnlyReason).toBeUndefined();
   });
 
-  it("服务端拒绝写的原因压过默认只读文案", () => {
+  it("服务端拒绝写（403）的原因作为整表只读落在每条记录上，字段类型原因仍在列上", () => {
+    const model = toViewModel(
+      [
+        { id: "title", name: "标题", type: "text" },
+        { id: "total", name: "公式", type: "formula" },
+      ],
+      [{ id: "rec-1", data: { title: "第一条" } }],
+      { readOnlyReason: "字段不可写" },
+    );
+
+    expect(model.records[0]?.rowReadOnlyReason).toBe("字段不可写");
+    expect(model.fields[1]?.readOnlyReason).toBe("字段类型暂不支持编辑：只读");
+  });
+
+  it("readOnlyReason 为 null 时不产生原因", () => {
     const model = toViewModel(
       [{ id: "title", name: "标题", type: "text" }],
       [{ id: "rec-1", data: { title: "第一条" } }],
-      { writeEnabled: false, readOnlyReason: "字段不可写" },
+      { readOnlyReason: null },
     );
 
-    expect(model.fields[0]?.readOnlyReason).toBe("字段不可写");
-    expect(model.records[0]?.rowReadOnlyReason).toBe("字段不可写");
+    expect(model.records[0]?.rowReadOnlyReason).toBeUndefined();
+  });
+});
+
+describe("可写性映射", () => {
+  it("can_write 与 fields_writable 原样落到视图模型，并转成集合", () => {
+    const model = toViewModel(
+      [{ id: "title", name: "标题", type: "text" }],
+      [
+        {
+          id: "rec-1",
+          version: 1,
+          data: { title: "甲" },
+          can_write: true,
+          fields_writable: ["title"],
+        },
+        { id: "rec-2", version: 2, data: { title: "乙" }, can_write: false, fields_writable: [] },
+      ],
+      { readOnlyReason: null },
+    );
+
+    expect(model.records[0]?.canWrite).toBe(true);
+    expect(model.records[0]?.writableFields?.has("title")).toBe(true);
+    expect(model.records[1]?.canWrite).toBe(false);
+    expect(model.records[1]?.writableFields?.size).toBe(0);
+  });
+
+  it("服务端没给时留空：缺省不是 false，也不是空集合", () => {
+    const model = toViewModel(
+      [{ id: "title", name: "标题", type: "text" }],
+      [{ id: "rec-1", version: 1, data: { title: "甲" } }],
+      { readOnlyReason: null },
+    );
+
+    expect(model.records[0]?.canWrite).toBeUndefined();
+    expect(model.records[0]?.writableFields).toBeUndefined();
   });
 });

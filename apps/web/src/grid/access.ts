@@ -2,23 +2,50 @@ import type { CellViewField, CellViewRecord } from "./types";
 
 /**
  * 写权限判定：只读是数据，不是样式（docs/agents/frontend-conventions.md 第 13 条）。
- * 后端下发的可写性（docs/backend-gaps.md G1）以「只读原因」的形态进入视图模型；
- * 行级原因压过字段级原因，判定结果只在这里产生。
+ *
+ * 判定顺序（先到先得）：
+ * 1. 行级只读原因——服务端 403 之后的整表降级，压过其余（docs/adr/0010）；
+ * 2. 服务端下发的行级可写性 can_write=false（后端 ADR-0017，docs/adr/0017-backend）；
+ * 3. 字段类型没有编辑形态（公式、附件等，本地已知）；
+ * 4. 服务端下发的字段可写集合 fields_writable 不含该字段。
+ *
+ * 两个服务端字段都缺省时按可写处理——那是「服务端没给」而不是「服务端说可写」，
+ * 乐观编辑、把失败留给 403 的取舍见 docs/adr/0010。判定结果只在这里产生，调用点只有
+ * Grid 的单元格渲染、CellSheet 与编辑会话 reducer 的 begin 守卫；页面级代码不得自行判权限。
  */
 export type CellWriteAccess = { writable: true } | { writable: false; reason: string };
 
-/** 判定依据缺失或含糊时的统一说明：未知一律按只读处理。 */
-export const UNKNOWN_WRITE_ACCESS_REASON = "无法判定写权限：按只读处理";
+/** can_write=false 的可读说明：不替服务端解释原因，只说明这一行不能改。 */
+export const ROW_NOT_WRITABLE_REASON = "当前主体不能更新这一行";
+
+/** 字段不在 fields_writable 里的可读说明。 */
+export const FIELD_NOT_WRITABLE_REASON = "当前主体不能更新这个字段";
+
+function nonEmpty(reason: string | undefined): string | null {
+  if (reason === undefined) return null;
+  return reason.trim() === "" ? null : reason;
+}
 
 export function writeAccess(
   record: CellViewRecord | undefined,
   field: CellViewField | undefined,
 ): CellWriteAccess {
-  if (record === undefined || field === undefined) {
-    return { writable: false, reason: UNKNOWN_WRITE_ACCESS_REASON };
+  // 判定依据缺失（还没有记录/字段）不是只读的证据：按可写处理，把失败留给服务端。
+  if (record === undefined || field === undefined) return { writable: true };
+
+  const rowReason = nonEmpty(record.rowReadOnlyReason);
+  if (rowReason !== null) return { writable: false, reason: rowReason };
+
+  // 服务端明确说这一行不能更新；它比字段订阅更先决。
+  if (record.canWrite === false) return { writable: false, reason: ROW_NOT_WRITABLE_REASON };
+
+  const fieldReason = nonEmpty(field.readOnlyReason);
+  if (fieldReason !== null) return { writable: false, reason: fieldReason };
+
+  // 服务端下发了可写集合就以它为准：集合已排除服务端维护字段，与写路径接受集合相同。
+  if (record.writableFields !== undefined && !record.writableFields.has(field.id)) {
+    return { writable: false, reason: FIELD_NOT_WRITABLE_REASON };
   }
-  const reason = record.rowReadOnlyReason ?? field.readOnlyReason;
-  if (reason === undefined) return { writable: true };
-  if (reason.trim() === "") return { writable: false, reason: UNKNOWN_WRITE_ACCESS_REASON };
-  return { writable: false, reason };
+
+  return { writable: true };
 }

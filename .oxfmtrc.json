@@ -9,6 +9,8 @@
   "ignorePatterns": [
     "**/dist/**",
     "**/node_modules/**",
-    "**/coverage/**"
+    "**/coverage/**",
+    "**/components/ui/**",
+    "**/packages/api-types/src/generated.ts"
   ]
 }

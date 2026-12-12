@@ -1,6 +1,10 @@
 /* 视觉 token 的唯一来源（约定第 2 条）。
  * L1 原语 -> L2 语义（亮/暗成对）-> @theme 映射给 Tailwind 工具类。
  * 界面代码不得写裸色值；确需例外时在那一行写 design-token-exception: <理由>。
+ *
+ * L2 有两套名字：本仓原有的 surface/panel/surface-muted，以及生成式组件库约定的
+ * background/card/popover/secondary/muted/input。后者一律指向前者，不另立取值——
+ * 两套名字各写一份取值，迟早会在某次生成里分叉（见 docs/adr/0009）。
  */
 
 :root {
@@ -32,11 +36,45 @@
   --destructive-foreground: var(--slate-50);
   --ring: var(--blue-600);
 
-  --radius: 0.5rem;
+  /* 生成式组件库约定的语义名：只做别名，取值仍由上面那套决定。 */
+  --background: var(--surface);
+  --card: var(--panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--panel);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--surface-muted);
+  --input: var(--border);
+
+  /* 圆角基准按上游刻度反推：lg 等于基准、md 为其 0.8。基准取 0.625rem 时
+   * rounded-md 恰好仍是 0.5rem，现有界面零视觉变化（约定第 2 条的唯一来源不变）。 */
+  --radius: 0.625rem;
   --duration-fast: 150ms;
   --duration-base: 200ms;
   --z-panel: 20;
   --z-toast: 50;
+
+  /* 表格密度：紧凑与舒适两档（票 ui-foundation-07）。
+   * 行高同时是虚拟器的估算刻度，读数在 grid/density.ts；两边由 tests/grid/density.test.ts 比对。 */
+  --row-height-compact: 32px;
+  --row-height-comfortable: 40px;
+  --cell-font-size-compact: 0.875rem;
+  --cell-font-size-comfortable: 1rem;
+
+  /* 粘列右缘投影：起始色随前景翻转，暗色下不另写一份。 */
+  --sticky-shadow-width: 0.5rem;
+  --sticky-shadow-from: color-mix(in oklab, var(--foreground) 12%, transparent);
+
+  /* 行悬停：accent 与 surface-muted 同值，直接复用 accent 的话只读格看不出变化。
+   * 由 accent 混入前景派生，亮暗两边都自动翻转（票 ui-foundation-09 的已知视觉缺陷修复）。 */
+  --row-hover: color-mix(in oklab, var(--accent) 88%, var(--foreground) 12%);
+
+  /* 字体栈：中文显式落到 Noto Sans SC，避免各平台各飘一套。 */
+  --app-font-sans:
+    system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  --app-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 .dark {
@@ -55,6 +93,17 @@
   --destructive-hover: var(--red-600);
   --destructive-foreground: var(--slate-900);
   --ring: var(--blue-500);
+
+  /* 别名与亮色共用一处定义：它们指向的值在暗色里已经换过。 */
+  --background: var(--surface);
+  --card: var(--panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--panel);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--surface-muted);
+  --input: var(--border);
 }
 
 @theme inline {
@@ -73,7 +122,29 @@
   --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-ring: var(--ring);
-  --radius-md: var(--radius);
+  --color-row-hover: var(--row-hover);
+
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-input: var(--input);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --font-sans: var(--app-font-sans);
+  --font-heading: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
 }
 
 @utility z-panel {
@@ -94,4 +165,39 @@
 
 @utility ease-standard {
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 网格密度：容器带 data-density，行与格子各取行高与字号（票 ui-foundation-07）。 */
+@utility grid-density {
+  &[data-density="compact"] {
+    --row-height: var(--row-height-compact);
+    --cell-font-size: var(--cell-font-size-compact);
+  }
+
+  &[data-density="comfortable"] {
+    --row-height: var(--row-height-comfortable);
+    --cell-font-size: var(--cell-font-size-comfortable);
+  }
+}
+
+@utility h-cell {
+  height: var(--row-height, var(--row-height-compact));
+}
+
+@utility text-cell {
+  font-size: var(--cell-font-size, var(--cell-font-size-compact));
+}
+
+/* 粘列右缘的投影走伪元素：选中环占用 box-shadow，两者抢同一属性会互相覆盖。 */
+@utility shadow-sticky {
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: var(--sticky-shadow-width);
+    transform: translateX(100%);
+    pointer-events: none;
+    background-image: linear-gradient(to right, var(--sticky-shadow-from), transparent);
+  }
 }

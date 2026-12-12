@@ -1,0 +1,71 @@
+// 只读状态行要能被键盘聚焦：带延迟的 tooltip 是这条状态的唯一展开说明，
+// 而 `role=status`（`<output>`）本身不是可交互元素，规则表里没有「可聚焦的状态活区」这一档。
+// oxlint-disable jsx-a11y/no-noninteractive-tabindex
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+
+/**
+ * 降级说明只在悬停/聚焦时出现（带延迟）：解释性文本不与操作并列常驻
+ * （约定第 3 条，docs/adr/0010）。
+ */
+const READ_ONLY_DETAIL = "服务端拒绝了这次写入，整表已切为只读；刷新页面或恢复权限后再试";
+const TOOLTIP_DELAY_MS = 600;
+
+export interface RecordsToolbarProps {
+  /** 只读状态行的 id：网格用它做 aria-describedby，读屏先读状态再读格。 */
+  statusId: string;
+  /** 具体的只读原因（服务端 403 之后的整表降级）；为空表示没有状态行可显示。 */
+  readOnlyReason: string | null;
+  hasNext: boolean;
+  onNextPage: () => void;
+}
+
+/**
+ * 只读状态行：只在有具体原因时出现一行，原因是服务端给的原文。
+ * 它不放进 role=toolbar——状态不是操作，读屏要能单独播报。
+ */
+export function ReadOnlyStatus({ id, reason }: { id: string; reason: string }) {
+  return (
+    <output id={id} className="text-xs text-muted-foreground">
+      <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              tabIndex={0}
+              className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+            >
+              {reason}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{READ_ONLY_DETAIL}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </output>
+  );
+}
+
+/**
+ * 记录页工具栏：右侧分页与主操作位。
+ * 一次性写入事件不在这里（走 Toast）；常驻状态只有「整表为什么只读」这一行。
+ */
+export function RecordsToolbar({
+  statusId,
+  readOnlyReason,
+  hasNext,
+  onNextPage,
+}: RecordsToolbarProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {readOnlyReason === null ? null : <ReadOnlyStatus id={statusId} reason={readOnlyReason} />}
+      <div
+        role="toolbar"
+        aria-label="记录工具栏"
+        className="ml-auto flex flex-wrap items-center gap-2"
+      >
+        <Button variant="outline" size="sm" disabled={!hasNext} onClick={onNextPage}>
+          下一页
+        </Button>
+      </div>
+    </div>
+  );
+}
