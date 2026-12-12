@@ -51,7 +51,7 @@ React 下怎么落：`tokens.css` 在入口 `import` 一次；第三方组件自
 
 L2 别名（引入组件底座时新增，取舍见 [ADR-0009](../adr/0009-ui-component-base.md)）：`--background`→`--surface`、`--card`/`--popover`→`--panel`、`--secondary`/`--muted`→`--surface-muted`、`--input`→`--border`。别名只写一处、值指向既有语义，不允许另立取值——两套名字各写一份取值，迟早在某次生成里分叉。
 
-表格与外壳的语义 token（票 ui-foundation-07/09，名字以 `tokens.css` 为准）：密度两档用 `--row-height-compact` / `--row-height-comfortable` 与 `--cell-font-size-compact` / `--cell-font-size-comfortable`，由 `grid-density` 工具类落到 `--row-height` / `--cell-font-size`；行悬停用 `--row-hover`（由 accent 混入前景派生，只读格才看得出变化）；粘列右缘阴影用 `--sticky-shadow-width` / `--sticky-shadow-from`，消费方是 `shadow-sticky` 工具类。中间变量（`--row-height`、`--cell-font-size`）只在工具类里赋值，界面代码不直接写。
+表格与外壳的语义 token（票 ui-foundation-07/09，名字以 `tokens.css` 为准）：密度两档用 `--row-height-compact` / `--row-height-comfortable` 与 `--cell-font-size-compact` / `--cell-font-size-comfortable`，由 `grid-density` 工具类落到 `--row-height` / `--cell-font-size`；行悬停用 `--row-hover`（由 accent 混入前景派生，可写格与已知只读格同底色，悬停都可见）；粘列右缘阴影用 `--sticky-shadow-width` / `--sticky-shadow-from`，消费方是 `shadow-sticky` 工具类。中间变量（`--row-height`、`--cell-font-size`）只在工具类里赋值，界面代码不直接写。
 
 圆角按上游刻度展开：`lg` 等于基准、`md` 为基准 × 0.8；基准取 0.625rem，使现有 `rounded-md` 仍是 0.5rem。字体走 `--app-font-sans`（含 `Noto Sans SC` 回退）并映射为 `font-sans`。
 
@@ -204,7 +204,7 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 
 ## 13. 自研网格与 Yjs 的追加约束
 
-1. **只读是数据，不是样式**：只读格由服务端下发的可写性（`docs/backend-gaps.md` G1）与本地权限降级共同决定；渲染层不许用「灰掉」代替未知，未知一律按只读处理并说明原因。
+1. **只读是数据，不是样式，未知不置灰**：可写性仍由服务端决定（`docs/backend-gaps.md` G1 未下发），未下发期间一律按**可写**处理——双击/Enter 直接进编辑（乐观编辑）；被服务端拒绝（403）后整表降级只读，并在工具栏留一行 `role="status"` 说明原因。置灰只留给「已知的只读」：字段类型还没有编辑形态（`formula`、`attachment`、`location`、`stage`、`button`、`lookup`）与 403 之后的整表降级；形态是弱化文字，不是整块灰底。判定只走 `grid/access.ts` 一个入口，解释性文案走带延迟的 tooltip，不与操作并列。取舍与代价见 [ADR-0010](../adr/0010-unknown-writability-optimistic.md)。
 2. **单元格编辑会话有显式生命周期**：聚焦 → 编辑 → 提交/取消/被拒，一次会话只产生一个提交意图；提交失败要有回滚路径，不能留下半截本地状态。
 3. **Yjs 只覆盖长文本单元格**：`Y.Doc` 的创建与销毁跟编辑会话绑定，不进全局 store；协同连接在第二里程碑才接（`docs/adr/0007`），此前长文本按普通文本提交。
    会话令牌（access 驻内存、refresh 进 `sessionStorage`）另存在 `lib/session.ts`，它属于数据访问层的存储豁免，不是组件违规，见第 1 条与 `docs/adr/0004`。

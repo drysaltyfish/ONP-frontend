@@ -31,7 +31,6 @@ export function RecordsPage() {
   const records = useRecords(tableId);
   const write = useCellWrite(tableId);
   const { writeCell } = write;
-  const [trialWrite, setTrialWrite] = useState(false);
   const [emptyHint, setEmptyHint] = useState<string | null>(null);
   // 宽度与视口高度都归页面持有：网格只发变更事件、按传入高度定高（票 ui-foundation-07/08）。
   const [columnWidths, setColumnWidths] = useState<ColumnWidths>(() => ({ tableId, widths: {} }));
@@ -52,13 +51,10 @@ export function RecordsPage() {
     [tableId],
   );
 
+  // 可写性未知不进视图模型：未知按可写处理，只有 403 之后整表才带原因（docs/adr/0010）。
   const model = useMemo(
-    () =>
-      toViewModel(fields.fields, records.records, {
-        writeEnabled: trialWrite,
-        readOnlyReason: write.readOnlyReason,
-      }),
-    [fields.fields, records.records, trialWrite, write.readOnlyReason],
+    () => toViewModel(fields.fields, records.records, { readOnlyReason: write.readOnlyReason }),
+    [fields.fields, records.records, write.readOnlyReason],
   );
 
   // 网格只认 fields[].width：把页面持有的宽度并进视图模型，受控值才不会被本地覆盖遮蔽。
@@ -91,8 +87,6 @@ export function RecordsPage() {
         conflict={write.conflict}
         writeError={write.error}
         feedbackSeq={write.feedbackSeq}
-        canEnableWrite={write.readOnlyReason === null && !trialWrite}
-        onEnableWrite={() => setTrialWrite(true)}
         onRetry={() => {
           fields.reload();
           records.reload();

@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
-import { Notice } from "@/components/common/Notice";
 import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { CellSheet } from "@/features/records/CellSheet";
-import { RecordsToolbar } from "@/features/records/RecordsToolbar";
+import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
 import { Grid, type CellActivation, type CellCommitHandler } from "@/grid/Grid";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
@@ -19,6 +18,7 @@ export interface RecordsViewProps {
   empty: boolean;
   /** 窄屏形态（<480px）：工具栏进抽屉，单元格点按打开底部弹层（票 ui-foundation-10）。 */
   narrow: boolean;
+  /** 服务端 403 之后的整表只读原因；为空表示可写性未知（按可写处理，docs/adr/0010）。 */
   readOnlyReason: string | null;
   conflict: string | null;
   writeError: string | null;
@@ -32,8 +32,6 @@ export interface RecordsViewProps {
   gridAreaRef?: (node: HTMLDivElement | null) => void;
   /** 网格的 key：换表时重挂网格，清掉本地列宽覆盖与选区。 */
   gridKey: string;
-  canEnableWrite: boolean;
-  onEnableWrite: () => void;
   onRetry: () => void;
   onNextPage: () => void;
   hasNext: boolean;
@@ -93,8 +91,6 @@ export function RecordsView({
   onColumnResize,
   gridAreaRef,
   gridKey,
-  canEnableWrite,
-  onEnableWrite,
   onRetry,
   onNextPage,
   hasNext,
@@ -136,29 +132,36 @@ export function RecordsView({
     activeCell === null ? undefined : records.find((record) => record.id === activeCell.recordId);
   const activeField =
     activeCell === null ? undefined : fields.find((field) => field.id === activeCell.fieldId);
-  const toolbar = (
-    <RecordsToolbar
-      canEnableWrite={canEnableWrite}
-      onEnableWrite={onEnableWrite}
-      hasNext={hasNext}
-      onNextPage={onNextPage}
-    />
-  );
+  const statusId = useId();
+  // 没有具体原因就没有状态行：可写性未知不解释、不拦编辑（docs/adr/0010）。
+  const describedBy = readOnlyReason === null ? undefined : statusId;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {narrow ? (
-        <div className="flex items-center justify-end">
-          <ViewConfigSheet>{toolbar}</ViewConfigSheet>
-        </div>
+        <>
+          <div className="flex items-center justify-end">
+            <ViewConfigSheet>
+              <RecordsToolbar
+                statusId={statusId}
+                readOnlyReason={null}
+                hasNext={hasNext}
+                onNextPage={onNextPage}
+              />
+            </ViewConfigSheet>
+          </div>
+          {/* 只读是当前状态，不是抽屉里的选项：窄屏也留在网格上方（约定第 4 条、票 ui-foundation-10）。 */}
+          {readOnlyReason === null ? null : (
+            <ReadOnlyStatus id={statusId} reason={readOnlyReason} />
+          )}
+        </>
       ) : (
-        toolbar
-      )}
-      {/* 只读是当前状态，不是抽屉里的选项：窄屏也常驻在网格上方（约定第 4 条、票 ui-foundation-10）。 */}
-      {readOnlyReason === null ? null : (
-        <Notice tone="info" title="只读">
-          {readOnlyReason}
-        </Notice>
+        <RecordsToolbar
+          statusId={statusId}
+          readOnlyReason={readOnlyReason}
+          hasNext={hasNext}
+          onNextPage={onNextPage}
+        />
       )}
       <div ref={gridAreaRef} className="min-h-0 flex-1">
         <Grid
@@ -169,6 +172,7 @@ export function RecordsView({
           viewportHeight={viewportHeight}
           onColumnResize={onColumnResize}
           onCellActivate={narrow ? activateCell : undefined}
+          describedBy={describedBy}
         />
       </div>
       {narrow && activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (

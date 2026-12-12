@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { UNKNOWN_WRITE_ACCESS_REASON, writeAccess } from "@/grid/access";
+import { writeAccess } from "@/grid/access";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 const writableField: CellViewField = { id: "title", name: "标题", kind: "text", options: [] };
@@ -36,22 +36,13 @@ describe("writeAccess", () => {
     });
   });
 
-  it("记录或字段缺失时按只读处理并说明原因", () => {
-    expect(writeAccess(undefined, writableField)).toEqual({
-      writable: false,
-      reason: UNKNOWN_WRITE_ACCESS_REASON,
-    });
-    expect(writeAccess(record, undefined)).toEqual({
-      writable: false,
-      reason: UNKNOWN_WRITE_ACCESS_REASON,
-    });
+  it("记录或字段缺失时按可写处理：判定依据缺失不拦编辑", () => {
+    expect(writeAccess(undefined, writableField)).toEqual({ writable: true });
+    expect(writeAccess(record, undefined)).toEqual({ writable: true });
   });
 
-  it("空原因按未知处理，不给出空说明", () => {
+  it("空原因视同未知，按可写处理", () => {
     const blank: CellViewRecord = { ...record, rowReadOnlyReason: "  " };
-    expect(writeAccess(blank, writableField)).toEqual({
-      writable: false,
-      reason: UNKNOWN_WRITE_ACCESS_REASON,
-    });
+    expect(writeAccess(blank, writableField)).toEqual({ writable: true });
   });
 });

@@ -17,8 +17,6 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     readOnlyReason: null,
     conflict: null,
     writeError: null,
-    canEnableWrite: false,
-    onEnableWrite: () => {},
     onRetry: () => {},
     onNextPage: () => {},
     hasNext: false,
@@ -91,22 +89,38 @@ describe("RecordsView", () => {
     expect(screen.getByRole("status")).toHaveTextContent("新建记录尚未接入后端");
   });
 
-  it("只读原因进入提示，且单元格带 aria-readonly", () => {
-    const reason = "可写性未下发（G1）：暂按只读";
+  it("403 降级后在工具栏说明原因，并把该状态作为网格的描述", () => {
+    const reason = "字段不可写（服务端拒绝）";
     render(
       <RecordsView
         {...props({
           readOnlyReason: reason,
-          fields: [
-            { id: "title", name: "标题", kind: "text", options: [], readOnlyReason: reason },
-          ],
+          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
+        })}
+      />,
+    );
+
+    // 状态行是工具栏的一部分，网格用 aria-describedby 指向它：读屏先读状态再读格。
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(reason);
+    expect(screen.getByRole("grid")).toHaveAttribute("aria-describedby", status.id);
+    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "true");
+  });
+
+  it("可写性未知时不放状态行，也不拦编辑", () => {
+    render(
+      <RecordsView
+        {...props({
+          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
     );
-    // 提示条与单元格的可读描述各有一份原因，按角色定位提示条本身。
-    expect(screen.getByRole("status")).toHaveTextContent(reason);
-    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "true");
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("grid")).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "false");
   });
 
   it("写入冲突走 Toast 并说明后果，页面不再留常驻冲突块", async () => {
@@ -224,8 +238,8 @@ describe("RecordsView", () => {
     expect(within(dialog).queryByRole("textbox")).toBeNull();
   });
 
-  it("窄屏只读说明常驻在网格上方，不藏在默认关闭的抽屉里", async () => {
-    const reason = "可写性未下发（G1）：暂按只读";
+  it("窄屏的只读状态留在网格上方，操作仍在视图配置抽屉里", async () => {
+    const reason = "字段不可写（服务端拒绝）";
     render(
       <RecordsView
         {...props({
@@ -233,13 +247,17 @@ describe("RecordsView", () => {
           readOnlyReason: reason,
           hasNext: true,
           fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
-          records: [{ id: "rec-1", values: { title: "第一条" } }],
+          records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
         })}
       />,
     );
 
-    // 窄屏的工具栏仍在「视图配置」抽屉里，但只读状态不跟着藏：网格上方常驻一行。
+    // 窄屏的工具栏仍在「视图配置」抽屉里，但只读状态不跟着藏：网格上方留一行。
     expect(screen.getByRole("status")).toHaveTextContent(reason);
+    expect(screen.getByRole("grid")).toHaveAttribute(
+      "aria-describedby",
+      screen.getByRole("status").id,
+    );
     fireEvent.click(screen.getByRole("button", { name: "视图配置" }));
 
     const dialog = await screen.findByRole("dialog");
