@@ -46,3 +46,44 @@ describe("writeAccess", () => {
     expect(writeAccess(blank, writableField)).toEqual({ writable: true });
   });
 });
+
+describe("writeAccess：服务端下发的可写性", () => {
+  it("can_write=false 时整行只读，压过字段可写集合", () => {
+    const row: CellViewRecord = { ...record, canWrite: false, writableFields: new Set(["title"]) };
+    expect(writeAccess(row, writableField)).toEqual({
+      writable: false,
+      reason: "当前主体不能更新这一行",
+    });
+  });
+
+  it("字段不在 fields_writable 里时只读", () => {
+    const row: CellViewRecord = { ...record, canWrite: true, writableFields: new Set(["other"]) };
+    expect(writeAccess(row, writableField)).toEqual({
+      writable: false,
+      reason: "当前主体不能更新这个字段",
+    });
+  });
+
+  it("行可写且字段在集合里时可写", () => {
+    const row: CellViewRecord = { ...record, canWrite: true, writableFields: new Set(["title"]) };
+    expect(writeAccess(row, writableField)).toEqual({ writable: true });
+  });
+
+  it("服务端没给（字段缺省）时仍按可写处理：缺省不等于 false", () => {
+    expect(writeAccess(record, writableField)).toEqual({ writable: true });
+    expect(writeAccess({ ...record, canWrite: true }, writableField)).toEqual({ writable: true });
+  });
+
+  it("403 降级原因压过服务端的可写集合", () => {
+    const row: CellViewRecord = {
+      ...record,
+      rowReadOnlyReason: "写入被拒绝：字段不可写",
+      canWrite: true,
+      writableFields: new Set(["title"]),
+    };
+    expect(writeAccess(row, writableField)).toEqual({
+      writable: false,
+      reason: "写入被拒绝：字段不可写",
+    });
+  });
+});

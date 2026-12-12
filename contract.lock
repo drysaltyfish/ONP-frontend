@@ -3,8 +3,8 @@
   "source": {
     "repo": "https://github.com/drysaltyfish/ONP-backend",
     "spec_path": "docs/api/openapi.yaml",
-    "commit": "644499134c3622438e75828b72da6fa5b3575168",
-    "spec_sha256": "c828f4fe01039271c9824e288a8dea1a16a06be1ef36c0a1c9372a00f1b668e5"
+    "commit": "462c297fc6129a4ee392e91daa3c8152a88a35c5",
+    "spec_sha256": "f2c354b653ab945dea87edf06490f914390763ef17f81d3854eaa664b15aea7d"
   },
   "generator": {
     "name": "openapi-typescript",
@@ -12,6 +12,6 @@
   },
   "output": {
     "path": "packages/api-types/src/generated.ts",
-    "sha256": "7bf69d8ff7e0293eb32a802b276786b88ad764e5a863a5f5dc1cd64c14c647ce"
+    "sha256": "a11203a062d404b35d82d838db3ff25729f61fd66e88b30a8a6bc7e73c1fee94"
   }
 }

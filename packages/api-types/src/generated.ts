@@ -1,6 +1,6 @@
 // 由 scripts/contract-sync.mjs 生成，禁止手改（docs/adr/0002）。
-// 来源：ONP-backend 644499134c3622438e75828b72da6fa5b3575168 的 docs/api/openapi.yaml
-// spec sha256：c828f4fe01039271c9824e288a8dea1a16a06be1ef36c0a1c9372a00f1b668e5
+// 来源：ONP-backend 462c297fc6129a4ee392e91daa3c8152a88a35c5 的 docs/api/openapi.yaml
+// spec sha256：f2c354b653ab945dea87edf06490f914390763ef17f81d3854eaa664b15aea7d
 // 重新生成：pnpm contract:sync --from <ONP-backend 路径>
 
 /**
@@ -7096,6 +7096,10 @@ export interface components {
             deleted_at?: string | null;
             /** @description 因权限被裁剪的字段 ID */
             fields_omitted?: string[];
+            /** @description 当前主体能否更新这一行：持有 record:update 且该行当前值命中合并后的行谓词。按当前值判定，改谓词引用字段致出界仍会被 403 perm.row_forbidden 拒绝；总是下发，false 表示只读而不是“未计算”（ADR-0017） */
+            can_write?: boolean;
+            /** @description 当前主体可写的字段 ID，升序。已排除服务端维护字段（自动编号、创建时间、创建人、更新时间、更新人），与写路径的接受集合相同；总是下发，空数组表示没有可写字段 */
+            fields_writable?: string[];
         };
         RecordWrite: {
             /** @description 字段 ID → 值。link 字段接受目标记录 ID 字符串或 {"id": "..."} 对象，统一存为字符串；null 清空。目标不存在、已删除或不可见时整条写入返回 422 validation.link_target_invalid */

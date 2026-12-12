@@ -149,3 +149,38 @@ describe("只读原因", () => {
     expect(model.records[0]?.rowReadOnlyReason).toBeUndefined();
   });
 });
+
+describe("可写性映射", () => {
+  it("can_write 与 fields_writable 原样落到视图模型，并转成集合", () => {
+    const model = toViewModel(
+      [{ id: "title", name: "标题", type: "text" }],
+      [
+        {
+          id: "rec-1",
+          version: 1,
+          data: { title: "甲" },
+          can_write: true,
+          fields_writable: ["title"],
+        },
+        { id: "rec-2", version: 2, data: { title: "乙" }, can_write: false, fields_writable: [] },
+      ],
+      { readOnlyReason: null },
+    );
+
+    expect(model.records[0]?.canWrite).toBe(true);
+    expect(model.records[0]?.writableFields?.has("title")).toBe(true);
+    expect(model.records[1]?.canWrite).toBe(false);
+    expect(model.records[1]?.writableFields?.size).toBe(0);
+  });
+
+  it("服务端没给时留空：缺省不是 false，也不是空集合", () => {
+    const model = toViewModel(
+      [{ id: "title", name: "标题", type: "text" }],
+      [{ id: "rec-1", version: 1, data: { title: "甲" } }],
+      { readOnlyReason: null },
+    );
+
+    expect(model.records[0]?.canWrite).toBeUndefined();
+    expect(model.records[0]?.writableFields).toBeUndefined();
+  });
+});
