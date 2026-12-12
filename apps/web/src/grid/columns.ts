@@ -8,11 +8,14 @@ export function isFrozenColumn(colIndex: number): boolean {
 /** 行号列占的宽度：它不占数据列位次，但占位置（票 ui-foundation-07）。 */
 export const ROW_NUMBER_WIDTH = 48;
 
-/** 列宽刻度（票 ui-foundation-08）：视图模型没给宽度时的缺省值，以及可拖动的上下限。
- * 宽度是本次会话内的东西，不落服务端（后端没有字段宽度，docs/backend-gaps.md）。 */
+/**
+ * 列宽刻度（票 ui-foundation-08 / m2-frontend-11）：缺省值，以及可拖动的上下限。
+ * 上下限对齐后端配置里 width 的合法范围 40–1000：服务端存下的宽度原样渲染（900 就是 900），
+ * 拖拽只在这个区间内加减；否则第一次拖动会把它改写成网格的旧上限（票 11 裁决）。
+ */
 export const DEFAULT_COLUMN_WIDTH = 200;
-export const MIN_COLUMN_WIDTH = 80;
-export const MAX_COLUMN_WIDTH = 480;
+export const MIN_COLUMN_WIDTH = 40;
+export const MAX_COLUMN_WIDTH = 1000;
 /** 方向键一次调 16px；越界的部分交给 clamp，边界上再按不越界。 */
 export const COLUMN_WIDTH_STEP = 16;
 

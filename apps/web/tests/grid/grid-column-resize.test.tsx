@@ -52,8 +52,8 @@ describe("列宽拖拽", () => {
     expect(handles).toHaveLength(2);
     for (const handle of handles) {
       expect(handle).toHaveAttribute("aria-orientation", "vertical");
-      expect(handle).toHaveAttribute("aria-valuemin", "80");
-      expect(handle).toHaveAttribute("aria-valuemax", "480");
+      expect(handle).toHaveAttribute("aria-valuemin", "40");
+      expect(handle).toHaveAttribute("aria-valuemax", "1000");
     }
     expect(handles[0]).toHaveAttribute("aria-valuenow", "200");
     expect(handles[1]).toHaveAttribute("aria-valuenow", "140");
@@ -84,18 +84,35 @@ describe("列宽拖拽", () => {
     expect(handle).toHaveAttribute("aria-valuenow", "84");
 
     for (let press = 0; press < 5; press += 1) fireEvent.keyDown(handle, { key: "ArrowLeft" });
-    expect(handle).toHaveAttribute("aria-valuenow", "80");
+    expect(handle).toHaveAttribute("aria-valuenow", "40");
   });
 
   it("到上限后不再增加", () => {
-    render(<ControlledWidthGrid titleWidth={470} />);
+    render(<ControlledWidthGrid titleWidth={990} />);
     const handle = handlesOf()[0]!;
     handle.focus();
     fireEvent.keyDown(handle, { key: "ArrowRight" });
-    expect(handle).toHaveAttribute("aria-valuenow", "480");
+    expect(handle).toHaveAttribute("aria-valuenow", "1000");
     fireEvent.keyDown(handle, { key: "ArrowRight" });
-    expect(handle).toHaveAttribute("aria-valuenow", "480");
-    expect(screen.getAllByRole("columnheader")[0]).toHaveStyle({ width: "480px" });
+    expect(handle).toHaveAttribute("aria-valuenow", "1000");
+    expect(screen.getAllByRole("columnheader")[0]).toHaveStyle({ width: "1000px" });
+  });
+
+  // 服务端 config.width 的合法范围是 40–1000：旧刻度把 900 夹成 480，第一次拖动又写回 480，
+  // 于是「刷新后变窄、再拖也回不去」。宽度必须以服务端值为准，拖拽只在同一刻度上加减。
+  it("服务端给的 900 原样渲染，第一次拖动不会缩回旧上限", () => {
+    const onResize = vi.fn<(fieldId: string, width: number) => void>();
+    render(<ControlledWidthGrid titleWidth={900} onResize={onResize} />);
+    const handle = handlesOf()[0]!;
+    expect(handle).toHaveAttribute("aria-valuenow", "900");
+    expect(screen.getAllByRole("columnheader")[0]).toHaveStyle({ width: "900px" });
+
+    handle.focus();
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 900 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 910 });
+
+    expect(onResize).toHaveBeenLastCalledWith("title", 910);
+    expect(handle).toHaveAttribute("aria-valuenow", "910");
   });
 
   it("手柄上的 Enter 不会顺手打开单元格编辑", () => {
