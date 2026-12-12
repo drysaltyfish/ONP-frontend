@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  draftOf,
   editingCell,
   IDLE_EDIT_SESSION,
   isEditingSession,
@@ -20,20 +19,21 @@ const noteField: CellViewField = {
 };
 const record: CellViewRecord = { id: "rec-1", values: { title: "旧标题", note: "旧备注" } };
 
-function editing(recordToEdit: CellViewRecord, field: CellViewField, value: string) {
+/** 聚焦 → 进入编辑；草稿归编辑器，会话只记「正在编辑哪一格」。 */
+function editing(recordToEdit: CellViewRecord, field: CellViewField) {
   const focused = reduceEditSession(IDLE_EDIT_SESSION, {
     type: "focus",
     record: recordToEdit,
     field,
   });
-  const begun = reduceEditSession(focused.state, { type: "begin" });
-  return reduceEditSession(begun.state, { type: "input", value });
+  return reduceEditSession(focused.state, { type: "begin" }).state;
 }
 
 describe("编辑会话", () => {
   it("提交被拒后回到可编辑态并带原因", () => {
-    const submitted = reduceEditSession(editing(record, titleField, "新标题").state, {
+    const submitted = reduceEditSession(editing(record, titleField), {
       type: "submit",
+      value: "新标题",
     });
     expect(submitted.intent).toEqual({ recordId: "rec-1", fieldId: "title", value: "新标题" });
 
@@ -45,51 +45,71 @@ describe("编辑会话", () => {
     expect(isEditingSession(rejected.state)).toBe(true);
     expect(rejectionOf(rejected.state)).toBe("行写谓词不匹配：仅创建人可写");
     expect(editingCell(rejected.state)).toEqual({ recordId: "rec-1", fieldId: "title" });
-    expect(draftOf(rejected.state)).toBe("新标题");
 
-    const retried = reduceEditSession(rejected.state, { type: "submit" });
+    const retried = reduceEditSession(rejected.state, { type: "submit", value: "新标题" });
     expect(retried.intent).toEqual({ recordId: "rec-1", fieldId: "title", value: "新标题" });
   });
 
   it("一次会话只产生一个提交意图", () => {
-    const first = reduceEditSession(editing(record, titleField, "新标题").state, {
+    const first = reduceEditSession(editing(record, titleField), {
       type: "submit",
+      value: "新标题",
     });
     expect(first.intent).not.toBeNull();
 
-    const second = reduceEditSession(first.state, { type: "submit" });
+    const second = reduceEditSession(first.state, { type: "submit", value: "新标题" });
     expect(second.intent).toBeNull();
-    const third = reduceEditSession(second.state, { type: "submit" });
+    const third = reduceEditSession(second.state, { type: "submit", value: "新标题" });
     expect(third.intent).toBeNull();
   });
 
-  it("取消回到空闲，丢弃草稿且不产生意图", () => {
-    const cancelled = reduceEditSession(editing(record, titleField, "不该留下").state, {
-      type: "cancel",
-    });
+  it("取消回到空闲且不产生意图", () => {
+    const cancelled = reduceEditSession(editing(record, titleField), { type: "cancel" });
     expect(cancelled.intent).toBeNull();
     expect(isEditingSession(cancelled.state)).toBe(false);
     expect(editingCell(cancelled.state)).toBeNull();
-    expect(draftOf(cancelled.state)).toBe("");
   });
 
   it("提交成功后被接受，会话关闭", () => {
-    const submitted = reduceEditSession(editing(record, titleField, "新标题").state, {
+    const submitted = reduceEditSession(editing(record, titleField), {
       type: "submit",
+      value: "新标题",
     });
     const accepted = reduceEditSession(submitted.state, { type: "accept" });
     expect(accepted.intent).toBeNull();
     expect(isEditingSession(accepted.state)).toBe(false);
-    expect(draftOf(accepted.state)).toBe("");
+    expect(editingCell(accepted.state)).toBeNull();
+  });
+
+  it("提交意图原样携带原始值，会话不保存草稿", () => {
+    const numberIntent = reduceEditSession(editing(record, titleField), {
+      type: "submit",
+      value: 3.5,
+    });
+    expect(numberIntent.intent?.value).toBe(3.5);
+
+    const arrayIntent = reduceEditSession(editing(record, titleField), {
+      type: "submit",
+      value: ["o1", "o2"],
+    });
+    expect(arrayIntent.intent?.value).toEqual(["o1", "o2"]);
+  });
+
+  it("输入只清掉上一次的拒绝原因，不改变编辑目标", () => {
+    const submitted = reduceEditSession(editing(record, titleField), {
+      type: "submit",
+      value: "新标题",
+    });
+    const rejected = reduceEditSession(submitted.state, { type: "reject", reason: "写失败" });
+
+    const inputted = reduceEditSession(rejected.state, { type: "input" });
+    expect(rejectionOf(inputted.state)).toBeNull();
+    expect(isEditingSession(inputted.state)).toBe(true);
+    expect(editingCell(inputted.state)).toEqual({ recordId: "rec-1", fieldId: "title" });
   });
 
   it("只读字段不进入编辑", () => {
-    const focused = reduceEditSession(IDLE_EDIT_SESSION, {
-      type: "focus",
-      record,
-      field: noteField,
-    });
-    const begun = reduceEditSession(focused.state, { type: "begin" });
+    const begun = reduceEditSession(editing(record, noteField), { type: "begin" });
     expect(begun.intent).toBeNull();
     expect(isEditingSession(begun.state)).toBe(false);
   });

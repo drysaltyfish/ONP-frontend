@@ -213,4 +213,72 @@ describe("Grid", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(onIntent).not.toHaveBeenCalled();
   });
+
+  it("提交被拒后保留草稿与原因，再按回车可原样重试", () => {
+    const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
+    let attempt = 0;
+    render(
+      <Grid
+        fields={MOCK_FIELDS}
+        records={createMockRecords(1)}
+        onCellCommit={(intent) => {
+          onIntent(intent);
+          attempt += 1;
+          return attempt === 1
+            ? { ok: false, reason: "行写谓词不匹配：仅创建人可写" }
+            : { ok: true };
+        }}
+      />,
+    );
+    const grid = screen.getByRole("grid");
+    fireEvent.keyDown(grid, { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "改不动" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    // 被拒后回到编辑态：草稿留在编辑器里，拒绝原因挂在格子的可读描述上。
+    const retryInput = screen.getByRole("textbox");
+    expect(retryInput).toHaveValue("改不动");
+    const cell = retryInput.closest("[data-row][data-col]");
+    expect(document.getElementById(cell?.getAttribute("aria-describedby") ?? "")).toHaveTextContent(
+      "行写谓词不匹配：仅创建人可写",
+    );
+
+    fireEvent.keyDown(retryInput, { key: "Enter" });
+    expect(onIntent).toHaveBeenNthCalledWith(2, {
+      recordId: "rec-00001",
+      fieldId: "title",
+      value: "改不动",
+    });
+  });
+
+  it("日期草稿提交前归一化成 YYYY-MM-DD", () => {
+    const fields: CellViewField[] = [{ id: "due", name: "截止日期", type: "date", options: [] }];
+    const records: CellViewRecord[] = [{ id: "r1", values: { due: "2026-03-05" } }];
+    const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
+    render(<Grid fields={fields} records={records} onCellCommit={onIntent} />);
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    expect(input).toHaveValue("2026-03-05");
+    fireEvent.change(input, { target: { value: "2026/4/6" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onIntent).toHaveBeenCalledWith({ recordId: "r1", fieldId: "due", value: "2026-04-06" });
+  });
+
+  it("没有行内编辑入口的字段不进编辑，按兜底渲染显示原值", () => {
+    const fields: CellViewField[] = [{ id: "total", name: "公式", type: "formula", options: [] }];
+    render(
+      <Grid
+        fields={fields}
+        records={[{ id: "r1", values: { total: "=1+2" } }]}
+        onCellCommit={noop}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("=1+2")).toBeTruthy();
+  });
 });
