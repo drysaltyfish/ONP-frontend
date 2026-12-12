@@ -47,6 +47,24 @@ describe("RecordsView", () => {
     expect(screen.queryByRole("grid")).toBeNull();
   });
 
+  // 这条盯的是 hook 顺序：加载 → 有数据会换渲染分支，hook 若放在提前 return 之后就会崩
+  // （真机上表现为「Rendered more hooks than during the previous render」）。
+  it("从加载态切到有数据不会因分支切换而崩", () => {
+    const { rerender } = render(<RecordsView {...props({ loading: true })} />);
+
+    expect(() =>
+      rerender(
+        <RecordsView
+          {...props({
+            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" } }],
+          })}
+        />,
+      ),
+    ).not.toThrow();
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+  });
+
   it("错误态显示原因并可重试", () => {
     const onRetry = vi.fn<() => void>();
     render(<RecordsView {...props({ error: "请求失败（HTTP 502）", onRetry })} />);
