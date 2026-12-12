@@ -16,6 +16,7 @@ import type { paths } from "@onp/api-types";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
+import type { Filter, SortKey } from "@/lib/contract";
 import { invalidateRecords } from "@/lib/queryKeys";
 
 type ViewsResponse =
@@ -29,6 +30,20 @@ const GRID_TYPE = "grid";
 
 const viewsKey = (tableId: string) => ["views", tableId] as const;
 
+/**
+ * 一次配置写回只带用户真正改过的小节：后端对小节是整体替换（docs/views.md「配置语义」），
+ * 多带一节就等于替用户重写了那一节。清空用 {} / [] 表达，空小节同样会把服务端那一节清掉。
+ */
+export interface ViewConfigPatch {
+  filter?: Filter;
+  sort?: SortKey[];
+}
+
+/** 乐观更新的一步：把补丁并进当前视图的 config，整节替换语义与服务端一致。 */
+function withConfigPatch(view: ViewRecord, patch: ViewConfigPatch): ViewRecord {
+  return { ...view, config: { ...view.config, ...patch } };
+}
+
 export interface ViewsState {
   views: ViewRecord[];
   gridViews: GridView[];
@@ -40,10 +55,18 @@ export interface ViewsState {
   createGridView: (name: string) => Promise<boolean>;
   renameView: (viewId: string, name: string) => Promise<boolean>;
   deleteView: (viewId: string) => Promise<boolean>;
+  /** 写回 filter / sort 小节（票 m2-frontend-07）；成功返回 true，失败时配置回到服务端值。 */
+  updateViewConfig: (viewId: string, patch: ViewConfigPatch) => Promise<boolean>;
   /** 维护请求在飞：入口按钮据此禁用，避免重复提交。 */
   mutating: boolean;
   /** 最近一次维护失败的原因；成功后清空。 */
   mutationError: string | null;
+  /** 配置写回的 409（view.version_conflict）原因；界面提示后由下一次写回清空。 */
+  configConflict: string | null;
+  /** 配置写回的其它失败原因（422 / 网络等）。 */
+  configError: string | null;
+  /** 每次配置写回失败事件递增：Toast 按事件序号去重，同一原因的第二次也要提示。 */
+  configFeedbackSeq: number;
 }
 
 export function useViews(tableId: string): ViewsState {
@@ -52,6 +75,9 @@ export function useViews(tableId: string): ViewsState {
   const [selection, setSelection] = useState<{ tableId: string; viewId: string } | null>(null);
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
+  const [configConflict, setConfigConflict] = useState<string | null>(null);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configFeedbackSeq, setConfigFeedbackSeq] = useState(0);
 
   const query = useListQuery<ViewsResponse>(
     viewsKey(tableId),
@@ -140,6 +166,71 @@ export function useViews(tableId: string): ViewsState {
     [queryClient, runMutation, tableId, transport],
   );
 
+  /**
+   * 写回 filter / sort：乐观更新 + 409 重取提示（票面「写回 PATCH /views/{id}」）。
+   *
+   * 为什么带 version：视图是多人可改的服务端配置，版本不匹配时静默覆盖别人的改动是错的；
+   * 409 之后重取列表，界面回到服务端值，用户再决定要不要重做这次修改。
+   * 失败时同样重取：乐观写进去的配置不能留在界面上冒充已保存。
+   */
+  const updateViewConfig = useCallback(
+    async (viewId: string, patch: ViewConfigPatch): Promise<boolean> => {
+      const key = viewsKey(tableId);
+      const snapshot = queryClient.getQueryData<ViewsResponse>(key);
+      const target = snapshot?.items?.find((view) => view.id === viewId);
+      const version = target?.version;
+      setMutating(true);
+      setConfigConflict(null);
+      setConfigError(null);
+
+      if (snapshot !== undefined) {
+        queryClient.setQueryData<ViewsResponse>(key, {
+          ...snapshot,
+          items: (snapshot.items ?? []).map((view) =>
+            view.id === viewId ? withConfigPatch(view, patch) : view,
+          ),
+        });
+      }
+
+      try {
+        const updated = await transport<ViewRecord>("/views/" + encodeURIComponent(viewId), {
+          method: "PATCH",
+          body: JSON.stringify(
+            version === undefined ? { config: patch } : { config: patch, version },
+          ),
+        });
+        // 服务端是权威：用响应替换列表里的那一条（含 warnings 与递增后的 version）。
+        if (updated === undefined) {
+          await queryClient.invalidateQueries({ queryKey: key });
+        } else {
+          queryClient.setQueryData<ViewsResponse>(key, (previous) =>
+            previous === undefined
+              ? previous
+              : {
+                  ...previous,
+                  items: (previous.items ?? []).map((view) =>
+                    view.id === viewId ? updated : view,
+                  ),
+                },
+          );
+        }
+        // 筛选与排序在服务端执行：配置变了必须重取当前页，否则界面还是旧结果。
+        await invalidateRecords(queryClient, tableId);
+        return true;
+      } catch (rawError) {
+        await queryClient.invalidateQueries({ queryKey: key });
+        const apiError = asApiError(rawError);
+        if (apiError.status === 409) setConfigConflict(apiError.message);
+        else setConfigError(apiError.message);
+        setConfigFeedbackSeq((current) => current + 1);
+        return false;
+      } finally {
+        setMutating(false);
+      }
+    },
+    [queryClient, tableId, transport],
+  );
+
   return {
     views,
     gridViews,
@@ -151,7 +242,11 @@ export function useViews(tableId: string): ViewsState {
     createGridView,
     renameView,
     deleteView,
+    updateViewConfig,
     mutating,
     mutationError,
+    configConflict,
+    configError,
+    configFeedbackSeq,
   };
 }

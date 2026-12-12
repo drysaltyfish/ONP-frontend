@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
 import { CellSheet } from "@/features/records/CellSheet";
+import { FilterSortBar, type FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
@@ -36,6 +37,10 @@ export interface RecordsViewProps {
   gridKey: string;
   /** 视图入口：切换与最简维护（票 m2-frontend-06）。 */
   views: ViewBarProps;
+  /** 筛选与排序面板的数据与回调；null 表示没有当前视图，配置无处可写（票 m2-frontend-07）。 */
+  query: Omit<FilterSortBarProps, "narrow"> | null;
+  /** 面板重挂的标识：换视图或配置变化后草稿归零，不把上一视图的草稿带过去。 */
+  queryRevision: string;
   /** 行高档位：当前视图的 row_height 映射到密度 token；缺省时网格用紧凑档。 */
   density?: GridDensity;
   onRetry: () => void;
@@ -115,6 +120,8 @@ export function RecordsView({
   gridAreaRef,
   gridKey,
   views,
+  query,
+  queryRevision,
   density,
   onRetry,
   onNextPage,
@@ -152,13 +159,25 @@ export function RecordsView({
   const describedBy = readOnlyReason === null ? undefined : statusId;
 
   const viewBar = <ViewBar {...views} />;
+  // 面板只在有当前视图时出现：没有视图就没有可写的 config.filter / config.sort。
+  const queryBar =
+    query === null ? null : <FilterSortBar key={queryRevision} {...query} narrow={narrow} />;
+  const toolbarLeading =
+    narrow || queryBar === null ? (
+      viewBar
+    ) : (
+      <div className="flex flex-wrap items-center gap-2">
+        {viewBar}
+        {queryBar}
+      </div>
+    );
   const pagination = (
     <RecordsToolbar
       statusId={statusId}
       readOnlyReason={narrow ? null : readOnlyReason}
       hasNext={hasNext}
       onNextPage={onNextPage}
-      leading={narrow ? null : viewBar}
+      leading={narrow ? null : toolbarLeading}
     />
   );
 
@@ -204,8 +223,9 @@ export function RecordsView({
         <>
           <div className="flex items-center justify-end">
             <ViewConfigSheet>
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-4">
                 {viewBar}
+                {queryBar}
                 {pagination}
               </div>
             </ViewConfigSheet>

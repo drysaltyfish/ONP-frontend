@@ -158,33 +158,48 @@ describe("内置字段类型", () => {
     expect(fallback.toText(true, textField)).toBe("true");
   });
 
-  it("筛选算子按后端字段类型矩阵声明白名单", () => {
-    expect(fieldRegistry.get("text").filterOperators).toEqual([
-      "eq",
-      "neq",
-      "contains",
-      "starts_with",
-      "ends_with",
-      "is_empty",
-      "is_not_empty",
-    ]);
-    expect(fieldRegistry.get("single_select").filterOperators).toEqual([
-      "eq",
-      "neq",
-      "is_empty",
-      "is_not_empty",
-    ]);
-    expect(fieldRegistry.get("date").filterOperators).toEqual([
-      "eq",
-      "neq",
-      "gt",
-      "gte",
-      "lt",
-      "lte",
-      "between",
-      "is_empty",
-      "is_not_empty",
-    ]);
+  // 期望值来自后端 internal/fieldtype/operators.go 的 OperatorsByType，
+  // 以及 docs/queries.md「算子矩阵」对创建人/更新人系统字段补 has_member 的说明。
+  // 表驱动：新增字段类型或后端矩阵变化时，这里先红。lib/filter 只查这张表，不另存矩阵。
+  it.each<[string, string[]]>([
+    ["text", ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"]],
+    ["number", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
+    ["single_select", ["eq", "neq", "is_empty", "is_not_empty"]],
+    ["multi_select", ["has_member", "has_any", "has_all", "is_empty", "is_not_empty"]],
+    ["date", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
+    ["checkbox", ["eq", "neq", "is_empty", "is_not_empty"]],
+    ["user", ["has_member", "has_any", "is_empty", "is_not_empty"]],
+    ["phone", ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"]],
+    ["url", ["eq", "neq", "contains", "starts_with", "ends_with", "is_empty", "is_not_empty"]],
+    ["auto_number", ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"]],
+    [
+      "created_time",
+      ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
+    ],
+    ["created_by", ["eq", "neq", "is_empty", "is_not_empty", "has_member"]],
+    [
+      "updated_time",
+      ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
+    ],
+    ["updated_by", ["eq", "neq", "is_empty", "is_not_empty", "has_member"]],
+    ["link", []],
+    ["duplex_link", []],
+    ["lookup", []],
+    ["formula", []],
+    ["attachment", []],
+    ["location", []],
+    ["stage", []],
+    ["button", []],
+  ])("%s 的筛选算子与后端矩阵一致", (type, operators) => {
+    expect(fieldRegistry.get(type).filterOperators).toEqual(operators);
+  });
+
+  it("22 类字段都有算子声明，未注册类型拿空表", () => {
+    expect(fieldRegistry.types).toHaveLength(22);
+    for (const type of fieldRegistry.types) {
+      expect(Array.isArray(fieldRegistry.get(type).filterOperators)).toBe(true);
+    }
+    expect(FALLBACK_FIELD_REGISTRATION.filterOperators).toEqual([]);
   });
 
   it("可转换目标来自后端的类型转换白名单", () => {
