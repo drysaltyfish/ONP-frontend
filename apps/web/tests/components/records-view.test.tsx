@@ -40,6 +40,9 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
       onDelete: () => {},
     },
     feedbackSeq: 0,
+    // 本票之前没有筛选/排序面板：这批用例不覆盖它，面板入口给 null 即可。
+    query: null,
+    queryRevision: "tbl-1",
     ...overrides,
   };
 }
