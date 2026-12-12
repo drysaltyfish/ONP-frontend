@@ -32,6 +32,7 @@ import {
   type EditStep,
 } from "./session";
 import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
+import { SERVER_FIELD_READ_ONLY_REASON } from "./write";
 
 const OVERSCAN = 8;
 /** 视口高度的缺省值：调用方不给时保留 PoC 时代的 480（票 ui-foundation-07）。 */
@@ -130,6 +131,10 @@ export function Grid({
   const [session, setSession] = useState<EditSessionState>(IDLE_EDIT_SESSION);
   // 行内编辑器的草稿：归 Editor 自己（这里就是 Grid 的内联输入），会话只记「正在编辑哪一格」。
   const [draft, setDraft] = useState("");
+  // 逐字段写失败原因（422 validation.invalid 的 details.fields[]）与字段级只读（field.readonly）。
+  // 它们描述的是「这一列为什么没写进去」，与某一行的编辑会话无关，因此按字段 id 挂。
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
+  const [serverReadOnly, setServerReadOnly] = useState<Readonly<Record<string, string>>>({});
   // 会话命令经常连着发（聚焦 → 进入编辑、提交 → 接受），setState 的异步性不能参与决策，
   // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
   const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
@@ -220,8 +225,54 @@ export function Grid({
     return step;
   }, []);
 
+  /** 写失败里带的逐字段信息：原因挂到那一格，field.readonly 归入该字段的只读原因。 */
+  const registerFailure = useCallback((result: CellCommitResult) => {
+    if (result.ok) return;
+    if (result.fieldErrors !== undefined && result.fieldErrors.length > 0) {
+      setFieldErrors((current) => {
+        const next = { ...current };
+        for (const failure of result.fieldErrors ?? []) next[failure.fieldId] = failure.message;
+        return next;
+      });
+    }
+    if (result.readOnlyFields !== undefined && result.readOnlyFields.length > 0) {
+      setServerReadOnly((current) => {
+        const next = { ...current };
+        for (const fieldId of result.readOnlyFields ?? []) {
+          next[fieldId] = SERVER_FIELD_READ_ONLY_REASON;
+        }
+        return next;
+      });
+    }
+  }, []);
+
+  /** 重新编辑或写成功后，这一格上一次的字段原因就不再成立。 */
+  const clearFieldError = useCallback((fieldId: string | null) => {
+    if (fieldId === null) return;
+    setFieldErrors((current) => {
+      if (!(fieldId in current)) return current;
+      const next = { ...current };
+      delete next[fieldId];
+      return next;
+    });
+  }, []);
+
   const settle = useCallback(
     (intent: CellCommitIntent) => {
+      const finish = (result: CellCommitResult) => {
+        if (result.ok) {
+          clearFieldError(sessionRef.current.fieldId);
+          dispatch({ type: "accept" });
+          return;
+        }
+        registerFailure(result);
+        // 服务端说这一列不能写：重试没有意义，结束编辑会话，让格子按只读原因渲染。
+        if (result.readOnlyFields?.includes(sessionRef.current.fieldId ?? "") === true) {
+          dispatch({ type: "cancel" });
+          return;
+        }
+        dispatch({ type: "reject", reason: result.reason });
+      };
       let outcome: void | CellCommitResult | Promise<void | CellCommitResult>;
       try {
         outcome = onCellCommit(intent);
@@ -232,23 +283,23 @@ export function Grid({
       if (outcome instanceof Promise) {
         void outcome.then(
           (result) => {
-            if (result !== undefined && !result.ok) {
-              dispatch({ type: "reject", reason: result.reason });
+            if (result === undefined) {
+              dispatch({ type: "accept" });
               return;
             }
-            dispatch({ type: "accept" });
+            finish(result);
           },
           (error: unknown) => dispatch({ type: "reject", reason: rejectionReason(error) }),
         );
         return;
       }
-      if (outcome !== undefined && !outcome.ok) {
-        dispatch({ type: "reject", reason: outcome.reason });
+      if (outcome === undefined) {
+        dispatch({ type: "accept" });
         return;
       }
-      dispatch({ type: "accept" });
+      finish(outcome);
     },
-    [dispatch, onCellCommit],
+    [clearFieldError, dispatch, onCellCommit, registerFailure],
   );
 
   const bounds = useMemo(
@@ -287,8 +338,10 @@ export function Grid({
       if (!isEditingSession(step.state)) return;
       // 草稿初始值走注册表的草稿投影：单选/多选回填选项名称，其余回填原始值。
       setDraft(draftTextOf(field, record.values[field.id] ?? null));
+      // 重新编辑这一列时，上一次的字段原因不再成立。
+      clearFieldError(field.id);
     },
-    [dispatch, fields, records],
+    [clearFieldError, dispatch, fields, records],
   );
 
   /**
@@ -507,7 +560,9 @@ export function Grid({
                 {item.index + 1}
               </div>
               {fields.map((field, colIndex) => {
-                const access = writeAccess(record, field);
+                // 服务端当场判定的字段只读压过本地登记的类型原因（422 field.readonly）。
+                const access = writeAccess(record, field, serverReadOnly[field.id]);
+                const fieldError = fieldErrors[field.id] ?? null;
                 const isSelected = position.row === item.index && position.col === colIndex;
                 // 会话选择器是「这一格正在被编辑吗」的唯一来源，Grid 不自己读相位。
                 const active = editingCell(session);
@@ -518,12 +573,14 @@ export function Grid({
                 // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条）。
                 // 可写性未知不产生原因，因此这里只会出现「已知只读」的说明（docs/adr/0010）。
                 const rejection = rejectionOf(session);
+                // 描述优先级：这一列的字段原因（最具体）→ 本格的提交被拒原因 → 已知只读原因。
                 const description =
-                  isActive && rejection !== null
+                  fieldError ??
+                  (isActive && rejection !== null
                     ? rejection
                     : access.writable
                       ? null
-                      : access.reason;
+                      : access.reason);
                 const descriptionId =
                   description === null
                     ? undefined

@@ -50,8 +50,24 @@ export interface CellViewRecord {
   writableFields?: ReadonlySet<string>;
 }
 
+/** 某个字段上的写失败原因：422 `validation.invalid` 的 details.fields[] 映射后的形态。 */
+export interface CellFieldError {
+  fieldId: string;
+  message: string;
+}
+
 /**
  * 一次提交的结果：写成功不带原因，被拒时带回可显示的原因（13 条约定第 2 款的回滚路径）。
  * 网格与数据访问层共用这一个形状——两边各写一份会漂成两种「被拒」语义。
+ * 逐字段原因与字段级只读是可选的：只有后端明确给了才出现，缺省时沿用整条原因。
  */
-export type CellCommitResult = { ok: true } | { ok: false; reason: string };
+export type CellCommitResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: string;
+      /** 逐字段原因：落到具体单元格与弹层，草稿留给用户改。 */
+      fieldErrors?: readonly CellFieldError[];
+      /** 服务端判定不可写的字段（422 field.readonly）：归入这些格的只读原因。 */
+      readOnlyFields?: readonly string[];
+    };
