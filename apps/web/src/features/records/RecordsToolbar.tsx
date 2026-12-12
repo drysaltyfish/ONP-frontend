@@ -20,7 +20,7 @@ export interface RecordsToolbarProps {
   readOnlyReason: string | null;
   hasNext: boolean;
   onNextPage: () => void;
-  /** 工具栏左侧的额外入口（记录页放视图切换）：工具栏只管位置，不解释它的语义。 */
+  /** 工具栏左侧的额外入口（记录页放视图切换与筛选排序）：工具栏只管位置，不解释它的语义。 */
   leading?: ReactNode;
 }
 

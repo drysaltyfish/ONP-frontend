@@ -3,11 +3,16 @@ import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
 import { RecordsView } from "@/features/records/RecordsView";
+import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
 import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
 import { toViewModel } from "@/grid/adapters/dto";
 import { densityForRowHeight, layoutViewFields } from "@/grid/adapters/view-model";
 import type { CellCommitIntent } from "@/grid/session";
+import type { FilterDraft } from "@/lib/filter";
+import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
+import type { SortKey } from "@/lib/contract";
+import { isSortableField, sortFromConfig } from "@/lib/sort";
 import { useCellWrite } from "@/hooks/useCellWrite";
 import { useFields } from "@/hooks/useFields";
 import { useRecords } from "@/hooks/useRecords";
@@ -36,6 +41,8 @@ export function RecordsPage() {
   const narrow = useNarrowScreen();
   const fields = useFields(tableId);
   const views = useViews(tableId);
+  // 写配置的回调在 hook 里是稳定引用，单独取出后 useCallback 的依赖才不会被整个 views 对象带走。
+  const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;
   // 视图列表到位前先不取记录：取数入口还没定，先按表格取一次会白跑同一页。
   const records = useRecords(tableId, { viewId: currentViewId, enabled: !views.loading });
@@ -89,6 +96,88 @@ export function RecordsPage() {
 
   const density = densityForRowHeight(views.current?.config?.row_height);
 
+  // 筛选与排序面板（票 m2-frontend-07）：只有注册表给了算子白名单的类型可筛，
+  // 只有后端可排序的类型可排；不可筛/不可排的字段不进下拉，避免界面先选后吃 422。
+  const filterFields = useMemo(
+    () =>
+      model.fields
+        .filter((field) => filterOperatorsFor(field.type).length > 0)
+        .map((field) => ({
+          id: field.id,
+          type: field.type,
+          name: field.name,
+          options: field.options,
+        })),
+    [model.fields],
+  );
+  const sortFields = useMemo(
+    () =>
+      model.fields
+        .filter((field) => isSortableField(field.type))
+        .map((field) => ({
+          id: field.id,
+          type: field.type,
+          name: field.name,
+          options: field.options,
+        })),
+    [model.fields],
+  );
+  const filterRefs = useMemo(
+    () => filterFields.map((field) => ({ id: field.id, type: field.type })),
+    [filterFields],
+  );
+  // 服务端配置 → 面板草稿；editable=false 表示这份筛选超出可编辑形状，面板只给清除。
+  const parsedFilter = useMemo(
+    () => parseFilter(viewConfig?.filter, filterRefs),
+    [viewConfig?.filter, filterRefs],
+  );
+  const sortKeys = useMemo(
+    () => sortFromConfig(viewConfig?.sort, model.fields),
+    [viewConfig?.sort, model.fields],
+  );
+
+  const configConflict = views.configConflict ?? null;
+  const configError = views.configError ?? null;
+  const queryError =
+    configConflict !== null
+      ? "视图配置冲突：" + configConflict + "，已重新载入视图配置"
+      : configError === null
+        ? null
+        : "视图配置未保存：" + configError + "，已重新载入视图配置";
+
+  const applyFilter = useCallback(
+    (draft: FilterDraft) => {
+      if (currentViewId === null) return;
+      // 只带 filter 小节：后端对出现的小节整体替换，多带一节的语义是「重写那一节」。
+      void updateViewConfig(currentViewId, {
+        filter: filterPatch(draft, filterRefs),
+      });
+    },
+    [currentViewId, filterRefs, updateViewConfig],
+  );
+  const applySort = useCallback(
+    (sort: SortKey[]) => {
+      if (currentViewId === null) return;
+      void updateViewConfig(currentViewId, { sort });
+    },
+    [currentViewId, updateViewConfig],
+  );
+
+  const queryPanel: Omit<FilterSortBarProps, "narrow"> | null =
+    currentViewId === null
+      ? null
+      : {
+          fields: filterFields,
+          sortFields,
+          filter: parsedFilter.draft,
+          filterEditable: parsedFilter.editable,
+          sort: sortKeys,
+          busy: views.mutating,
+          error: queryError,
+          onApplyFilter: applyFilter,
+          onApplySort: applySort,
+        };
+
   const viewPanel: ViewBarProps = {
     views: views.gridViews.map((view) => ({ id: view.id, name: view.name ?? view.id })),
     currentId: currentViewId,
@@ -119,6 +208,12 @@ export function RecordsPage() {
         // 换表换视图换网格的 key：本地宽度覆盖与选区随网格归零（Grid 不带表标识）。
         gridKey={gridKey}
         views={viewPanel}
+        query={queryPanel}
+        queryRevision={
+          (currentViewId ?? "none") +
+          ":" +
+          JSON.stringify([viewConfig?.filter ?? null, viewConfig?.sort ?? null])
+        }
         density={density}
         fields={gridFields}
         records={model.records}
