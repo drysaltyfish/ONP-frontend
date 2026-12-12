@@ -12,9 +12,15 @@
     "DELETE /groups/{group_id}/members": { "state": "planned", "ref": "未排期" },
     "DELETE /pages/{page_id}": { "state": "planned", "ref": "未排期" },
     "DELETE /tables/{table_id}": { "state": "planned", "ref": "未排期" },
-    "DELETE /tables/{table_id}/fields/{field_id}": { "state": "planned", "ref": "未排期" },
-    "DELETE /tables/{table_id}/records/{record_id}": { "state": "planned", "ref": "未排期" },
-    "DELETE /views/{view_id}": { "state": "planned", "ref": "未排期" },
+    "DELETE /tables/{table_id}/fields/{field_id}": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useFieldMutations.ts"
+    },
+    "DELETE /tables/{table_id}/records/{record_id}": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useRecordMutations.ts"
+    },
+    "DELETE /views/{view_id}": { "state": "implemented", "ref": "apps/web/src/hooks/useViews.ts" },
     "DELETE /views/{view_id}/sharing/tokens/{token_id}": { "state": "planned", "ref": "未排期" },
     "DELETE /widgets/{widget_id}": { "state": "planned", "ref": "未排期" },
     "DELETE /workflows/{workflow_id}": { "state": "planned", "ref": "未排期" },
@@ -81,14 +87,23 @@
     },
     "GET /tables/{table_id}/records/{record_id}": { "state": "planned", "ref": "未排期" },
     "GET /tables/{table_id}/records:search": { "state": "planned", "ref": "未排期" },
-    "GET /tables/{table_id}/views": { "state": "planned", "ref": "未排期" },
+    "GET /tables/{table_id}/views": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useViews.ts"
+    },
     "GET /tenants": { "state": "planned", "ref": "未排期" },
     "GET /tenants/{tenant_id}": { "state": "planned", "ref": "未排期" },
     "GET /users": { "state": "planned", "ref": "未排期" },
     "GET /users/{user_id}": { "state": "planned", "ref": "未排期" },
-    "GET /views/{view_id}": { "state": "planned", "ref": "未排期" },
+    "GET /views/{view_id}": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useFieldMutations.ts"
+    },
     "GET /views/{view_id}/form": { "state": "planned", "ref": "未排期" },
-    "GET /views/{view_id}/records": { "state": "planned", "ref": "未排期" },
+    "GET /views/{view_id}/records": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useRecords.ts"
+    },
     "GET /views/{view_id}/sharing": { "state": "planned", "ref": "未排期" },
     "GET /widgets/{widget_id}/data": { "state": "planned", "ref": "未排期" },
     "GET /workflows/{workflow_id}": { "state": "planned", "ref": "未排期" },
@@ -102,14 +117,17 @@
     "PATCH /pages/{page_id}": { "state": "planned", "ref": "未排期" },
     "PATCH /pages/{page_id}/sharing": { "state": "planned", "ref": "未排期" },
     "PATCH /tables/{table_id}": { "state": "planned", "ref": "未排期" },
-    "PATCH /tables/{table_id}/fields/{field_id}": { "state": "planned", "ref": "未排期" },
+    "PATCH /tables/{table_id}/fields/{field_id}": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useFieldMutations.ts"
+    },
     "PATCH /tables/{table_id}/records/{record_id}": {
       "state": "implemented",
       "ref": "apps/web/src/hooks/useCellWrite.ts"
     },
     "PATCH /tenants/{tenant_id}": { "state": "planned", "ref": "未排期" },
     "PATCH /users/{user_id}": { "state": "planned", "ref": "未排期" },
-    "PATCH /views/{view_id}": { "state": "planned", "ref": "未排期" },
+    "PATCH /views/{view_id}": { "state": "implemented", "ref": "apps/web/src/hooks/useViews.ts" },
     "PATCH /views/{view_id}/form": { "state": "planned", "ref": "未排期" },
     "PATCH /views/{view_id}/sharing": { "state": "planned", "ref": "未排期" },
     "PATCH /widgets/{widget_id}": { "state": "planned", "ref": "未排期" },
@@ -123,14 +141,17 @@
     "POST /admin/extensions": { "state": "planned", "ref": "未排期" },
     "POST /admin/search:reindex": { "state": "planned", "ref": "未排期" },
     "POST /api-keys": { "state": "planned", "ref": "未排期" },
-    "POST /apps": { "state": "planned", "ref": "未排期" },
+    "POST /apps": { "state": "implemented", "ref": "apps/web/src/hooks/useWorkspaceMutations.ts" },
     "POST /apps/{app_id}/ai:ask": { "state": "planned", "ref": "未排期" },
     "POST /apps/{app_id}/dashboards": { "state": "planned", "ref": "未排期" },
     "POST /apps/{app_id}/pages": { "state": "planned", "ref": "未排期" },
     "POST /apps/{app_id}/restore": { "state": "planned", "ref": "未排期" },
     "POST /apps/{app_id}/role-bindings": { "state": "planned", "ref": "未排期" },
     "POST /apps/{app_id}/roles": { "state": "planned", "ref": "未排期" },
-    "POST /apps/{app_id}/tables": { "state": "planned", "ref": "未排期" },
+    "POST /apps/{app_id}/tables": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useWorkspaceMutations.ts"
+    },
     "POST /apps/{app_id}/workflows": { "state": "planned", "ref": "未排期" },
     "POST /auth/login": { "state": "implemented", "ref": "apps/web/src/hooks/useSession.ts" },
     "POST /auth/logout": { "state": "implemented", "ref": "apps/web/src/hooks/useSession.ts" },
@@ -152,21 +173,42 @@
     "POST /runs/{run_id}/retry": { "state": "planned", "ref": "未排期" },
     "POST /tables/{table_id}/ai:run": { "state": "planned", "ref": "未排期" },
     "POST /tables/{table_id}/exports": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/fields": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/fields/reorder": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/fields/{field_id}/restore": { "state": "planned", "ref": "未排期" },
+    "POST /tables/{table_id}/fields": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useFieldMutations.ts"
+    },
+    "POST /tables/{table_id}/fields/reorder": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useFieldMutations.ts"
+    },
+    "POST /tables/{table_id}/fields/{field_id}/restore": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useFieldMutations.ts"
+    },
     "POST /tables/{table_id}/history:restore": { "state": "planned", "ref": "未排期" },
     "POST /tables/{table_id}/imports": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/records": { "state": "planned", "ref": "未排期" },
+    "POST /tables/{table_id}/records": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useRecordMutations.ts"
+    },
     "POST /tables/{table_id}/records/{record_id}/restore": { "state": "planned", "ref": "未排期" },
     "POST /tables/{table_id}/records:aggregate": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/records:batchCreate": { "state": "planned", "ref": "未排期" },
+    "POST /tables/{table_id}/records:batchCreate": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/usePasteWrite.ts"
+    },
     "POST /tables/{table_id}/records:batchDelete": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/records:batchUpdate": { "state": "planned", "ref": "未排期" },
+    "POST /tables/{table_id}/records:batchUpdate": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/usePasteWrite.ts"
+    },
     "POST /tables/{table_id}/records:query": { "state": "planned", "ref": "未排期" },
     "POST /tables/{table_id}/records:validate": { "state": "planned", "ref": "未排期" },
     "POST /tables/{table_id}/restore": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/views": { "state": "planned", "ref": "未排期" },
+    "POST /tables/{table_id}/views": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useViews.ts"
+    },
     "POST /tenants": { "state": "planned", "ref": "未排期" },
     "POST /users": { "state": "planned", "ref": "未排期" },
     "POST /users/{user_id}/password-reset": { "state": "planned", "ref": "未排期" },
