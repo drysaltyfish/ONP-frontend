@@ -91,6 +91,8 @@ describe("粘贴矩阵 → 写入计划", () => {
     expect(output.creates).toEqual([]);
     expect(output.failures).toEqual([]);
     expect(output.skipped).toEqual([]);
+    // 服务端失败只回字段 id：计划里带一份名称，结果面板才说得出「哪一列」。
+    expect(output.fieldNames).toEqual({ title: "标题", amount: "金额" });
   });
 
   it("锚点列决定起始字段：从锚点那一列往后铺，不回到第 1 列", () => {
