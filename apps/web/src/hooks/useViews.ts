@@ -177,7 +177,7 @@ export function useViews(tableId: string): ViewsState {
     async (viewId: string, patch: ViewConfigPatch): Promise<boolean> => {
       const key = viewsKey(tableId);
       const snapshot = queryClient.getQueryData<ViewsResponse>(key);
-      const target = snapshot?.items.find((view) => view.id === viewId);
+      const target = snapshot?.items?.find((view) => view.id === viewId);
       const version = target?.version;
       setMutating(true);
       setConfigConflict(null);
@@ -186,7 +186,7 @@ export function useViews(tableId: string): ViewsState {
       if (snapshot !== undefined) {
         queryClient.setQueryData<ViewsResponse>(key, {
           ...snapshot,
-          items: snapshot.items.map((view) =>
+          items: (snapshot.items ?? []).map((view) =>
             view.id === viewId ? withConfigPatch(view, patch) : view,
           ),
         });
@@ -208,7 +208,9 @@ export function useViews(tableId: string): ViewsState {
               ? previous
               : {
                   ...previous,
-                  items: previous.items.map((view) => (view.id === viewId ? updated : view)),
+                  items: (previous.items ?? []).map((view) =>
+                    view.id === viewId ? updated : view,
+                  ),
                 },
           );
         }

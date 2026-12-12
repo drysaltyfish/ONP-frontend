@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { useViews } from "@/hooks/useViews";
 import { type ApiTransport, TransportProvider } from "@/hooks/transport";
 import { ApiError, type ApiFetchOptions } from "@/lib/api";
+import type { Filter } from "@/lib/contract";
 
 interface Call {
   path: string;
@@ -97,7 +98,7 @@ function setup(options: Options = {}) {
   };
 }
 
-const FILTER = {
+const FILTER: Filter = {
   and: [{ field: "f-text", op: "contains", value: "张" }],
 };
 
