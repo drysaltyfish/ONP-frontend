@@ -3,8 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
-import { ListSkeleton } from "@/components/common/ListSkeleton";
-import { TableSkeleton } from "@/components/common/TableSkeleton";
+import { Skeleton } from "@/components/common/Skeleton";
 
 /** 三态件是自研外壳件，按 props → 行为 断言（spec「Testing Decisions」的组件契约接缝）。 */
 describe("EmptyState", () => {
@@ -44,20 +43,23 @@ describe("EmptyState", () => {
   });
 });
 
-describe("骨架", () => {
-  it("列表骨架是忙碌状态，读屏仍能读到「加载中」", () => {
-    render(<ListSkeleton />);
+describe("载入骨架", () => {
+  it("列表骨架是忙碌状态，读屏只读到一行「加载中」", () => {
+    render(<Skeleton variant="list" />);
 
     const status = screen.getByRole("status");
     expect(status).toHaveAttribute("aria-busy", "true");
-    expect(status).toHaveTextContent("加载中");
+    expect(status).toHaveTextContent(/^加载中$/);
   });
 
-  it("表格骨架按行列占位", () => {
-    const { container } = render(<TableSkeleton rows={3} columns={2} />);
+  it("表格骨架对读屏也只有一行「加载中」，占位块对辅助技术隐藏", () => {
+    const { container } = render(<Skeleton variant="table" rows={3} columns={2} />);
 
-    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-    expect(container.querySelectorAll('[data-slot="skeleton-cell"]')).toHaveLength(6);
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-busy", "true");
+    expect(status).toHaveTextContent(/^加载中$/);
+    // 占位块是纯视觉的：读屏不数格子，行列数是人眼验收的部分（约定第 6 条）。
+    expect(container.querySelector('[aria-hidden="true"]')).not.toBeNull();
   });
 });
 

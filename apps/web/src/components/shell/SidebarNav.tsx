@@ -12,10 +12,6 @@ export interface ShellNavItem {
 }
 
 export interface SidebarNavProps {
-  /** 窄屏开关通过 aria-controls 指向它，所以 id 由外壳给。 */
-  id: string;
-  /** 窄屏收起时不卸载，只隐藏：aria-controls 必须始终指向存在的元素。 */
-  visible: boolean;
   apps: ShellNavItem[];
   /** 当前页所在的应用（进入某张表后才有值）：用于祖先标记，不占 aria-current。 */
   ancestorAppId: string | null;
@@ -48,8 +44,6 @@ function appClass(isActive: boolean, ancestor: boolean): string {
  * 纯展示：数据与事件都由外壳给（约定第 1 条）。
  */
 export function SidebarNav({
-  id,
-  visible,
   apps,
   ancestorAppId,
   expandedAppId,
@@ -62,9 +56,7 @@ export function SidebarNav({
 
   return (
     <nav
-      id={id}
       aria-label="应用与数据表"
-      hidden={!visible}
       className="w-56 shrink-0 overflow-y-auto border-r border-border bg-surface-muted px-2 py-3"
     >
       <h2 className="px-2 pb-1 text-xs font-medium text-muted-foreground">应用</h2>

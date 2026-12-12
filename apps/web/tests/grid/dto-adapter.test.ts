@@ -20,7 +20,7 @@ describe("字段映射", () => {
         { id: "due", name: "截止日期", type: "date", position: 3 },
       ],
       [],
-      {},
+      { readOnlyReason: null },
     );
 
     expect(model.fields).toEqual([
@@ -43,7 +43,7 @@ describe("字段映射", () => {
         { id: "total", name: "公式", type: "formula" },
       ],
       [],
-      {},
+      { readOnlyReason: null },
     );
 
     expect(model.fields[0]?.readOnlyReason).toBeUndefined();
@@ -57,7 +57,7 @@ describe("字段映射", () => {
         { id: "salary", name: "薪资", type: "number", position: 2 },
       ],
       [{ id: "rec-1", data: { title: "第一条" }, fields_omitted: ["salary"], version: 3 }],
-      {},
+      { readOnlyReason: null },
     );
 
     expect(model.fields.map((field) => field.id)).toEqual(["title"]);
@@ -86,7 +86,7 @@ describe("记录映射", () => {
           },
         },
       ],
-      {},
+      { readOnlyReason: null },
     );
 
     expect(model.records).toEqual([
@@ -105,7 +105,7 @@ describe("记录映射", () => {
         { id: "rec-1", version: 3, data: { title: "第一条" } },
         { id: "rec-2", data: { title: "第二条" } },
       ],
-      {},
+      { readOnlyReason: null },
     );
 
     expect(model.versions.get("rec-1")).toBe(3);
@@ -118,7 +118,7 @@ describe("只读原因", () => {
     const model = toViewModel(
       [{ id: "title", name: "标题", type: "text" }],
       [{ id: "rec-1", data: { title: "第一条" } }],
-      {},
+      { readOnlyReason: null },
     );
 
     expect(model.fields[0]?.readOnlyReason).toBeUndefined();

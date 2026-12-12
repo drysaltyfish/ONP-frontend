@@ -3,7 +3,7 @@ import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
-import { TableSkeleton } from "@/components/common/TableSkeleton";
+import { Skeleton } from "@/components/common/Skeleton";
 import { CellSheet } from "@/features/records/CellSheet";
 import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
@@ -128,7 +128,7 @@ export function RecordsView({
     });
   };
 
-  if (loading) return <TableSkeleton />;
+  if (loading) return <Skeleton variant="table" />;
 
   if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
 
