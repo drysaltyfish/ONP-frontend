@@ -206,6 +206,11 @@ describe("内置字段类型", () => {
     expect(fieldRegistry.get("text").convertibleTo).toEqual(["single_select", "multi_select"]);
     expect(fieldRegistry.get("single_select").convertibleTo).toEqual(["text"]);
     expect(fieldRegistry.get("date").convertibleTo).toEqual(["text"]);
+    // 后端 fieldtype.Conversions：数字、多选、复选框只回文本；人员 / 电话 / 网址 / 自动编号没有转换方向。
+    expect(fieldRegistry.get("number").convertibleTo).toEqual(["text"]);
+    expect(fieldRegistry.get("multi_select").convertibleTo).toEqual(["text"]);
+    expect(fieldRegistry.get("checkbox").convertibleTo).toEqual(["text"]);
+    expect(fieldRegistry.get("user").convertibleTo).toEqual([]);
   });
 });
 const FIELD_TYPES = [
