@@ -4,6 +4,7 @@ import {
   CREATABLE_FIELD_TYPES,
   describeCreateError,
   MAX_NAME_LENGTH,
+  parseOptionNames,
   validateInitialFields,
   validateName,
 } from "@/features/workspace/createForm";
@@ -12,10 +13,12 @@ import { ApiError } from "@/lib/api";
 describe("建应用与建表的表单规则", () => {
   it("可建类型只列建表时真能建出来的类型", () => {
     // 后端 docs/data-model.md：4 个系统字段随建表自动生成，客户端建是 422 field.readonly；
-    // 单选/多选建表时要求至少一个选项（选项编辑属票 10），link 需要 target_table_id。
+    // 单选 / 多选要求至少一个选项，建表入口带选项编辑器（票 m2-frontend-10）；link 需要 target_table_id。
     expect(CREATABLE_FIELD_TYPES.map((option) => option.value)).toEqual([
       "text",
       "number",
+      "single_select",
+      "multi_select",
       "date",
       "checkbox",
       "user",
@@ -24,6 +27,29 @@ describe("建应用与建表的表单规则", () => {
       "auto_number",
     ]);
     expect(CREATABLE_FIELD_TYPES[0]?.label).toBe("文本");
+    expect(CREATABLE_FIELD_TYPES[2]?.label).toBe("单选");
+  });
+
+  it("选项文本按顿号 / 逗号 / 分号 / 换行拆开，丢掉空项", () => {
+    expect(parseOptionNames("待开始、已完成")).toEqual(["待开始", "已完成"]);
+    expect(parseOptionNames(" 甲, 乙； 丙\n丁 ")).toEqual(["甲", "乙", "丙", "丁"]);
+    expect(parseOptionNames("   ")).toEqual([]);
+  });
+
+  it("初始字段的单选 / 多选必须带选项且选项不重名", () => {
+    expect(validateInitialFields([{ name: "状态", type: "single_select", options: [] }])).toBe(
+      "初始字段 1 是单选或多选，至少需要一个选项",
+    );
+    expect(
+      validateInitialFields([
+        { name: "状态", type: "multi_select", options: ["待开始", " 待开始 "] },
+      ]),
+    ).toBe("初始字段 1 的选项重名");
+    expect(
+      validateInitialFields([
+        { name: "状态", type: "single_select", options: ["待开始", "已完成"] },
+      ]),
+    ).toBeNull();
   });
 
   it("名称必填且不超过后端上限", () => {

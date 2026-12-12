@@ -469,7 +469,7 @@ const NUMBER_FIELD: FieldRegistration = {
   editControl: "number",
   editable: true,
   filterOperators: NUMBER_OPERATORS,
-  convertibleTo: [],
+  convertibleTo: ["text"],
 };
 
 /**
@@ -503,7 +503,7 @@ const MULTI_SELECT_FIELD: FieldRegistration = {
   editControl: "multi_option",
   editable: true,
   filterOperators: MULTI_SELECT_OPERATORS,
-  convertibleTo: [],
+  convertibleTo: ["text"],
 };
 
 /**
@@ -534,7 +534,7 @@ const CHECKBOX_FIELD: FieldRegistration = {
   editControl: "checkbox",
   editable: true,
   filterOperators: OPTION_OPERATORS,
-  convertibleTo: [],
+  convertibleTo: ["text"],
 };
 
 const USER_FIELD = userRegistration("user", PENDING_EDITOR_REASON, USER_OPERATORS);

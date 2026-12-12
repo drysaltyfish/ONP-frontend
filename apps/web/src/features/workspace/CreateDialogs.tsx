@@ -8,6 +8,7 @@ import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui
 import { Label } from "@/components/ui/label";
 import {
   CREATABLE_FIELD_TYPES,
+  parseOptionNames,
   validateInitialFields,
   validateName,
   type CreatableFieldType,
@@ -135,11 +136,17 @@ export function CreateAppDialog({ open, onOpenChange, onSubmit }: CreateAppDialo
 export interface CreateTableFieldDraft {
   name: string;
   type: CreatableFieldType;
+  /** 单选 / 多选的选项文本（顿号分隔）；其它类型忽略。 */
+  optionsText: string;
 }
 
 export interface CreateTableDraft {
   name: string;
-  fields: CreateTableFieldDraft[];
+  fields: {
+    name: string;
+    type: CreatableFieldType;
+    options?: { name: string }[];
+  }[];
 }
 
 export interface CreateTableDialogProps {
@@ -181,7 +188,13 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
       setError({ title: nameError, detail: null });
       return;
     }
-    const fieldError = validateInitialFields(fields);
+    const fieldError = validateInitialFields(
+      fields.map((field) => ({
+        name: field.name,
+        type: field.type,
+        options: parseOptionNames(field.optionsText),
+      })),
+    );
     if (fieldError !== null) {
       setError({ title: fieldError, detail: null });
       return;
@@ -190,7 +203,15 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
     setError(null);
     const failure = await onSubmit({
       name: name.trim(),
-      fields: fields.map((field) => ({ name: field.name.trim(), type: field.type })),
+      fields: fields.map((field) => {
+        const draft = { name: field.name.trim(), type: field.type };
+        if (field.type !== "single_select" && field.type !== "multi_select") return draft;
+        // 后端要求单选 / 多选至少一个选项，选项 id 由服务端生成，这里只交名称。
+        return {
+          ...draft,
+          options: parseOptionNames(field.optionsText).map((option) => ({ name: option })),
+        };
+      }),
     });
     setPending(false);
     if (failure !== null) setError(failure);
@@ -221,6 +242,8 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
         {fields.map((field, index) => {
           const rowNameId = fieldIdBase + "-" + index + "-name";
           const rowTypeId = fieldIdBase + "-" + index + "-type";
+          const rowOptionsId = fieldIdBase + "-" + index + "-options";
+          const takesOptions = field.type === "single_select" || field.type === "multi_select";
           return (
             <fieldset
               key={index}
@@ -254,6 +277,19 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
                   ))}
                 </select>
               </div>
+              {takesOptions ? (
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Label htmlFor={rowOptionsId}>选项</Label>
+                  <input
+                    id={rowOptionsId}
+                    value={field.optionsText}
+                    autoComplete="off"
+                    placeholder="用顿号分隔"
+                    onChange={(event) => updateField(index, { optionsText: event.target.value })}
+                    className={controlClass}
+                  />
+                </div>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -273,7 +309,9 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
           variant="outline"
           size="sm"
           className="self-start"
-          onClick={() => setFields((current) => [...current, { name: "", type: "text" }])}
+          onClick={() =>
+            setFields((current) => [...current, { name: "", type: "text", optionsText: "" }])
+          }
         >
           添加初始字段
         </Button>
