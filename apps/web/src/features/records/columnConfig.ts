@@ -1,61 +1,12 @@
 /**
- * 列配置模型（票 m2-frontend-08）：config.fields 是列序、显隐与宽度的唯一权威。
+ * 列配置的编辑模型（票 m2-frontend-08）：config.fields 是列序、显隐与宽度的唯一权威。
  *
- * 这里只做「服务端配置 → 规范条目」与「条目 → 新条目」的纯变换，页面拿着它渲染并写回；
- * 不另存第二套列状态（spec「视图是配置的唯一权威」）。渲染侧的映射仍归 grid/adapters/view-model.ts，
- * 两处共用同一份 config.fields 语义：未列出的字段按表序追加、hidden 不出列、width 覆盖缺省。
+ * 「服务端配置 → 规范条目」的读法在 grid/adapters/view-model.ts（唯一实现），本模块只做
+ * 「条目 → 新条目」的纯变换，页面拿着它渲染并写回；不另存第二套列状态
+ * （spec「视图是配置的唯一权威」）。
  */
 import { clampColumnWidth } from "@/grid/columns";
-import type { CellViewField } from "@/grid/types";
-
-/** config.fields 的一条：字段 id、是否隐藏、列宽（像素）。 */
-export interface ColumnConfigEntry {
-  field: string;
-  hidden: boolean;
-  width?: number;
-}
-
-/** 本模块消费的配置子集：只读 fields 一节，其它小节与列无关。 */
-export interface ColumnConfigSource {
-  fields?: readonly {
-    field?: string;
-    hidden?: boolean;
-    width?: number;
-  }[];
-}
-
-/**
- * 服务端配置 → 规范条目：先按 config.fields 的顺序，未列出的字段按表序追加。
- *
- * 未列出的字段默认可见，与 layoutViewFields 同一条规则（后端字段重排会改写各视图的字段列表，
- * 未列出的只会是新增字段或降级遗留）。指向已删除字段的条目忽略，重复字段只认第一条。
- * 配置里的宽度原样保留：它可能超出网格的可拖范围，越界只影响拖动，不影响已保存的值。
- */
-export function columnConfigEntries(
-  fields: readonly CellViewField[],
-  config: ColumnConfigSource | null | undefined,
-): ColumnConfigEntry[] {
-  const byId = new Map(fields.map((field) => [field.id, field]));
-  const listed = new Set<string>();
-  const entries: ColumnConfigEntry[] = [];
-
-  for (const entry of config?.fields ?? []) {
-    const fieldId = entry.field;
-    if (fieldId === undefined || listed.has(fieldId) || !byId.has(fieldId)) continue;
-    listed.add(fieldId);
-    entries.push({
-      field: fieldId,
-      hidden: entry.hidden === true,
-      ...(entry.width === undefined ? {} : { width: entry.width }),
-    });
-  }
-
-  for (const field of fields) {
-    if (listed.has(field.id)) continue;
-    entries.push({ field: field.id, hidden: false });
-  }
-  return entries;
-}
+import type { ColumnConfigEntry } from "@/grid/adapters/view-model";
 
 /** 把拖动得到的像素宽度夹进网格的可拖范围：写回的永远是用户能拖出来的值。 */
 export function withColumnWidth(

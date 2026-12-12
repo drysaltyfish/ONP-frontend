@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  columnConfigEntries,
   columnPatch,
   hideColumn,
   moveColumn,
@@ -9,6 +8,7 @@ import {
   withColumnWidth,
 } from "@/features/records/columnConfig";
 import type { CellViewField } from "@/grid/types";
+import { columnConfigEntries } from "@/grid/adapters/view-model";
 
 // 列配置模型（票 m2-frontend-08）：config.fields 是显隐、顺序与宽度的唯一权威，
 // 页面只在这份模型上做「读 → 改 → 写回」，不另存一套列状态。
