@@ -59,6 +59,13 @@ export function useViews(tableId: string): ViewsState {
   );
   const views = useMemo(() => query.data?.items ?? [], [query.data]);
 
+  // 重试入口只重取列表，但上一次维护失败的原因要跟着清掉：同一行同时是重试按钮与错误提示，
+  // 留着旧原因会让人以为重试又失败了一次。
+  const reload = () => {
+    setMutationError(null);
+    query.reload();
+  };
+
   const gridViews = useMemo(
     () =>
       views.filter((view): view is GridView => view.type === GRID_TYPE && view.id !== undefined),
@@ -139,7 +146,7 @@ export function useViews(tableId: string): ViewsState {
     current,
     loading: query.loading,
     error: query.error,
-    reload: query.reload,
+    reload,
     select,
     createGridView,
     renameView,
