@@ -16,3 +16,11 @@
 7. **jsdom 没有布局，`autoFocus` 也不该用**：编辑态改用 ref + effect 聚焦，既避开 `jsx-a11y/no-autofocus`，也让「进入编辑」这个用户动作决定焦点。
 8. **pnpm 12 的 agent skills 要在配置里拒绝**：依赖可以在 `skills/` 下带 `SKILL.md`，install 后会提示 `pnpm approve`；不处理不等于安全，等于把「是否链接」留给了下一次交互。在 `pnpm-workspace.yaml` 的 `permissions.<pkg>.skills: false` 显式拒绝，理由写进 AGENTS.md。
 9. **测试里不要写「条件断言」**：`oxlint` 的 `vitest/no-conditional-expect` 会拦下 `try { … expect(…) } catch` 与 `if (…) expect(…)` 这类写法，`vitest/expect-expect` 又会认为「只在辅助函数里断言」的用例没有断言。做法是辅助函数只**捕获并返回**错误，断言写在用例里；事件断言用 `toMatchObject` 一次说清形状。
+
+## 组件底座
+
+10. **重新生成会覆盖手改**：`shadcn init` 直接替换了同名的 `components/ui/button.tsx`；`add` 对已存在的件默认打印 `Skipped 1 file`，带 `--overwrite` 时才覆盖。原因：CLI 以 registry 原文为目标内容，它比的是 registry 与磁盘，不是与你的改动。结论：`components/ui/**` 不手改，行为差异外包一层或重新生成后 `--diff` 比对（`docs/adr/0009`；探针 §3.2、§4.1）。
+11. **变量块不能回到 `styles/index.css`**：生成工具把 `:root` / `.dark` 变量写进 `src/styles/index.css`（仓库外探针里是 106–233 行），构建后 `--primary` 由蓝变灰、`--surface` 一类保留原值，整套主色丢失成混搭调色板；同一份文件还会让视觉 token 门禁报 62 处 `raw-color`。原因：同名变量同特异性、后写胜出，顺序由文件决定。结论：变量块只出现在 `tokens.css`，`index.css` 只留 `@import` 与基础层（`docs/adr/0009`、探针 §5.3/§8.1、`scripts/check-design-tokens.mjs`）。
+12. **CLI 非交互必须显式给预设与覆盖参数**：`init -t vite -b radix -y` 只打出 preset 菜单就退出，**EXIT=0 但一个文件都没生成**；`add` 遇到同名件不覆盖，只提示 `Skipped 1 file`。原因：`-y` 只跳过最终确认，preset 仍是必选项，stdin EOF 被当成「没选」；覆盖要 `-o` / `--overwrite`。结论：脚本化一律带 `-p <preset>`（或 `-d`）与 `-b radix`，覆盖生成物显式给 `-o`；退出码 0 不等于做了什么，用 `git status` 核对（探针 §3.1、§4.1）。
+13. **生成物与仓库的格式规则天然不一致**：22 个生成 `.tsx` 全部过不了 `.oxfmtrc` 的 `--check`，`input-group.tsx` 另有 4 条 jsx-a11y 错误；只想用 `input` 也会被传递依赖带进 `input-group`。原因：上游按自己的格式与结构分发，不随下游仓库规则走。结论：不逐行例外，三条门禁按 `**/components/ui/**` 整目录忽略；`components/` 其余部分与 `features/**` 不豁免（`docs/adr/0009` 的门禁表；探针 §6.3/§6.4）。
+
