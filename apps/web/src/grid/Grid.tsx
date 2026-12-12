@@ -7,6 +7,7 @@ import type { KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, Ref 
 
 import { writeAccess } from "./access";
 import { CellContent } from "./CellContent";
+import { CellEditor } from "./CellEditor";
 import {
   clampColumnWidth,
   DEFAULT_COLUMN_WIDTH,
@@ -17,8 +18,7 @@ import {
   stepColumnWidth,
 } from "./columns";
 import { DEFAULT_DENSITY, rowHeight, type GridDensity } from "./density";
-import { fieldRegistry } from "./fields/registry";
-import { formatDraftCell } from "./format";
+import { draftTextOf, FieldValueRejected, fieldRegistry } from "./fields/registry";
 import { moveSelection, type CellPosition } from "./selection";
 import {
   editingCell,
@@ -279,25 +279,49 @@ export function Grid({
       const record = records[next.row];
       const field = fields[next.col];
       if (record === undefined || field === undefined) return;
-      // 编辑入口由注册表声明：没有行内形态的字段不在网格里就地开编辑器。
-      if (fieldRegistry.get(field.type).editor !== "inline") return;
+      // 编辑入口由注册表声明：没有编辑形态的类型不在网格里就地开编辑器。
+      // 浮层入口（单选/多选）在桌面暂复用行内输入，窄屏走 CellSheet；桌面浮层留给后续票评估。
+      if (fieldRegistry.get(field.type).editor === "none") return;
       dispatch({ type: "focus", record, field });
       const step = dispatch({ type: "begin" });
       if (!isEditingSession(step.state)) return;
-      // 草稿初始值走文本投影：记录值是原始 JSON，输入框只接受字符串。
-      setDraft(formatDraftCell(record.values[field.id] ?? null));
+      // 草稿初始值走注册表的草稿投影：单选/多选回填选项名称，其余回填原始值。
+      setDraft(draftTextOf(field, record.values[field.id] ?? null));
     },
     [dispatch, fields, records],
   );
 
-  const commitEdit = useCallback(() => {
-    const field = session.field;
-    if (field === null) return;
-    // 草稿归一化成后端接受的原始形态（日期补零成 YYYY-MM-DD 等）后随意图提交。
-    const value = fieldRegistry.get(field.type).normalize(draft, field);
-    const step = dispatch({ type: "submit", value });
-    if (step.intent !== null) settle(step.intent);
-  }, [dispatch, draft, session.field, settle]);
+  /**
+   * 提交一份草稿：先经注册表归一化成后端接受的原始形态（数字去尾零、日期补零、多选去重…）。
+   * 归一化拒绝（例如单选填了不存在的选项名称）不提交，原因挂在这格的可读描述上，草稿留在编辑器里。
+   */
+  const commitDraft = useCallback(
+    (next: string) => {
+      const field = session.field;
+      if (field === null) return;
+      let value: unknown;
+      try {
+        value = fieldRegistry.get(field.type).normalize(next, field);
+      } catch (error) {
+        if (error instanceof FieldValueRejected) {
+          dispatch({ type: "reject", reason: error.message });
+          return;
+        }
+        throw error;
+      }
+      const step = dispatch({ type: "submit", value });
+      if (step.intent !== null) settle(step.intent);
+    },
+    [dispatch, session.field, settle],
+  );
+
+  const changeDraft = useCallback(
+    (next: string) => {
+      setDraft(next);
+      dispatch({ type: "input" });
+    },
+    [dispatch],
+  );
 
   const cancelEdit = useCallback(() => {
     dispatch({ type: "cancel" });
@@ -536,27 +560,15 @@ export function Grid({
                       </span>
                     )}
                     {isEditing || isSubmitting ? (
-                      <input
-                        ref={inputRef}
-                        aria-label={field.name + " 编辑"}
-                        className="w-full bg-surface px-1 text-cell text-foreground"
+                      <CellEditor
+                        field={field}
+                        control={fieldRegistry.get(field.type).editControl ?? "text"}
+                        draft={draft}
                         disabled={isSubmitting}
-                        value={draft}
-                        onChange={(event) => {
-                          setDraft(event.target.value);
-                          dispatch({ type: "input" });
-                        }}
-                        onBlur={commitEdit}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            commitEdit();
-                          }
-                          if (event.key === "Escape") {
-                            event.preventDefault();
-                            cancelEdit();
-                          }
-                        }}
+                        inputRef={inputRef}
+                        onChange={changeDraft}
+                        onCommit={commitDraft}
+                        onCancel={cancelEdit}
                       />
                     ) : (
                       <CellContent field={field} value={record.values[field.id] ?? null} />

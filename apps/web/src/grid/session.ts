@@ -109,7 +109,10 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
     }
     case "reject": {
       // 被拒后回到可编辑态：草稿留在编辑器里，用户修改后可以重试。
-      if (state.phase !== "submitting") return { state, intent: null };
+      // 本地归一化拒绝也走这条：用户看到的都是「这一格没提交，原因是…」，停在同一处改。
+      if (state.phase !== "submitting" && state.phase !== "editing") {
+        return { state, intent: null };
+      }
       return {
         state: { ...state, phase: "editing", rejection: command.reason },
         intent: null,
