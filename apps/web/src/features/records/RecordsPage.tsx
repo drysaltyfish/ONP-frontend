@@ -34,9 +34,6 @@ import { useRecords } from "@/hooks/useRecords";
 import { useViews } from "@/hooks/useViews";
 import { parsePasteMatrix, planPaste } from "@/lib/paste";
 
-// 导入要等后端能力（docs/backend-gaps.md）：当前只提示，不发请求。
-const IMPORT_HINT = "导入尚未接入后端";
-
 /**
  * 本地列宽的乐观层：字段 id → 像素，按网格（视图 id，没有视图时是表 id）打标。
  * 服务端视图配置里的 width 才是权威（票 m2-frontend-08）；这里只负责拖动过程中的即时反馈，
@@ -93,7 +90,6 @@ export function RecordsPage() {
   const [pasteReport, setPasteReport] = useState<PasteReport | null>(null);
   // 新建与删除的写入（票 m2-frontend-04）；403 降级与单格写入共用同一份会话记忆。
   const mutations = useRecordMutations(tableId);
-  const [emptyHint, setEmptyHint] = useState<string | null>(null);
   // 网格身份：换表与换视图都重挂，本地列宽覆盖与选区不跨网格残留（票 m2-frontend-06）。
   const gridKey = currentViewId ?? tableId;
   // 宽度与视口高度都归页面持有：网格只发变更事件、按传入高度定高（票 ui-foundation-07/08）。
@@ -382,8 +378,6 @@ export function RecordsPage() {
         primaryField={primaryField}
         onSubmitCreate={mutations.createRecord}
         onDeleteRecord={mutations.deleteRecord}
-        onImport={() => setEmptyHint(IMPORT_HINT)}
-        emptyHint={emptyHint}
         viewportHeight={viewportHeight}
         onColumnResize={onColumnResize}
         gridAreaRef={gridAreaRef}

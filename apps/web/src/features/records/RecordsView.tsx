@@ -76,9 +76,6 @@ export interface RecordsViewProps {
   onSubmitCreate: (values: Record<string, unknown>) => Promise<CreateRecordResult>;
   /** 删除一条记录：结果回给确认框，失败时弹层留在原地。 */
   onDeleteRecord: (recordId: string) => Promise<DeleteRecordResult>;
-  /** 导入入口（后端能力未就绪，页面只回提示）。 */
-  onImport: () => void;
-  emptyHint?: string | null;
   /** 粘贴入口（票 m2-frontend-05）：网格交出锚点与剪贴板文本，解析与写入在页面。 */
   onPaste: (paste: GridPaste) => void;
   /** 粘贴结果；null 表示没有结果可看，结果面板收起。 */
@@ -180,8 +177,6 @@ export function RecordsView({
   primaryField,
   onSubmitCreate,
   onDeleteRecord,
-  onImport,
-  emptyHint = null,
   onPaste,
   pasteReport,
   onClosePasteReport,
@@ -305,12 +300,7 @@ export function RecordsView({
   // 空表只留空态里的入口；只读降级后不再给新建入口（按钮状态只是提示，服务端仍是边界）。
   const createOpenEntry = () => setCreateOpen(true);
   const emptyActions =
-    readOnlyReason === null
-      ? [
-          { label: "新建记录", onSelect: createOpenEntry },
-          { label: "导入", onSelect: onImport },
-        ]
-      : [{ label: "导入", onSelect: onImport }];
+    readOnlyReason === null ? [{ label: "新建记录", onSelect: createOpenEntry }] : [];
   // 行尾入口：滚到最后一行时也够得着「新建记录」，不必回到工具栏。
   const createFooter =
     readOnlyReason === null ? (
@@ -328,7 +318,7 @@ export function RecordsView({
     content = <ErrorState message={error} onRetry={onRetry} />;
   } else if (empty) {
     // 空表不是空白页：给标题与入口（用户故事 4）。
-    content = <EmptyState title="没有记录" actions={emptyActions} hint={emptyHint} />;
+    content = <EmptyState title="没有记录" actions={emptyActions} />;
   } else {
     content = (
       <>
