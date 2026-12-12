@@ -115,11 +115,19 @@ export function formatTimestampCell(value: unknown): string {
   return typeof value === "string" ? formatDateTimeCell(value) : formatRawCell(value);
 }
 
+/**
+ * 字段声明的精度（契约里是 0–6 的整数）；没声明时返回 undefined。
+ * 显示要按后端默认值 0 补零，提交时不补零只舍入（票 m2-frontend-03），两种用途不能共用同一个默认值。
+ */
+export function declaredNumberPrecision(field: CellViewField): number | undefined {
+  const precision = field.property?.["precision"];
+  if (typeof precision !== "number" || !Number.isFinite(precision)) return undefined;
+  return Math.min(Math.max(Math.trunc(precision), 0), 6);
+}
+
 /** 数字字段精度：契约里是 0–6 的整数，认不出时按后端的默认值 0。 */
 export function numberPrecision(field: CellViewField): number {
-  const precision = field.property?.["precision"];
-  if (typeof precision !== "number" || !Number.isFinite(precision)) return 0;
-  return Math.min(Math.max(Math.trunc(precision), 0), 6);
+  return declaredNumberPrecision(field) ?? 0;
 }
 
 /**

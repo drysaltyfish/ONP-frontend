@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import {
   EMPTY_CELL_TEXT,
+  declaredNumberPrecision,
+  formatDraftCell,
   formatCheckboxCell,
   formatDateValue,
   formatLookupCell,
@@ -20,13 +22,19 @@ import type { CellViewField, FieldType } from "../types";
 /**
  * 字段类型注册表：字段类型的唯一分派点。
  *
- * 网格、表单与筛选都只问它「这个类型怎么渲染、怎么提交、能用哪些算子」，
+ * 网格、表单与筛选都只问它「这个类型怎么渲染、用什么控件编辑、怎么提交、能用哪些算子」，
  * 不在调用方 switch(type)。新增字段类型 = 新增一条注册，不改内核。
  * 纯函数模块：注册是数据 + 纯函数，没有副作用；默认注册表在模块加载时构建一次。
  */
 
 /** 编辑入口：行内输入、浮层（窄屏弹层、记录详情）、没有编辑形态。 */
 export type FieldEditorEntry = "inline" | "sheet" | "none";
+
+/**
+ * 行内编辑器用的 DOM 控件：控件形状属于网格，注册表只声明用哪一种。
+ * 复选框与文本类的交互不同（按空格切换而不是输入文本），因此单独一档。
+ */
+export type FieldEditControl = "text" | "number" | "tel" | "url" | "checkbox";
 
 /** 筛选算子：与后端 FilterLeaf.op 的词汇表一致，白名单按字段类型给。 */
 export type FieldFilterOperator =
@@ -52,10 +60,18 @@ export interface FieldRegistration {
   readonly render: (value: unknown, field: CellViewField) => ReactNode;
   /** 值 → 文本投影：复制、无障碍名称与搜索摘要用它。 */
   readonly toText: (value: unknown, field: CellViewField) => string;
-  /** 输入 → 提交值归一化：编辑器草稿是字符串，提交前收敛成后端接受的原始形态。 */
-  readonly normalize: (input: string, field: CellViewField) => unknown;
+  /**
+   * 输入 → 提交值归一化：草稿可能是文本（行内输入）或数组（浮层里的多选清单），
+   * 归一化把它收敛成后端接受的原始形态。收敛不了就抛 FieldValueRejected，调用方把原因显示给用户，
+   * 不静默提交服务端一定会拒的值。
+   */
+  readonly normalize: (input: unknown, field: CellViewField) => unknown;
+  /** 值 → 编辑器草稿的初始文本；缺省用原始值投影（文本、数字、日期都是原值）。 */
+  readonly toDraft?: (value: unknown, field: CellViewField) => string;
   /** 用哪种编辑入口；none 表示没有编辑形态。 */
   readonly editor: FieldEditorEntry;
+  /** 行内编辑器用哪种控件；可编辑类型必须声明。 */
+  readonly editControl?: FieldEditControl;
   /** 是否可编辑；与 editor 矛盾（none 却可编辑）的注册会被拒绝。 */
   readonly editable: boolean;
   /** 筛选算子白名单；服务端仍按自己的矩阵做最终校验（422 兜底）。 */
@@ -72,6 +88,17 @@ export interface FieldRegistry {
   has(type: FieldType): boolean;
   /** 已注册的类型，顺序与注册顺序一致。 */
   readonly types: readonly FieldType[];
+}
+
+/**
+ * 归一化拒绝：草稿收敛不成后端接受的形态（例如单选里填了一个不存在的选项名称）。
+ * 它不是异常路径而是用户输入错误：消息直接作为可读原因展示，草稿留在编辑器里等用户改。
+ */
+export class FieldValueRejected extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FieldValueRejected";
+  }
 }
 
 /** 空值的统一占位：注册表的每条渲染都经过这里，不让 undefined 漏到界面。 */
@@ -130,8 +157,7 @@ export const FALLBACK_FIELD_REGISTRATION: FieldRegistration = {
   convertibleTo: [],
   readOnlyReason: UNSUPPORTED_TYPE_REASON,
 };
-
-/** 还没有编辑入口的类型（票 m2-frontend-03 补编辑器）。 */
+/** 还没有编辑入口的类型（人员与关联选择器留给后续票）。 */
 const PENDING_EDITOR_REASON = UNSUPPORTED_TYPE_REASON;
 /** 服务端维护的系统字段不需要客户端编辑。 */
 const SYSTEM_FIELD_REASON = "系统字段由服务端维护：只读";
@@ -195,7 +221,7 @@ function relationRegistration(type: FieldType): FieldRegistration {
 
 /**
  * 结果暂不由前端解释的类型：显示原值文本投影 + 统一占位，原因写在注册上。
- * 公式在 M3 才上线、附件/位置/阶段/按钮未排期，先把只读呈现做对，避免新类型弄坏旧表。
+ * 公式在 M3 才上线、附件/位置/阶段/按钮未排期，先把只读呈现做对，避免新类型弄坏已有表。
  */
 function placeholderRegistration(type: FieldType): FieldRegistration {
   return readOnlyRegistration(
@@ -215,7 +241,8 @@ function selectText(value: unknown, field: CellViewField): string {
  * 日期输入归一化：接受 YYYY-MM-DD 与 YYYY/M/D，补零成后端接受的规范文本；
  * 认不出的输入原样提交，让服务端校验给出具体原因，而不是本地静默丢弃。
  */
-function normalizeDateInput(input: string): string {
+function normalizeDateInput(input: unknown): unknown {
+  if (typeof input !== "string") return input;
   const matched = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(input.trim());
   if (matched === null) return input;
   const year = matched[1];
@@ -225,12 +252,115 @@ function normalizeDateInput(input: string): string {
   return year + "-" + month.padStart(2, "0") + "-" + day.padStart(2, "0");
 }
 
+/** 十进制字面量：只认这种形态，其余原样提交，让服务端给出具体原因。 */
+const DECIMAL_LITERAL = /^-?\d+(?:\.\d+)?$/;
+
+/** 去掉小数部分的尾零；没有小数就原样返回。 */
+function trimTrailingZeros(text: string): string {
+  if (!text.includes(".")) return text;
+  return text.replace(/0+$/, "").replace(/\.$/, "");
+}
+
+/**
+ * 数字归一化（票 m2-frontend-03）：
+ * 空输入归一成 null——数字没有空串形态，null 才是「清空这一格」；
+ * 去尾零（12.50 → 12.5）；字段声明了精度就按精度舍入（12.567 → 12.57），但不补尾零；
+ * 认不出的输入原样提交，服务端会给出具体原因，不在本地静默丢用户输入。
+ */
+function normalizeNumberInput(input: unknown, field: CellViewField): unknown {
+  const text =
+    typeof input === "number" ? String(input) : typeof input === "string" ? input.trim() : "";
+  if (text === "") return null;
+  if (!DECIMAL_LITERAL.test(text)) return text;
+  const precision = declaredNumberPrecision(field);
+  if (precision === undefined) return trimTrailingZeros(text);
+  const rounded = Number(text);
+  return trimTrailingZeros(Number.isFinite(rounded) ? rounded.toFixed(precision) : text);
+}
+
+/** 草稿里的选项文本：ID 与名称都认，名称按大小写不敏感匹配（用户手输的是名称）。 */
+function optionIdOf(input: string, field: CellViewField): string | null {
+  const text = input.trim();
+  if (text === "") return null;
+  const byId = field.options.find((option) => option.id === text);
+  if (byId !== undefined) return byId.id;
+  const lowered = text.toLowerCase();
+  const byName = field.options.find((option) => option.name.trim().toLowerCase() === lowered);
+  return byName === undefined ? null : byName.id;
+}
+
+function unmatchedOption(text: string, field: CellViewField): FieldValueRejected {
+  return new FieldValueRejected("「" + text + "」不是「" + field.name + "」的选项");
+}
+
+/** 单选提交的是选项 ID：空值表示清空，匹配不到就拒绝，不把未知值静默提交给服务端。 */
+function normalizeSelectInput(input: unknown, field: CellViewField): unknown {
+  if (typeof input !== "string") return input ?? null;
+  if (input.trim() === "") return null;
+  const optionId = optionIdOf(input, field);
+  if (optionId === null) throw unmatchedOption(input.trim(), field);
+  return optionId;
+}
+
+/** 多选的草稿分隔符：顿号、逗号、分号、换行都算分隔（手输与粘贴都会出现）。 */
+const OPTION_SEPARATORS = /[、，,;；\n]+/;
+
+/** 多选提交去重后的选项 ID 数组；任意一项匹配不到就整条拒绝，并指出是哪一项。 */
+function normalizeMultiSelectInput(input: unknown, field: CellViewField): unknown {
+  const entries = Array.isArray(input)
+    ? input
+    : typeof input === "string"
+      ? input.split(OPTION_SEPARATORS)
+      : [];
+  const ids: string[] = [];
+  for (const entry of entries) {
+    if (typeof entry !== "string") continue;
+    const text = entry.trim();
+    if (text === "") continue;
+    const optionId = optionIdOf(text, field);
+    if (optionId === null) throw unmatchedOption(text, field);
+    if (!ids.includes(optionId)) ids.push(optionId);
+  }
+  return ids;
+}
+
+/** 复选框提交布尔；编辑器只会产出 "true"/"false" 或原生布尔。 */
+function normalizeCheckboxInput(input: unknown): boolean {
+  return input === true || input === "true";
+}
+
+/** 电话与网址原样提交，只修剪首尾空白。 */
+function normalizeTrimmedText(input: unknown): unknown {
+  if (typeof input !== "string") return input ?? null;
+  return input.trim();
+}
+
+/** 单选草稿回填选项名称：行内看到「待开始」而不是「o1」。 */
+function selectDraft(value: unknown, field: CellViewField): string {
+  if (typeof value !== "string" || value === "") return "";
+  const option = field.options.find((candidate) => candidate.id === value);
+  return option === undefined ? value : option.name;
+}
+
+/** 多选草稿回填名称列表（顿号分隔），与 normalize 的分隔符互相认得。 */
+function multiSelectDraft(value: unknown, field: CellViewField): string {
+  if (!Array.isArray(value)) return formatRawCell(value);
+  return value
+    .map((item) => (typeof item === "string" ? selectDraft(item, field) : formatRawCell(item)))
+    .join("、");
+}
+
+/** 复选框草稿是 "true"/"false" 文本：行内控件用同一套字符串草稿，归一化再转回布尔。 */
+function checkboxDraft(value: unknown): string {
+  return value === true ? "true" : "false";
+}
 const TEXT_FIELD: FieldRegistration = {
   type: "text",
   render: (value) => textNode(formatRawCell(value), "truncate"),
   toText: (value) => formatRawCell(value),
   normalize: (input) => input,
   editor: "inline",
+  editControl: "text",
   editable: true,
   filterOperators: [
     "eq",
@@ -245,68 +375,110 @@ const TEXT_FIELD: FieldRegistration = {
 };
 
 /** 数字值是去尾零的十进制字符串；显示按字段精度与千分位，值本身不在这里改写。 */
-const NUMBER_FIELD = readOnlyRegistration(
-  "number",
-  (value, field) => textNode(formatNumberCell(value, numberPrecision(field)), "tabular-nums"),
-  (value, field) => formatNumberCell(value, numberPrecision(field)),
-  PENDING_EDITOR_REASON,
-);
+const NUMBER_FIELD: FieldRegistration = {
+  type: "number",
+  render: (value, field) =>
+    textNode(formatNumberCell(value, numberPrecision(field)), "tabular-nums"),
+  toText: (value, field) => formatNumberCell(value, numberPrecision(field)),
+  normalize: normalizeNumberInput,
+  editor: "inline",
+  editControl: "number",
+  editable: true,
+  // 筛选算子白名单留到票 m2-frontend-07 按后端的类型矩阵补齐。
+  filterOperators: [],
+  convertibleTo: [],
+};
 
+/**
+ * 单选：存的是选项 ID，草稿可以是名称或 ID（用户手输名称），归一化换回 ID。
+ * 浮层入口——窄屏由 CellSheet 给出选项清单；桌面暂复用行内输入，见票 m2-frontend-03 的报告。
+ */
 const SINGLE_SELECT_FIELD: FieldRegistration = {
   type: "single_select",
   render: (value, field) => textNode(selectText(value, field)),
   toText: (value, field) => selectText(value, field),
-  // 单选提交的是选项 ID：草稿是字符串，原样提交；把名称翻回 ID 属于选项编辑器的职责。
-  normalize: (input) => input,
-  editor: "inline",
+  normalize: normalizeSelectInput,
+  toDraft: selectDraft,
+  editor: "sheet",
+  editControl: "text",
   editable: true,
   filterOperators: ["eq", "neq", "is_empty", "is_not_empty"],
   convertibleTo: ["text"],
 };
 
-/** 多选值是选项 ID 数组；显示成名称列表，未知 ID 逐项标记。 */
-const MULTI_SELECT_FIELD = readOnlyRegistration(
-  "multi_select",
-  (value, field) => textNode(formatMultiSelectCell(value, field), "truncate"),
-  (value, field) => formatMultiSelectCell(value, field),
-  PENDING_EDITOR_REASON,
-);
+/**
+ * 多选值是选项 ID 数组；显示成名称列表，未知 ID 逐项标记。
+ * 浮层入口与单选相同；草稿既可以是数组（浮层清单），也可以是分隔文本（行内输入）。
+ */
+const MULTI_SELECT_FIELD: FieldRegistration = {
+  type: "multi_select",
+  render: (value, field) => textNode(formatMultiSelectCell(value, field), "truncate"),
+  toText: (value, field) => formatMultiSelectCell(value, field),
+  normalize: normalizeMultiSelectInput,
+  toDraft: multiSelectDraft,
+  editor: "sheet",
+  editControl: "text",
+  editable: true,
+  filterOperators: [],
+  convertibleTo: [],
+};
 
 /**
  * 日期值一律是规范文本（YYYY-MM-DD 或 UTC YYYY-MM-DDTHH:MM:SSZ）。
  * 带时间的值显示时间，字段声明了 datetime 或时区时按声明显示，不静默丢掉时间。
+ * 行内仍是文本控件：原生日期控件会吞掉 datetime 字段的时间部分。
  */
 const DATE_FIELD: FieldRegistration = {
   type: "date",
   render: (value, field) => textNode(formatDateValue(value, field), "tabular-nums"),
   toText: (value, field) => formatDateValue(value, field),
-  normalize: (input) => normalizeDateInput(input),
+  normalize: normalizeDateInput,
   editor: "inline",
+  editControl: "text",
   editable: true,
   filterOperators: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
   convertibleTo: ["text"],
 };
 
-const CHECKBOX_FIELD = readOnlyRegistration(
-  "checkbox",
-  (value) => textNode(formatCheckboxCell(value)),
-  (value) => formatCheckboxCell(value),
-  PENDING_EDITOR_REASON,
-);
+/** 复选框：行内是原生复选框控件，单击即切换并提交布尔值。 */
+const CHECKBOX_FIELD: FieldRegistration = {
+  type: "checkbox",
+  render: (value) => textNode(formatCheckboxCell(value)),
+  toText: (value) => formatCheckboxCell(value),
+  normalize: normalizeCheckboxInput,
+  toDraft: checkboxDraft,
+  editor: "inline",
+  editControl: "checkbox",
+  editable: true,
+  filterOperators: [],
+  convertibleTo: [],
+};
 
 const USER_FIELD = userRegistration("user", PENDING_EDITOR_REASON);
-const PHONE_FIELD = readOnlyRegistration(
-  "phone",
-  (value) => textNode(formatRawCell(value), "truncate"),
-  (value) => formatRawCell(value),
-  PENDING_EDITOR_REASON,
-);
-const URL_FIELD = readOnlyRegistration(
-  "url",
-  (value) => textNode(formatRawCell(value), "truncate"),
-  (value) => formatRawCell(value),
-  PENDING_EDITOR_REASON,
-);
+
+const PHONE_FIELD: FieldRegistration = {
+  type: "phone",
+  render: (value) => textNode(formatRawCell(value), "truncate"),
+  toText: (value) => formatRawCell(value),
+  normalize: normalizeTrimmedText,
+  editor: "inline",
+  editControl: "tel",
+  editable: true,
+  filterOperators: [],
+  convertibleTo: [],
+};
+
+const URL_FIELD: FieldRegistration = {
+  type: "url",
+  render: (value) => textNode(formatRawCell(value), "truncate"),
+  toText: (value) => formatRawCell(value),
+  normalize: normalizeTrimmedText,
+  editor: "inline",
+  editControl: "url",
+  editable: true,
+  filterOperators: [],
+  convertibleTo: [],
+};
 
 /** 自动编号是服务端分配的整数，显示成不带小数的数字。 */
 const AUTO_NUMBER_FIELD = readOnlyRegistration(
@@ -338,7 +510,7 @@ const STAGE_FIELD = placeholderRegistration("stage");
 const BUTTON_FIELD = placeholderRegistration("button");
 
 /**
- * 从注册列表构建注册表：重复类型与矛盾声明直接报错，
+ * 从注册列表构建注册表：重复类型、矛盾声明与缺控件的注册直接报错，
  * 让「新类型只注册一处」这条约束在开发期就失效，而不是等到运行时随机覆盖。
  */
 export function createFieldRegistry(registrations: readonly FieldRegistration[]): FieldRegistry {
@@ -351,6 +523,10 @@ export function createFieldRegistry(registrations: readonly FieldRegistration[])
     if (registration.editor === "none" && registration.editable) {
       throw new Error("字段类型声明矛盾：" + registration.type);
     }
+    // 可编辑却没有控件会退化成「双击后没有输入框」，在构建注册表时就拦下。
+    if (registration.editable && registration.editControl === undefined) {
+      throw new Error("字段类型缺少行内编辑控件：" + registration.type);
+    }
     byType.set(registration.type, registration);
   }
   return {
@@ -361,9 +537,9 @@ export function createFieldRegistry(registrations: readonly FieldRegistration[])
 }
 
 /**
- * 默认注册表：契约里 22 种字段类型各有一条只读渲染。
- * 目前只有 text / single_select / date 有编辑入口，其余是只读并带原因（编辑入口由票 m2-frontend-03 补）；
- * 未知类型仍走兜底注册，新类型上线不会弄坏旧表。
+ * 默认注册表：契约里 22 种字段类型各有一条注册。
+ * 八类可编辑（文本、数字、单选、多选、日期、复选框、电话、网址），其余只读并带原因；
+ * 未知类型仍走兜底注册，新类型上线不会弄坏已有表。
  */
 export const fieldRegistry: FieldRegistry = createFieldRegistry([
   TEXT_FIELD,
@@ -389,6 +565,15 @@ export const fieldRegistry: FieldRegistry = createFieldRegistry([
   STAGE_FIELD,
   BUTTON_FIELD,
 ]);
+
+/**
+ * 编辑器草稿的初始文本：注册表声明了 toDraft 就用它（单选/多选回填名称而不是 ID），
+ * 否则用原始值投影。网格行内输入与窄屏弹层共用这一条，草稿形状只有一份定义。
+ */
+export function draftTextOf(field: CellViewField, value: unknown): string {
+  const registration = fieldRegistry.get(field.type);
+  return registration.toDraft?.(value, field) ?? formatDraftCell(value);
+}
 
 /** 不可编辑类型的只读原因；可编辑类型返回 undefined。DTO adapter 用它填字段级原因。 */
 export function typeReadOnlyReason(type: FieldType): string | undefined {

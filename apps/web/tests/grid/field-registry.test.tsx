@@ -70,6 +70,7 @@ function registration(type: string, overrides: Partial<FieldRegistration> = {}):
     toText: (value) => String(value ?? ""),
     normalize: (input) => input,
     editor: "inline",
+    editControl: "text",
     editable: true,
     filterOperators: ["eq"],
     convertibleTo: [],
@@ -108,10 +109,17 @@ describe("字段注册表", () => {
 });
 
 describe("内置字段类型", () => {
-  it("三类字段都可编辑且用行内入口，没有只读原因", () => {
-    for (const field of [textField, selectField, dateField]) {
+  it("文本与日期用行内入口，单选与多选留给浮层入口", () => {
+    for (const field of [textField, dateField]) {
       const found = fieldRegistry.get(field.type);
       expect(found.editor).toBe("inline");
+      expect(found.editable).toBe(true);
+      expect(found.readOnlyReason).toBeUndefined();
+    }
+    // 票 m2-frontend-03：选项类字段的编辑形态是浮层（窄屏弹层给选项清单）。
+    for (const field of [selectField, multiSelectField]) {
+      const found = fieldRegistry.get(field.type);
+      expect(found.editor).toBe("sheet");
       expect(found.editable).toBe(true);
       expect(found.readOnlyReason).toBeUndefined();
     }
@@ -344,12 +352,7 @@ describe("字段只读渲染", () => {
 
   it("没有编辑形态的类型都给出可读的只读原因", () => {
     for (const type of [
-      "number",
-      "multi_select",
-      "checkbox",
       "user",
-      "phone",
-      "url",
       "auto_number",
       "created_time",
       "created_by",
