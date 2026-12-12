@@ -73,10 +73,6 @@ function visibleEntries(entries: readonly ColumnConfigEntry[]): ColumnConfigEntr
   return entries.filter((entry) => !entry.hidden);
 }
 
-export function visibleColumnIds(entries: readonly ColumnConfigEntry[]): string[] {
-  return visibleEntries(entries).map((entry) => entry.field);
-}
-
 /**
  * 隐藏一列。已经隐藏、字段不存在、或隐藏后没有可见列时原样返回（引用不变），
  * 调用方据此跳过这次写回：无效操作不该发请求。
