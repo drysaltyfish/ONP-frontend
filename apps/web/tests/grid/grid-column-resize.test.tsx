@@ -135,6 +135,50 @@ describe("列宽拖拽", () => {
     expect(handle).toHaveAttribute("aria-valuenow", "216");
   });
 
+  it("pointercancel 之后拖动停止：指针再移动也不改宽度", () => {
+    const onResize = vi.fn<(fieldId: string, width: number) => void>();
+    render(<ControlledWidthGrid onResize={onResize} />);
+    const handle = handlesOf()[0]!;
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 200 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 240 });
+    expect(onResize).toHaveBeenLastCalledWith("title", 240);
+
+    // 系统手势打断（触屏滚动、指针被浏览器收回）：这次拖拽到此为止。
+    fireEvent.pointerCancel(handle, { pointerId: 1 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 320 });
+
+    expect(onResize).toHaveBeenCalledTimes(1);
+  });
+
+  it("拖拽结束后手柄仍然可聚焦，键盘可以接着调宽", () => {
+    render(<ControlledWidthGrid />);
+    const handle = handlesOf()[0]!;
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 200 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 240 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 240 });
+
+    expect(handle).toHaveFocus();
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(handle).toHaveAttribute("aria-valuenow", "256");
+  });
+
+  it("拖拽中卸载后不再响应指针移动（监听不留在 window 上）", () => {
+    const onResize = vi.fn<(fieldId: string, width: number) => void>();
+    const { unmount } = render(<ControlledWidthGrid onResize={onResize} />);
+    const handle = handlesOf()[0]!;
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 200 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 220 });
+    expect(onResize).toHaveBeenCalledTimes(1);
+
+    unmount();
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 400 });
+
+    expect(onResize).toHaveBeenCalledTimes(1);
+  });
+
   it("双击复位默认宽度", () => {
     render(<ControlledWidthGrid />);
     const handle = handlesOf()[0]!;

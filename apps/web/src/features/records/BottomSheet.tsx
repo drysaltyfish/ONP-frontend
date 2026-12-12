@@ -29,8 +29,11 @@ export function BottomSheet({
         aria-describedby={undefined}
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
+          // 没有回位目标时不拦默认行为：先 preventDefault 再 focus(null) 会把焦点丢在 body 上，
+          // 读屏与键盘用户从弹层出来后无处可去。有目标才接管回位。
+          if (returnFocusTo === null) return;
           event.preventDefault();
-          returnFocusTo?.focus();
+          returnFocusTo.focus();
         }}
         className="fixed bottom-0 left-0 top-auto flex w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 p-0"
       >

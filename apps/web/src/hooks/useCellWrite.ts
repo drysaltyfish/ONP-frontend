@@ -5,14 +5,21 @@
  * 返回值是网格接缝上的 CellCommitResult（grid/types.ts），失败原因回给编辑会话，草稿不丢。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { paths } from "@onp/api-types";
 
 import { useTransport } from "@/hooks/transport";
+import {
+  clearReadOnlyReasons,
+  readOnlyReasonOf,
+  rememberReadOnly,
+  subscribeReadOnlyReasons,
+} from "@/hooks/readOnlyCache";
 import type { CellCommitResult } from "@/grid/types";
 import { asApiError } from "@/lib/api";
 import type { RecordWrite } from "@/lib/contract";
 import { invalidateRecords } from "@/lib/queryKeys";
+import { onSessionEnded } from "@/lib/session";
 
 type RecordResponse =
   paths["/tables/{table_id}/records/{record_id}"]["patch"]["responses"][200]["content"]["application/json"];
@@ -27,7 +34,7 @@ export interface CellWriteState {
   conflict: string | null;
   readOnlyReason: string | null;
   error: string | null;
-  /** 每次冲突/失败事件递增：Toast 按事件序号去重，同一原因的第二次也要提示。 */
+  /** 每次冲突/失败/降级事件递增：Toast 按事件序号去重，同一原因的第二次也要提示。 */
   feedbackSeq: number;
   pending: boolean;
 }
@@ -36,10 +43,18 @@ export function useCellWrite(tableId: string): CellWriteState {
   const transport = useTransport();
   const queryClient = useQueryClient();
   const [conflict, setConflict] = useState<string | null>(null);
-  const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedbackSeq, setFeedbackSeq] = useState(0);
   const [pending, setPending] = useState(false);
+  // 降级记在本页会话里而不是组件 state：换表回来、换路由再回来都不该为同一张表再吃一次 403，
+  // 而一张表的 403 也不能漂到别的表上（hooks/readOnlyCache.ts）。
+  const readOnlyReason = useSyncExternalStore(
+    subscribeReadOnlyReasons,
+    useCallback(() => readOnlyReasonOf(tableId), [tableId]),
+  );
+
+  // 会话结束后换的是身份：上一个身份的降级不能继续压在这张表上。
+  useEffect(() => onSessionEnded(clearReadOnlyReasons), []);
 
   const writeCell = useCallback(
     async (
@@ -76,7 +91,10 @@ export function useCellWrite(tableId: string): CellWriteState {
           return { ok: false, reason: apiError.message };
         }
         if (apiError.status === 403) {
-          setReadOnlyReason(apiError.message);
+          // 降级同样是一次性事件：用户需要看到「这张表已转为只读」，
+          // 常驻的工具栏状态行只说明原因、不宣告后果（约定第 3 条）。
+          rememberReadOnly(tableId, apiError.message);
+          setFeedbackSeq((current) => current + 1);
           await invalidateRecords(queryClient, tableId);
           return { ok: false, reason: apiError.message };
         }
