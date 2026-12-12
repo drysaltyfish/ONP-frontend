@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -205,6 +206,32 @@ describe("RecordsView", () => {
     });
     // 一次性事件走 Toast；常驻状态行仍然在，两者不互相替代。
     expect(screen.getByRole("status")).toHaveTextContent(reason);
+  });
+
+  it("StrictMode 重放同一个事件序号时只能提示一次", async () => {
+    const reason = "字段不可写（服务端拒绝）";
+    const view = (feedbackSeq: number) => (
+      <StrictMode>
+        <RecordsView
+          {...props({
+            readOnlyReason: reason,
+            feedbackSeq,
+            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
+          })}
+        />
+        <Toaster theme="light" />
+      </StrictMode>
+    );
+
+    const { rerender } = render(view(1));
+    await waitFor(() => {
+      expect(screen.getAllByText("写入被拒绝：" + reason + "，本表已转为只读")).toHaveLength(1);
+    });
+
+    // 同一事件序号的再次渲染不是新事件：开发态的双次 effect 同理。
+    rerender(view(1));
+    expect(screen.getAllByText("写入被拒绝：" + reason + "，本表已转为只读")).toHaveLength(1);
   });
 
   it("翻回已经降级的表不再重播拒绝提示：一次性事件靠事件序号宣告", async () => {
