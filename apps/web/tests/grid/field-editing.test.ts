@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { draftTextOf, FieldValueRejected, fieldRegistry } from "@/grid/fields/registry";
+import {
+  draftTextOf,
+  FieldValueRejected,
+  fieldRegistry,
+  inlineControlOf,
+} from "@/grid/fields/registry";
 import type { CellViewField } from "@/grid/types";
 
 /**
@@ -49,8 +54,8 @@ describe("可编辑字段的编辑入口", () => {
       [checkboxField, "inline", "checkbox"],
       [phoneField, "inline", "tel"],
       [urlField, "inline", "url"],
-      [selectField, "sheet", "text"],
-      [multiSelectField, "sheet", "text"],
+      [selectField, "sheet", "single_option"],
+      [multiSelectField, "sheet", "multi_option"],
     ];
     for (const [field, editor, editControl] of expected) {
       const registration = fieldRegistry.get(field.type);
@@ -65,6 +70,13 @@ describe("可编辑字段的编辑入口", () => {
       expect(registration.editable).toBe(true);
       expect(registration.readOnlyReason).toBeUndefined();
     }
+  });
+
+  it("浮层的选项控件在桌面行内退化成文本输入（过渡形态）", () => {
+    expect(inlineControlOf("single_option")).toBe("text");
+    expect(inlineControlOf("multi_option")).toBe("text");
+    expect(inlineControlOf("number")).toBe("number");
+    expect(inlineControlOf("checkbox")).toBe("checkbox");
   });
 
   it("人员与关联等类型仍没有编辑入口，各带原因", () => {
