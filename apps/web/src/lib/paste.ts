@@ -131,6 +131,8 @@ export type PasteFailureSource = "update" | "create";
 export interface PasteFailure {
   source: PasteFailureSource;
   row: number;
+  /** 新建批次被整批拒绝（全或无）时覆盖到的最后一行；单行失败时缺省。 */
+  rowTo?: number;
   fieldId: string | null;
   fieldName: string | null;
   reason: string;
@@ -141,6 +143,8 @@ export interface PastePlan {
   creates: PasteCreate[];
   skipped: PasteSkippedColumn[];
   failures: PasteFailure[];
+  /** 字段 id → 名称：服务端的失败只回字段 id，结果面板要按名称说。 */
+  fieldNames: Record<string, string>;
 }
 
 export interface PastePlanInput {
@@ -263,5 +267,11 @@ export function planPaste(input: PastePlanInput): PastePlan {
     updates.push({ row: rowNumber, recordId: record.id, version, values });
   });
 
-  return { updates, creates, skipped, failures };
+  return {
+    updates,
+    creates,
+    skipped,
+    failures,
+    fieldNames: Object.fromEntries(columns.map((column) => [column.field.id, column.field.name])),
+  };
 }
