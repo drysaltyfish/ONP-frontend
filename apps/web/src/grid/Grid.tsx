@@ -3,7 +3,13 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/role-supports-aria-props */
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, Ref } from "react";
+import type {
+  KeyboardEvent,
+  MouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  Ref,
+} from "react";
 
 import { writeAccess } from "./access";
 import { CellContent } from "./CellContent";
@@ -37,6 +43,8 @@ import { SERVER_FIELD_READ_ONLY_REASON } from "./write";
 const OVERSCAN = 8;
 /** 视口高度的缺省值：调用方不给时保留 PoC 时代的 480（票 ui-foundation-07）。 */
 const DEFAULT_VIEWPORT_HEIGHT = 480;
+/** 行尾操作列的宽度：只放一个图标按钮，与行高一起给出触点面积（票 m2-frontend-04）。 */
+const ROW_ACTIONS_WIDTH = 44;
 function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
   const target = event.target as HTMLElement | null;
   const cell = target?.closest("[data-row][data-col]") ?? null;
@@ -91,6 +99,12 @@ export interface GridProps {
    */
   describedBy?: string;
   /**
+   * 行尾操作列（票 m2-frontend-04）：传入就在每行末尾多一个非数据列，节点由调用方给。
+   * 删除等整行动作属于数据层的行为，网格只负责「行有一个操作位」，不判断能不能删。
+   * 这一列不带 data-row/data-col，不参与选区与单元格编辑；读屏列头名是「记录操作」。
+   */
+  rowActions?: (record: CellViewRecord) => ReactNode;
+  /**
    * 网格视口元素（滚动容器）的引用：窄屏弹层关闭后把焦点还给网格用
    * （触屏点按没有可聚焦锚点，票 ui-foundation-14 第 5 条）。
    */
@@ -108,6 +122,7 @@ export function Grid({
   onColumnResize,
   onCellActivate,
   describedBy,
+  rowActions,
   ref,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -321,8 +336,11 @@ export function Grid({
   // 行与列头都要铺满内容宽度：粘列的 containing block 只有覆盖整个内容宽度，
   // 横向滚过一屏后首列才不会被行框一起带走。
   const totalWidth = useMemo(
-    () => ROW_NUMBER_WIDTH + fields.reduce((sum, field) => sum + widthOf(field), 0),
-    [fields, widthOf],
+    () =>
+      ROW_NUMBER_WIDTH +
+      fields.reduce((sum, field) => sum + widthOf(field), 0) +
+      (rowActions === undefined ? 0 : ROW_ACTIONS_WIDTH),
+    [fields, rowActions, widthOf],
   );
 
   const beginEdit = useCallback(
@@ -476,7 +494,7 @@ export function Grid({
       ref={setScrollNode}
       role="grid"
       aria-rowcount={records.length + 1}
-      aria-colcount={fields.length}
+      aria-colcount={fields.length + (rowActions === undefined ? 0 : 1)}
       aria-label={label}
       aria-describedby={describedBy}
       data-density={density}
@@ -538,6 +556,16 @@ export function Grid({
             </div>
           );
         })}
+        {rowActions === undefined ? null : (
+          <div
+            role="columnheader"
+            aria-colindex={fields.length + 1}
+            className="shrink-0 border-b border-border px-1 py-2"
+            style={{ width: ROW_ACTIONS_WIDTH }}
+          >
+            <span className="sr-only">记录操作</span>
+          </div>
+        )}
       </div>
       <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: totalWidth }}>
         {items.map((item) => {
@@ -635,6 +663,20 @@ export function Grid({
                   </div>
                 );
               })}
+              {rowActions === undefined ? null : (
+                <div
+                  role="gridcell"
+                  aria-colindex={fields.length + 1}
+                  tabIndex={-1}
+                  // 行操作不是单元格：不带 data-row/data-col（选区与编辑不认它），
+                  // 键盘事件也不冒泡给网格，免得 Enter 顺手打开行内编辑。
+                  onKeyDown={(event) => event.stopPropagation()}
+                  className="flex shrink-0 items-center justify-center border-b border-border px-1"
+                  style={{ width: ROW_ACTIONS_WIDTH }}
+                >
+                  {rowActions(record)}
+                </div>
+              )}
             </div>
           );
         })}

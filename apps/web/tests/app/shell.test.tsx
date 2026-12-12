@@ -81,6 +81,16 @@ vi.mock("@/hooks/useCellWrite", () => ({
   }),
 }));
 
+// 记录的新建/删除写入（票 m2-frontend-04）同样换成替身：外壳用例不碰记录写路径。
+vi.mock("@/hooks/useRecordMutations", () => ({
+  useRecordMutations: () => ({
+    createRecord: async () => ({ ok: true, recordId: "rec-new" }),
+    deleteRecord: async () => ({ ok: true }),
+    readOnlyReason: null,
+    pending: false,
+  }),
+}));
+
 vi.mock("@/hooks/useViews", () => ({
   useViews: () => ({
     views: [],

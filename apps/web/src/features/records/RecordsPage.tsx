@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
+import { createFieldsOf } from "@/features/records/createRecordForm";
 import { RecordsView } from "@/features/records/RecordsView";
 import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
 import type { ViewBarProps } from "@/features/records/ViewBar";
@@ -15,11 +16,11 @@ import type { SortKey } from "@/lib/contract";
 import { isSortableField, sortFromConfig } from "@/lib/sort";
 import { useCellWrite } from "@/hooks/useCellWrite";
 import { useFields } from "@/hooks/useFields";
+import { useRecordMutations } from "@/hooks/useRecordMutations";
 import { useRecords } from "@/hooks/useRecords";
 import { useViews } from "@/hooks/useViews";
 
-// 新建与导入要等后端能力（docs/backend-gaps.md）：当前只提示，不发请求。
-const CREATE_HINT = "新建记录尚未接入后端";
+// 导入要等后端能力（docs/backend-gaps.md）：当前只提示，不发请求。
 const IMPORT_HINT = "导入尚未接入后端";
 
 /**
@@ -48,6 +49,8 @@ export function RecordsPage() {
   const records = useRecords(tableId, { viewId: currentViewId, enabled: !views.loading });
   const write = useCellWrite(tableId);
   const { writeCell } = write;
+  // 新建与删除的写入（票 m2-frontend-04）；403 降级与单格写入共用同一份会话记忆。
+  const mutations = useRecordMutations(tableId);
   const [emptyHint, setEmptyHint] = useState<string | null>(null);
   // 网格身份：换表与换视图都重挂，本地列宽覆盖与选区不跨网格残留（票 m2-frontend-06）。
   const gridKey = currentViewId ?? tableId;
@@ -83,6 +86,17 @@ export function RecordsPage() {
   const model = useMemo(
     () => toViewModel(fields.fields, records.records, { readOnlyReason: write.readOnlyReason }),
     [fields.fields, records.records, write.readOnlyReason],
+  );
+
+  // 新建表单只列可写字段（注册表可编辑的类型），主字段标记来自契约 is_primary；
+  // 表单字段与网格列分开：视图可以隐藏主字段，建行时它仍是必填的。
+  const createFields = useMemo(() => createFieldsOf(fields.fields), [fields.fields]);
+  const primaryField = useMemo(
+    () =>
+      model.fields.find((field) =>
+        createFields.some((entry) => entry.primary && entry.id === field.id),
+      ) ?? null,
+    [createFields, model.fields],
   );
 
   const viewConfig = views.current?.config;
@@ -233,7 +247,10 @@ export function RecordsPage() {
         onNextPage={records.nextPage}
         hasNext={records.hasNext}
         onCellCommit={onCellCommit}
-        onCreateRecord={() => setEmptyHint(CREATE_HINT)}
+        createFields={createFields}
+        primaryField={primaryField}
+        onSubmitCreate={mutations.createRecord}
+        onDeleteRecord={mutations.deleteRecord}
         onImport={() => setEmptyHint(IMPORT_HINT)}
         emptyHint={emptyHint}
         viewportHeight={viewportHeight}

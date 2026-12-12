@@ -22,7 +22,10 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     onNextPage: () => {},
     hasNext: false,
     onCellCommit: () => {},
-    onCreateRecord: () => {},
+    createFields: [],
+    primaryField: null,
+    onSubmitCreate: async () => ({ ok: true, recordId: "rec-new" }),
+    onDeleteRecord: async () => ({ ok: true }),
     onImport: () => {},
     emptyHint: null,
     viewportHeight: 480,
@@ -100,26 +103,21 @@ describe("RecordsView", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("空态入口把事件交给页面：页面只回提示，不发请求", () => {
-    const onCreateRecord = vi.fn<() => void>();
+  it("空态入口：新建记录打开表单，导入只回提示", async () => {
     const onImport = vi.fn<() => void>();
-    render(
-      <RecordsView
-        {...props({
-          empty: true,
-          onCreateRecord,
-          onImport,
-          emptyHint: "新建记录尚未接入后端",
-        })}
-      />,
-    );
+    render(<RecordsView {...props({ empty: true, onImport, emptyHint: "导入尚未接入后端" })} />);
 
     fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
-    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "新建记录" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
 
-    expect(onCreateRecord).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
     expect(onImport).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent("新建记录尚未接入后端");
+    expect(screen.getByRole("status")).toHaveTextContent("导入尚未接入后端");
   });
 
   it("403 降级后在工具栏说明原因，并把该状态作为网格的描述", () => {
@@ -138,7 +136,8 @@ describe("RecordsView", () => {
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent(reason);
     expect(screen.getByRole("grid")).toHaveAttribute("aria-describedby", status.id);
-    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "true");
+    // 首格是数据格；行尾还有一格操作（票 m2-frontend-04），它不带 aria-readonly。
+    expect(screen.getAllByRole("gridcell")[0]).toHaveAttribute("aria-readonly", "true");
   });
 
   it("可写性未知时不放状态行，也不拦编辑", () => {
@@ -153,7 +152,7 @@ describe("RecordsView", () => {
 
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("grid")).not.toHaveAttribute("aria-describedby");
-    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "false");
+    expect(screen.getAllByRole("gridcell")[0]).toHaveAttribute("aria-readonly", "false");
   });
 
   it("写入冲突走 Toast 并说明后果，页面不再留常驻冲突块", async () => {
@@ -352,6 +351,36 @@ describe("RecordsView", () => {
     await waitFor(() => {
       expect(screen.getByRole("grid")).toHaveFocus();
     });
+  });
+
+  it("窄屏弹层把被拒的提交结果交回弹层：留在原地、草稿不丢、显示字段原因", async () => {
+    // 票 03 留下的接缝：提交结果是 CellCommitResult，失败时弹层不能关闭（票 m2-frontend-04）。
+    const onCellCommit = vi.fn<CellCommitHandler>(() => ({
+      ok: false,
+      reason: "请求校验失败",
+      fieldErrors: [{ fieldId: "title", message: "must not be blank" }],
+    }));
+    render(
+      <RecordsView
+        {...props({
+          narrow: true,
+          onCellCommit,
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("第一条"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "标题 值" }), {
+      target: { value: "改过的标题" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("must not be blank");
+    expect(within(dialog).getByRole("textbox", { name: "标题 值" })).toHaveValue("改过的标题");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("窄屏弹层把只读原因显示在容器里，不依赖悬停", async () => {

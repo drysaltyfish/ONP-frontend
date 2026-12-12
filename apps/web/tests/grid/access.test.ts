@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { writeAccess } from "@/grid/access";
+import { rowWriteAccess, writeAccess } from "@/grid/access";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 const writableField: CellViewField = { id: "title", name: "标题", type: "text", options: [] };
@@ -85,5 +85,30 @@ describe("writeAccess：服务端下发的可写性", () => {
       writable: false,
       reason: "写入被拒绝：字段不可写",
     });
+  });
+});
+
+describe("rowWriteAccess", () => {
+  it("只看行：can_write=false 时不可写，原因与单元格判定一致", () => {
+    expect(rowWriteAccess({ ...record, canWrite: false })).toEqual({
+      writable: false,
+      reason: "当前主体不能更新这一行",
+    });
+  });
+
+  it("字段可写集合为空不影响行级判定：删除是整行动作", () => {
+    expect(rowWriteAccess({ ...record, canWrite: true, writableFields: new Set() })).toEqual({
+      writable: true,
+    });
+  });
+
+  it("行级只读原因（403 降级）压过 can_write=true", () => {
+    expect(
+      rowWriteAccess({ ...record, canWrite: true, rowReadOnlyReason: "写入被拒绝：字段不可写" }),
+    ).toEqual({ writable: false, reason: "写入被拒绝：字段不可写" });
+  });
+
+  it("空白原因视同未知：可写性未知按可写处理（docs/adr/0010）", () => {
+    expect(rowWriteAccess({ ...record, rowReadOnlyReason: "  " })).toEqual({ writable: true });
   });
 });

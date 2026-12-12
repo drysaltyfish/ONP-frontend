@@ -55,6 +55,16 @@ vi.mock("@/hooks/useCellWrite", () => ({
   }),
 }));
 
+// 本票（m2-frontend-04）的记录写入：这批用例只验证筛选排序接线，写入给空实现。
+vi.mock("@/hooks/useRecordMutations", () => ({
+  useRecordMutations: () => ({
+    createRecord: async () => ({ ok: true, recordId: "rec-new" }),
+    deleteRecord: async () => ({ ok: true }),
+    readOnlyReason: null,
+    pending: false,
+  }),
+}));
+
 vi.mock("@/hooks/useViews", () => ({
   useViews: () => {
     // 每次渲染都从 state 取配置：用例在 render 之前改 state，面板才拿得到。
