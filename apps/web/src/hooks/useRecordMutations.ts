@@ -8,7 +8,7 @@
  * - 403：整表降级只读（与单格写入共用 hooks/readOnlyCache 的会话记忆），之后不再发写入。
  * - 429：限流提示，不刷新，用户原地重试。
  *
- * 结果以「成功 / 失败」两态返回：弹层留在原地显示原因（同 useWorkspaceMutations）。
+ * 结果口径同 useWorkspaceMutations：两态返回，弹层留在原地显示原因。
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
