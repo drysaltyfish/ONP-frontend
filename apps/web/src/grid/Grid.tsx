@@ -4,6 +4,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type {
+  ClipboardEvent,
   KeyboardEvent,
   MouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -71,6 +72,16 @@ export interface CellActivation {
   fieldId: string;
 }
 
+/**
+ * 一次粘贴：锚点是当前聚焦的单元格，text 是剪贴板纯文本（票 m2-frontend-05）。
+ * 网格只交接口，不解析矩阵、不映射字段、不发请求。
+ */
+export interface GridPaste {
+  row: number;
+  col: number;
+  text: string;
+}
+
 export interface GridProps {
   fields: CellViewField[];
   records: CellViewRecord[];
@@ -93,6 +104,12 @@ export interface GridProps {
    * 接了它，桌面形态的行内双击编辑就让位给调用方的弹层。
    */
   onCellActivate?: (cell: CellActivation) => void;
+  /**
+   * 粘贴的出口（票 m2-frontend-05）：从聚焦单元格开始粘一片数据。
+   * 接了它，网格就拦下浏览器默认粘贴；编辑会话进行中不接管（那是编辑器的输入）。
+   * 矩阵解析、只读列跳过与批量写入都在功能层，内核不认识「粘贴的是不是矩阵」。
+   */
+  onPaste?: (paste: GridPaste) => void;
   /**
    * 状态说明元素 id（调用方工具栏里的只读状态行）：网格用它做 aria-describedby，
    * 读屏先播报「为什么整表只读」再读格。只读原因本身仍逐格挂着，两者不互相替代。
@@ -127,6 +144,7 @@ export function Grid({
   viewportHeight = DEFAULT_VIEWPORT_HEIGHT,
   onColumnResize,
   onCellActivate,
+  onPaste,
   describedBy,
   columnHeaderAction,
   rowActions,
@@ -465,6 +483,21 @@ export function Grid({
     [dispatch, fields, onCellActivate, records],
   );
 
+  // 粘贴的锚点是聚焦单元格：网格自身持有选区，调用方不必再传一份行列状态。
+  // 编辑中的粘贴不进这里——收集到的文本会绕过编辑器自己的草稿与提交路径。
+  const handlePaste = useCallback(
+    (event: ClipboardEvent<HTMLDivElement>) => {
+      if (onPaste === undefined) return;
+      if (session.phase === "editing" || session.phase === "submitting") return;
+      const text = event.clipboardData.getData("text/plain");
+      if (text === "") return;
+      // 挪动选区到锚点之后才拦默认行为：没接管就不改变浏览器的粘贴语义。
+      event.preventDefault();
+      onPaste({ row: position.row, col: position.col, text });
+    },
+    [onPaste, position.col, position.row, session.phase],
+  );
+
   const handleDoubleClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const cell = cellFromEvent(event);
@@ -509,6 +542,7 @@ export function Grid({
       onKeyDown={handleKeyDown}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onPaste={handlePaste}
       onScroll={onScrollSample}
       className="grid-density relative overflow-auto rounded-md border border-border bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
       style={{ height: viewportHeight }}
