@@ -23,16 +23,33 @@ function fieldsOf(details: unknown): unknown[] {
   return Array.isArray(fields) ? fields : [];
 }
 
-/** validation.invalid 的逐字段原因；缺 field 的条目丢弃，不猜它属于哪一列。 */
-export function fieldErrorsOf(details: unknown): CellFieldError[] {
-  const errors: CellFieldError[] = [];
+/** validation.invalid 的一条逐字段原因：字段名必有，原因缺省为空串。 */
+export interface ValidationFieldEntry {
+  field: string;
+  reason: string;
+}
+
+/**
+ * 422 details.fields[] 的条目解析：缺 field 的条目丢弃，不猜它属于哪一列。
+ * 网格接缝（逐字段写失败）与字段维护文案（422 的逐项原因）共用这一份。
+ */
+export function validationFieldEntriesOf(details: unknown): ValidationFieldEntry[] {
+  const entries: ValidationFieldEntry[] = [];
   for (const entry of fieldsOf(details)) {
     if (entry === null || typeof entry !== "object") continue;
     const { field, reason } = entry as { field?: unknown; reason?: unknown };
     if (typeof field !== "string" || field === "") continue;
-    errors.push({ fieldId: field, message: typeof reason === "string" ? reason : "" });
+    entries.push({ field, reason: typeof reason === "string" ? reason : "" });
   }
-  return errors;
+  return entries;
+}
+
+/** validation.invalid 的逐字段原因；缺 field 的条目丢弃，不猜它属于哪一列。 */
+export function fieldErrorsOf(details: unknown): CellFieldError[] {
+  return validationFieldEntriesOf(details).map((entry) => ({
+    fieldId: entry.field,
+    message: entry.reason,
+  }));
 }
 
 /** field.readonly 的字段 ID 列表；重复与空值去掉，顺序按服务端给的来。 */
