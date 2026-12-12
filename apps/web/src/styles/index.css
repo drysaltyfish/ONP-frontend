@@ -1,8 +1,20 @@
 @import "tailwindcss";
 @import "./tokens.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* 生成式组件的浮层用 data-open / data-closed 这类属性变体，shadcn/tailwind.css 提供了它们。
+ * 这里只保留「暗色走 class」这一条策略，与 tokens.css 的 .dark 选择器一致。 */
+@custom-variant dark (&:is(.dark *));
 
 @layer base {
   body {
-    @apply bg-surface text-foreground antialiased;
+    @apply antialiased bg-background text-foreground;
+  }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
   }
 }

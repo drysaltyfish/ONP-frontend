@@ -58,6 +58,31 @@ describe("Grid", () => {
     expect(cells[3]).toHaveAttribute("aria-readonly", "true");
   });
 
+  it("已知只读格只用弱化文字，不再整块灰底", () => {
+    render(<Grid fields={MOCK_FIELDS} records={createMockRecords(3)} onCellCommit={noop} />);
+    const cells = screen.getAllByRole("gridcell");
+    const writable = cells[0]!;
+    const readOnly = cells[3]!;
+
+    expect(readOnly.className).toContain("text-muted-foreground");
+    expect(readOnly.className).not.toContain("bg-surface-muted");
+    expect(writable.className).not.toContain("text-muted-foreground");
+    expect(writable.className).toContain("bg-surface");
+  });
+
+  it("网格容器的 aria-describedby 由调用方给（工具栏的只读状态）", () => {
+    render(
+      <Grid
+        fields={MOCK_FIELDS}
+        records={createMockRecords(1)}
+        onCellCommit={noop}
+        describedBy="readonly-status"
+      />,
+    );
+
+    expect(screen.getByRole("grid")).toHaveAttribute("aria-describedby", "readonly-status");
+  });
+
   it("Enter 进入编辑，提交后由调用方回写可见", () => {
     const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
     render(<ControlledGrid initialRecords={createMockRecords(3)} onIntent={onIntent} />);

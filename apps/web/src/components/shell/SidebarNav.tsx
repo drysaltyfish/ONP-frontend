@@ -1,0 +1,127 @@
+import { ChevronRightIcon } from "lucide-react";
+import { useId, type KeyboardEvent, type ReactNode } from "react";
+import { NavLink } from "react-router";
+
+import { cn } from "@/lib/cn";
+import { appTablesPath } from "@/lib/paths";
+
+/** 侧栏里的一项：id 必填；名称缺失时已由外壳退化为 id。 */
+export interface ShellNavItem {
+  id: string;
+  name: string;
+}
+
+export interface SidebarNavProps {
+  apps: ShellNavItem[];
+  /** 当前页所在的应用（进入某张表后才有值）：用于祖先标记，不占 aria-current。 */
+  ancestorAppId: string | null;
+  /** 展开的应用；一次只有一个（手风琴），表只按它取。 */
+  expandedAppId: string | null;
+  /**
+   * 展开应用的表区：取数在 app/ 那一层（hooks 是唯一数据源，约定第 1 条），
+   * 这里只负责把它挂到对应应用下面，并把抽屉的收起动作交进去。
+   */
+  renderTables: (appId: string, onNavigate?: () => void) => ReactNode;
+  onToggleApp: (appId: string) => void;
+  /** 点链接后的通知：窄屏抽屉靠它收起（宽屏侧栏不传）。 */
+  onNavigate?: () => void;
+}
+
+/** 祖先状态用左侧强调条与字重表达；aria-current 只留给当前页那一层（票面「当前项语义」）。 */
+function appClass(isActive: boolean, ancestor: boolean): string {
+  return cn(
+    "min-w-0 flex-1 truncate rounded-md border-l-2 px-2 py-1 text-sm transition-colors duration-fast",
+    isActive || ancestor
+      ? "border-primary font-medium text-foreground"
+      : "border-transparent text-muted-foreground",
+    isActive ? "bg-surface" : "hover:bg-surface hover:text-foreground",
+  );
+}
+
+/**
+ * 侧栏是「应用 → 表」的可展开树（票面模型 1）。
+ * 当前页由 NavLink 的 aria-current 标出，祖先应用另有一套标记，不抢 aria-current（约定第 4 条）。
+ * 纯展示：数据与事件都由外壳给（约定第 1 条）。
+ */
+export function SidebarNav({
+  apps,
+  ancestorAppId,
+  expandedAppId,
+  renderTables,
+  onToggleApp,
+  onNavigate,
+}: SidebarNavProps) {
+  // aria-controls 的目标按应用序号生成：应用 id 里可能有任意字符，不拿它拼元素 id。
+  const baseId = useId();
+
+  return (
+    <nav
+      aria-label="应用与数据表"
+      className="w-56 shrink-0 overflow-y-auto border-r border-border bg-surface-muted px-2 py-3"
+    >
+      <h2 className="px-2 pb-1 text-xs font-medium text-muted-foreground">应用</h2>
+      <ul className="flex flex-col">
+        {apps.map((app, index) => {
+          const expanded = expandedAppId === app.id;
+          const ancestor = ancestorAppId === app.id;
+          const regionId = baseId + "-tables-" + index;
+
+          // ←/→ 只管展开与收起；Enter 由链接（进入应用）与按钮（切换）各自处理。
+          const onRowKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+            if (event.key === "ArrowRight" && !expanded) {
+              event.preventDefault();
+              onToggleApp(app.id);
+            } else if (event.key === "ArrowLeft" && expanded) {
+              event.preventDefault();
+              onToggleApp(app.id);
+            }
+          };
+
+          return (
+            <li key={app.id}>
+              <div className="flex items-center gap-1">
+                <NavLink
+                  end
+                  to={appTablesPath(app.id)}
+                  onClick={onNavigate}
+                  onKeyDown={onRowKeyDown}
+                  // 祖先应用没有对应的 ARIA 状态（aria-current 只给当前页），
+                  // 用一个数据属性让样式与用例共用同一个标记；jsdom 看不到视觉样式。
+                  data-current-ancestor={ancestor ? "true" : undefined}
+                  className={({ isActive }) => appClass(isActive, ancestor)}
+                >
+                  {app.name}
+                </NavLink>
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={regionId}
+                  aria-label={"「" + app.name + "」的表"}
+                  onClick={() => onToggleApp(app.id)}
+                  onKeyDown={onRowKeyDown}
+                  className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors duration-fast hover:bg-surface hover:text-foreground"
+                >
+                  <ChevronRightIcon
+                    aria-hidden
+                    className={cn(
+                      "size-4 transition-transform duration-fast",
+                      expanded && "rotate-90",
+                    )}
+                  />
+                </button>
+              </div>
+              {/* 收起时只隐藏、不卸载：aria-controls 必须始终有目标（与侧栏自身同一做法）。 */}
+              <ul
+                id={regionId}
+                hidden={!expanded}
+                className="ml-2 flex flex-col border-l border-border pl-2"
+              >
+                {expanded ? renderTables(app.id, onNavigate) : null}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

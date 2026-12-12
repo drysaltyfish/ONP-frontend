@@ -1,6 +1,3 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
-}
+// class 合并的唯一实现：生成式组件直接 import `cn` 包，仓库自己的组件走这里转出，
+// 两处必须是同一个实现（否则同一条类名在两层里合并结果可能不同）。
+export { cn } from "cn";

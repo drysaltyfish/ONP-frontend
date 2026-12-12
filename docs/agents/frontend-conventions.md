@@ -41,13 +41,21 @@ React 下怎么落：hook 返回 `{ data, loading, error, reload, mutate }`；�
 规则：
 
 - 三层：L1 原语（只出现在 `src/styles/tokens.css`）→ L2 语义（亮/暗成对）→ L3 组件用法。
-- 界面代码禁止裸色值（`#hex`、`rgb()`、`hsl()`、`oklch()`、`color-mix()`）、调色板类（`bg-slate-500`）、任意值（`text-[13px]`、`[#fff]`）、裸层级（`z-10`）、裸时长（`duration-200`）、`ease-linear`、非刻度圆角。
+- 界面代码禁止裸色值（`#hex`、`rgb()`、`hsl()`、`oklch()`、`color-mix()`）、调色板类（`bg-slate-500`）、任意值（`text-[13px]`、`[#fff]`）、裸层级（`z-10`）、裸时长（`duration-200`）、`ease-linear`、非刻度圆角。层级用 `z-panel` / `z-toast`，时长用 `duration-fast` / `duration-base`，缓动用 `ease-standard`。
 - 确属第三方库硬约束时，在那一行或上面三行内写 `design-token-exception: <理由>` 放行，理由必须能经受评审。
 - 新增 token 必须同时更新本文档与 token 表格；没有消费者的 token 不加。
 
 为什么：界面样式散落是最难回收的技术债；token 也是暗色模式、打印样式与对比度的唯一入口。
 
 React 下怎么落：`tokens.css` 在入口 `import` 一次；第三方组件自带主题时通过 CSS 变量映射到同一套 token，不允许在组件里覆盖色值；若引入生成式组件库，`components/ui/**` 视为豁免但不得手改。
+
+L2 别名（引入组件底座时新增，取舍见 [ADR-0009](../adr/0009-ui-component-base.md)）：`--background`→`--surface`、`--card`/`--popover`→`--panel`、`--secondary`/`--muted`→`--surface-muted`、`--input`→`--border`。别名只写一处、值指向既有语义，不允许另立取值——两套名字各写一份取值，迟早在某次生成里分叉。
+
+表格与外壳的语义 token（票 ui-foundation-07/09，名字以 `tokens.css` 为准）：密度两档用 `--row-height-compact` / `--row-height-comfortable` 与 `--cell-font-size-compact` / `--cell-font-size-comfortable`，由 `grid-density` 工具类落到 `--row-height` / `--cell-font-size`；行悬停用 `--row-hover`（由 accent 混入前景派生，可写格与已知只读格同底色，悬停都可见）；粘列右缘阴影用 `--sticky-shadow-width` / `--sticky-shadow-from`，消费方是 `shadow-sticky` 工具类。中间变量（`--row-height`、`--cell-font-size`）只在工具类里赋值，界面代码不直接写。
+
+圆角按上游刻度展开：`lg` 等于基准、`md` 为基准 × 0.8；基准取 0.625rem，使现有 `rounded-md` 仍是 0.5rem。字体走 `--app-font-sans`（含 `Noto Sans SC` 回退）并映射为 `font-sans`。
+
+语义变量块**只允许**出现在 `tokens.css`：`styles/index.css` 里出现 `:root` 变量块视为违规，因为生成工具的默认写法会覆盖主题。
 
 强制机制（已强制）：`scripts/check-design-tokens.mjs`，并入 `pnpm lint`。
 
@@ -162,7 +170,8 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 - 组件文件 PascalCase，hook 文件 `useXxx.ts`，纯函数 camelCase。
 - `@/` 别名在**三处成对维护**：`tsconfig.json` 的 `paths`、`vite.config.ts` 与 `vitest.config.ts` 的 `resolve.alias`，三处必须指向同一目录；只加一边，另一方会静默失败。
 - 类型导入用 `import type`（`verbatimModuleSyntax`）。
-- 若采用生成式组件库，`components/ui/**` 不手改，需要变更就重新生成。
+- `components/ui/**` 是生成式组件库的产物（shadcn 分发方式，Radix 底座，当前十一件）：**不手改**，需要不同行为就在它外面包一层自己的组件，或者重新生成后 `--diff` 比对。重新生成用 `add --diff`，不手抄；生成物被告警的 a11y 问题同样靠「要改就重新生成」，不就地修。
+- 三条门禁按目录整棵豁免这一个目录：视觉 token 原本就跳过 `ui`，`oxfmt` 与 `oxlint` 在配置里用 `**/components/ui/**` 忽略。豁免不扩大到 `components/` 其余部分，使用处（`features/**`）仍受全部规则约束（[ADR-0009](../adr/0009-ui-component-base.md)）。
 - `app/` 只放路由与外壳；业务编排进 `features/<domain>/`（见 `docs/adr/0003`）。
 
 强制机制（已强制）：`tsc` 与评审；`scripts/check-docs.mjs` 比对三处别名指向同一目录，不一致即 `pnpm lint` 失败。
@@ -195,7 +204,7 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 
 ## 13. 自研网格与 Yjs 的追加约束
 
-1. **只读是数据，不是样式**：只读格由服务端下发的可写性（`docs/backend-gaps.md` G1）与本地权限降级共同决定；渲染层不许用「灰掉」代替未知，未知一律按只读处理并说明原因。
+1. **只读是数据，不是样式，未知不置灰**：可写性仍由服务端决定（`docs/backend-gaps.md` G1 未下发），未下发期间一律按**可写**处理——双击/Enter 直接进编辑（乐观编辑）；被服务端拒绝（403）后整表降级只读，并在工具栏留一行 `role="status"` 说明原因。置灰只留给「已知的只读」：字段类型还没有编辑形态（`formula`、`attachment`、`location`、`stage`、`button`、`lookup`）与 403 之后的整表降级；形态是弱化文字，不是整块灰底。判定只走 `grid/access.ts` 一个入口，解释性文案走带延迟的 tooltip，不与操作并列。取舍与代价见 [ADR-0010](../adr/0010-unknown-writability-optimistic.md)。
 2. **单元格编辑会话有显式生命周期**：聚焦 → 编辑 → 提交/取消/被拒，一次会话只产生一个提交意图；提交失败要有回滚路径，不能留下半截本地状态。
 3. **Yjs 只覆盖长文本单元格**：`Y.Doc` 的创建与销毁跟编辑会话绑定，不进全局 store；协同连接在第二里程碑才接（`docs/adr/0007`），此前长文本按普通文本提交。
    会话令牌（access 驻内存、refresh 进 `sessionStorage`）另存在 `lib/session.ts`，它属于数据访问层的存储豁免，不是组件违规，见第 1 条与 `docs/adr/0004`。
