@@ -19,6 +19,7 @@ import { useColumnWrite } from "@/features/records/useColumnWrite";
 import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
 import { toViewModel } from "@/grid/adapters/dto";
+import type { GridPaste } from "@/grid/Grid";
 import { densityForRowHeight, layoutViewFields } from "@/grid/adapters/view-model";
 import type { CellCommitIntent } from "@/grid/session";
 import type { FilterDraft } from "@/lib/filter";
@@ -28,8 +29,10 @@ import { isSortableField, sortFromConfig } from "@/lib/sort";
 import { useCellWrite } from "@/hooks/useCellWrite";
 import { useFields } from "@/hooks/useFields";
 import { useRecordMutations } from "@/hooks/useRecordMutations";
+import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
 import { useRecords } from "@/hooks/useRecords";
 import { useViews } from "@/hooks/useViews";
+import { parsePasteMatrix, planPaste } from "@/lib/paste";
 
 // 导入要等后端能力（docs/backend-gaps.md）：当前只提示，不发请求。
 const IMPORT_HINT = "导入尚未接入后端";
@@ -84,6 +87,10 @@ export function RecordsPage() {
   });
   const write = useCellWrite(tableId);
   const { writeCell } = write;
+  // 批量粘贴（票 m2-frontend-05）：解析与映射在纯函数里算，这里只把计划交给写入 hook。
+  const pasteWrite = usePasteWrite(tableId);
+  const { paste: writePaste } = pasteWrite;
+  const [pasteReport, setPasteReport] = useState<PasteReport | null>(null);
   // 新建与删除的写入（票 m2-frontend-04）；403 降级与单格写入共用同一份会话记忆。
   const mutations = useRecordMutations(tableId);
   const [emptyHint, setEmptyHint] = useState<string | null>(null);
@@ -313,6 +320,26 @@ export function RecordsPage() {
     },
   };
 
+  /**
+   * 粘贴：矩阵解析、列映射与本地归一化都在 lib/paste 里做完，写入 hook 只拿计划。
+   * 锚点是网格当前聚焦的单元格；行落到当前页之外的部分由计划分成新建。
+   */
+  const onPaste = useCallback(
+    (paste: GridPaste) => {
+      const matrix = parsePasteMatrix(paste.text);
+      if (matrix.length === 0) return;
+      const plan = planPaste({
+        fields: gridFields,
+        records: model.records,
+        versions: model.versions,
+        anchor: { row: paste.row, col: paste.col },
+        matrix,
+      });
+      void writePaste(plan).then(setPasteReport);
+    },
+    [gridFields, model.records, model.versions, writePaste],
+  );
+
   const onCellCommit = useCallback(
     (intent: CellCommitIntent) =>
       writeCell(intent.recordId, model.versions.get(intent.recordId), intent.fieldId, intent.value),
@@ -348,6 +375,9 @@ export function RecordsPage() {
         onNextPage={records.nextPage}
         hasNext={records.hasNext}
         onCellCommit={onCellCommit}
+        onPaste={onPaste}
+        pasteReport={pasteReport}
+        onClosePasteReport={() => setPasteReport(null)}
         createFields={createFields}
         primaryField={primaryField}
         onSubmitCreate={mutations.createRecord}

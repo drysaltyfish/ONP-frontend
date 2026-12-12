@@ -79,6 +79,15 @@ function firstHandle(): HTMLElement {
   return screen.getAllByRole("separator")[0]!;
 }
 
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
+
 describe("记录页的列宽接线", () => {
   it("换表时同名字段回到默认刻度，不串上一张表的宽度", async () => {
     const router = renderAt("/apps/app-1/tables/tbl-1");
