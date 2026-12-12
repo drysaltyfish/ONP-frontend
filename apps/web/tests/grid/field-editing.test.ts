@@ -4,7 +4,7 @@ import {
   draftTextOf,
   FieldValueRejected,
   fieldRegistry,
-  inlineControlOf,
+  inlineControlFor,
 } from "@/grid/fields/registry";
 import type { CellViewField } from "@/grid/types";
 
@@ -72,11 +72,12 @@ describe("可编辑字段的编辑入口", () => {
     }
   });
 
-  it("浮层的选项控件在桌面行内退化成文本输入（过渡形态）", () => {
-    expect(inlineControlOf("single_option")).toBe("text");
-    expect(inlineControlOf("multi_option")).toBe("text");
-    expect(inlineControlOf("number")).toBe("number");
-    expect(inlineControlOf("checkbox")).toBe("checkbox");
+  it("浮层入口的字段没有行内控件：选项清单只在弹层里出现", () => {
+    expect(inlineControlFor("single_select")).toBeUndefined();
+    expect(inlineControlFor("multi_select")).toBeUndefined();
+    expect(inlineControlFor("number")).toBe("number");
+    expect(inlineControlFor("checkbox")).toBe("checkbox");
+    expect(inlineControlFor("text")).toBe("text");
   });
 
   it("人员与关联等类型仍没有编辑入口，各带原因", () => {

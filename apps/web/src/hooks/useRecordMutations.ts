@@ -8,7 +8,7 @@
  * - 403：整表降级只读（与单格写入共用 hooks/readOnlyCache 的会话记忆），之后不再发写入。
  * - 429：限流提示，不刷新，用户原地重试。
  *
- * 结果按成功 / 失败返回而不是抛出：弹层要留在原地显示原因（同 useWorkspaceMutations）。
+ * 结果口径同 useWorkspaceMutations：两态返回，弹层留在原地显示原因。
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
@@ -135,7 +135,7 @@ export function useRecordMutations(tableId: string): RecordMutationsState {
       setPending(true);
       try {
         await transport<undefined>(recordPathOf(tableId, recordId), { method: "DELETE" });
-        // 204 没有响应体：按服务端为准重取当前页，而不是从本地列表里摘一行。
+        // 204 没有响应体：按服务端为准重取当前页，本地列表不自行摘行。
         await invalidateRecords(queryClient, tableId);
         return { ok: true };
       } catch (rawError) {

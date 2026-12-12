@@ -1,21 +1,17 @@
 /**
  * 字段维护写入口（票 m2-frontend-10）：建、改、删、恢复与全量排序。
  *
- * 结果按成功 / 失败返回而不是抛出：弹层要留在原地显示原因，用户改过的草稿不能丢。
+ * 结果口径同 useWorkspaceMutations：两态返回，弹层留在原地显示原因，用户改过的草稿不丢。
  * 表格列表的刷新由页面调用 useFields 的 reload 完成（与票 09 的写入口同一取舍）：
  * 写入口不持有 QueryClient，页面在没有 Provider 的测试环境里也能渲染。
  */
-import type { Field } from "@/lib/contract";
+import type { Field, FieldCreateRequest, FieldPatchRequest } from "@/lib/contract";
 import type { paths } from "@onp/api-types";
 import { useCallback, useState } from "react";
 
 import { useTransport, type ApiTransport } from "@/hooks/transport";
 import { ApiError, asApiError } from "@/lib/api";
 
-type FieldCreateRequest =
-  paths["/tables/{table_id}/fields"]["post"]["requestBody"]["content"]["application/json"];
-type FieldPatchRequest =
-  paths["/tables/{table_id}/fields/{field_id}"]["patch"]["requestBody"]["content"]["application/json"];
 type FieldResponse =
   paths["/tables/{table_id}/fields"]["post"]["responses"][201]["content"]["application/json"];
 type ViewsResponse =

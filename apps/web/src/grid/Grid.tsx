@@ -25,7 +25,12 @@ import {
   stepColumnWidth,
 } from "./columns";
 import { DEFAULT_DENSITY, rowHeight, type GridDensity } from "./density";
-import { draftTextOf, FieldValueRejected, fieldRegistry, inlineControlOf } from "./fields/registry";
+import {
+  draftTextOf,
+  FieldValueRejected,
+  fieldRegistry,
+  inlineControlFor,
+} from "./fields/registry";
 import { moveSelection, type CellPosition } from "./selection";
 import {
   editingCell,
@@ -105,9 +110,15 @@ export interface GridProps {
    */
   onCellActivate?: (cell: CellActivation) => void;
   /**
+   * 单次点按是否对所有字段触发激活（窄屏形态）。默认 true，与「接了 onCellActivate 就整行走弹层」一致；
+   * 桌面传 false：点按只选中，浮层入口（editor: "sheet"）的字段仍在点按与双击时交给 onCellActivate，
+   * 其余字段双击进入行内编辑。
+   */
+  activateOnClick?: boolean;
+  /**
    * 粘贴的出口（票 m2-frontend-05）：从聚焦单元格开始粘一片数据。
    * 接了它，网格就拦下浏览器默认粘贴；编辑会话进行中不接管（那是编辑器的输入）。
-   * 矩阵解析、只读列跳过与批量写入都在功能层，内核不认识「粘贴的是不是矩阵」。
+   * 矩阵解析、只读列跳过与批量写入都在功能层，内核只转交剪贴板文本。
    */
   onPaste?: (paste: GridPaste) => void;
   /**
@@ -144,6 +155,7 @@ export function Grid({
   viewportHeight = DEFAULT_VIEWPORT_HEIGHT,
   onColumnResize,
   onCellActivate,
+  activateOnClick = true,
   onPaste,
   describedBy,
   columnHeaderAction,
@@ -373,9 +385,9 @@ export function Grid({
       const record = records[next.row];
       const field = fields[next.col];
       if (record === undefined || field === undefined) return;
-      // 编辑入口由注册表声明：没有编辑形态的类型不在网格里就地开编辑器。
-      // 浮层入口（单选/多选）在桌面暂复用行内输入，窄屏走 CellSheet；桌面浮层留给后续票评估。
-      if (fieldRegistry.get(field.type).editor === "none") return;
+      // 编辑入口由注册表声明：只有行内入口的类型在网格里就地开编辑器。
+      // 浮层入口（单选/多选）由调用方的弹层承接，桌面与窄屏走同一条路径。
+      if (fieldRegistry.get(field.type).editor !== "inline") return;
       dispatch({ type: "focus", record, field });
       const step = dispatch({ type: "begin" });
       if (!isEditingSession(step.state)) return;
@@ -449,24 +461,36 @@ export function Grid({
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        // 接了单次点按出口（窄屏弹层）就与点按同一条路径：Enter 打开弹层，不再叠一层行内编辑。
-        if (onCellActivate !== undefined) {
-          const record = records[position.row];
-          const field = fields[position.col];
-          if (record === undefined || field === undefined) return;
-          dispatch({ type: "focus", record, field });
-          onCellActivate({
-            row: position.row,
-            col: position.col,
-            recordId: record.id,
-            fieldId: field.id,
-          });
-          return;
+        // Enter 与点按同一条路径：浮层入口的字段打开弹层；窄屏对所有字段都把弹层当第一编辑形态。
+        const record = records[position.row];
+        const field = fields[position.col];
+        if (record !== undefined && field !== undefined) {
+          const sheet = fieldRegistry.get(field.type).editor === "sheet";
+          if (sheet || (activateOnClick && onCellActivate !== undefined)) {
+            dispatch({ type: "focus", record, field });
+            onCellActivate?.({
+              row: position.row,
+              col: position.col,
+              recordId: record.id,
+              fieldId: field.id,
+            });
+            return;
+          }
         }
         beginEdit(position);
       }
     },
-    [beginEdit, bounds, dispatch, fields, onCellActivate, position, records, session.phase],
+    [
+      activateOnClick,
+      beginEdit,
+      bounds,
+      dispatch,
+      fields,
+      onCellActivate,
+      position,
+      records,
+      session.phase,
+    ],
   );
 
   const handleClick = useCallback(
@@ -478,9 +502,11 @@ export function Grid({
       const field = fields[cell.col];
       dispatch({ type: "focus", record, field });
       if (record === undefined || field === undefined) return;
+      // 点按打开弹层：窄屏对所有字段（activateOnClick），桌面只给浮层入口的字段。
+      if (!activateOnClick && fieldRegistry.get(field.type).editor !== "sheet") return;
       onCellActivate?.({ row: cell.row, col: cell.col, recordId: record.id, fieldId: field.id });
     },
-    [dispatch, fields, onCellActivate, records],
+    [activateOnClick, dispatch, fields, onCellActivate, records],
   );
 
   // 粘贴的锚点是聚焦单元格：网格自身持有选区，调用方不必再传一份行列状态。
@@ -503,11 +529,24 @@ export function Grid({
       const cell = cellFromEvent(event);
       if (cell === null) return;
       setPosition(cell);
-      // 窄屏的编辑形态是弹层：点按已经打开它，双击不再叠一层行内编辑。
-      if (onCellActivate !== undefined) return;
+      const record = records[cell.row];
+      const field = fields[cell.col];
+      // 浮层入口的字段在桌面也交给调用方的弹层：选项控件只在那里出现。
+      if (
+        record !== undefined &&
+        field !== undefined &&
+        fieldRegistry.get(field.type).editor === "sheet"
+      ) {
+        dispatch({ type: "focus", record, field });
+        onCellActivate?.({ row: cell.row, col: cell.col, recordId: record.id, fieldId: field.id });
+        return;
+      }
+      // 弹层是第一编辑形态（窄屏）时，双击不再叠一层行内编辑；
+      // 没接弹层出口的页面（网格 PoC）仍按桌面形态就地编辑。
+      if (activateOnClick && onCellActivate !== undefined) return;
       beginEdit(cell);
     },
-    [beginEdit, onCellActivate],
+    [activateOnClick, beginEdit, dispatch, fields, onCellActivate, records],
   );
 
   useEffect(() => {
@@ -553,7 +592,7 @@ export function Grid({
         className="sticky top-0 z-panel flex min-w-full bg-surface-muted"
         style={{ width: totalWidth }}
       >
-        {/* 行号列不是数据列，列头用同宽的空白占位保持左右对齐。 */}
+        {/* 行号列只放行号：列头用同宽的空白占位保持左右对齐。 */}
         <div
           aria-hidden="true"
           className="sticky left-0 z-panel shrink-0 border-b border-r border-border bg-surface-muted"
@@ -645,7 +684,9 @@ export function Grid({
                   active !== null && active.recordId === record.id && active.fieldId === field.id;
                 const isEditing = isActive && session.phase === "editing";
                 const isSubmitting = isActive && session.phase === "submitting";
-                // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条）。
+                // 行内控件只有行内入口的字段才有；浮层入口的字段由调用方的弹层编辑。
+                const inlineControl = inlineControlFor(field.type);
+                // 只读原因是数据：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条）。
                 // 可写性未知不产生原因，因此这里只会出现「已知只读」的说明（docs/adr/0010）。
                 const rejection = rejectionOf(session);
                 // 描述优先级：这一列的字段原因（最具体）→ 本格的提交被拒原因 → 已知只读原因。
@@ -692,18 +733,18 @@ export function Grid({
                       </span>
                     )}
                     {isEditing || isSubmitting ? (
-                      <CellEditor
-                        field={field}
-                        control={inlineControlOf(
-                          fieldRegistry.get(field.type).editControl ?? "text",
-                        )}
-                        draft={draft}
-                        disabled={isSubmitting}
-                        inputRef={inputRef}
-                        onChange={changeDraft}
-                        onCommit={commitDraft}
-                        onCancel={cancelEdit}
-                      />
+                      inlineControl === undefined ? null : (
+                        <CellEditor
+                          field={field}
+                          control={inlineControl}
+                          draft={draft}
+                          disabled={isSubmitting}
+                          inputRef={inputRef}
+                          onChange={changeDraft}
+                          onCommit={commitDraft}
+                          onCancel={cancelEdit}
+                        />
+                      )
                     ) : (
                       <CellContent field={field} value={record.values[field.id] ?? null} />
                     )}
@@ -715,7 +756,7 @@ export function Grid({
                   role="gridcell"
                   aria-colindex={fields.length + 1}
                   tabIndex={-1}
-                  // 行操作不是单元格：不带 data-row/data-col（选区与编辑不认它），
+                  // 行操作不参与选区与编辑：不带 data-row/data-col，
                   // 键盘事件也不冒泡给网格，免得 Enter 顺手打开行内编辑。
                   onKeyDown={(event) => event.stopPropagation()}
                   className="flex shrink-0 items-center justify-center border-b border-border px-1"

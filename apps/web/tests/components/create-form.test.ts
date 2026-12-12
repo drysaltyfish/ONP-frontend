@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   CREATABLE_FIELD_TYPES,
   describeCreateError,
-  MAX_NAME_LENGTH,
-  parseOptionNames,
   validateInitialFields,
   validateName,
 } from "@/features/workspace/createForm";
 import { ApiError } from "@/lib/api";
+import { MAX_NAME_LENGTH } from "@/lib/limits";
+import { parseOptionNames } from "@/lib/options";
 
 describe("建应用与建表的表单规则", () => {
   it("可建类型只列建表时真能建出来的类型", () => {

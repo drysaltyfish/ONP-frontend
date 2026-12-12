@@ -172,7 +172,7 @@ export function FieldPanel({
         {/*
           设计 token 例外：弹层正文按视口高度封顶。token 是设计刻度（间距 / 字号 / 行高），
           视口比例不在刻度里；生成件的下拉也只按「可用高度」封顶，同一类需求。
-          design-token-exception: 视口比例不是设计刻度，字段列表要能滚动而不是把弹层撑出屏幕
+            design-token-exception: 视口比例不属设计刻度，字段列表需要滚动，避免把弹层撑出屏幕
         */}
         {view.kind === "list" ? (
           <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">

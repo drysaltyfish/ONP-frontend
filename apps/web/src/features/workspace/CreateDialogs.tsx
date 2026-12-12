@@ -3,22 +3,18 @@ import { XIcon } from "lucide-react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Notice } from "@/components/common/Notice";
+import { CONTROL_CLASS } from "@/components/common/controlClass";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
   CREATABLE_FIELD_TYPES,
-  parseOptionNames,
   validateInitialFields,
   validateName,
   type CreatableFieldType,
   type CreateErrorCopy,
 } from "@/features/workspace/createForm";
-
-// 输入框与下拉都没有生成物可用（components/ui 只生成了 label / button 等），
-// 这里用 token 类写原生控件，避免手改生成目录（约定第 2、10 条）。
-const controlClass =
-  "h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
+import { parseOptionNames } from "@/lib/options";
 
 interface CreateDialogShellProps {
   title: string;
@@ -32,7 +28,7 @@ interface CreateDialogShellProps {
 
 /**
  * 两个新建弹层的共用外壳：标题、错误说明与「取消 / 创建」。
- * 错误常驻在表单里而不是 Toast——失败后表单不关闭，用户要照着原因改。
+ * 错误常驻在表单里：失败后表单不关闭，用户要照着原因改。
  */
 function CreateDialogShell({
   title,
@@ -84,8 +80,8 @@ export function CreateAppDialog({ open, onOpenChange, onSubmit }: CreateAppDialo
   const [pending, setPending] = useState(false);
   const nameId = useId();
 
-  // 收起时清空（从触发收起的事件里做，而不是在 effect 里同步状态）：
-  // 下次打开是一张干净的表单，不带着上一次的草稿与错误。
+  // 收起时清空：从触发收起的事件里做，下次打开是一张干净的表单，
+  // 不带着上一次的草稿与错误。
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setName("");
@@ -126,7 +122,7 @@ export function CreateAppDialog({ open, onOpenChange, onSubmit }: CreateAppDialo
           value={name}
           autoComplete="off"
           onChange={(event) => setName(event.target.value)}
-          className={controlClass}
+          className={CONTROL_CLASS}
         />
       </div>
     </CreateDialogShell>
@@ -234,7 +230,7 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
           value={name}
           autoComplete="off"
           onChange={(event) => setName(event.target.value)}
-          className={controlClass}
+          className={CONTROL_CLASS}
         />
       </div>
       <div className="flex flex-col gap-2">
@@ -257,7 +253,7 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
                   value={field.name}
                   autoComplete="off"
                   onChange={(event) => updateField(index, { name: event.target.value })}
-                  className={controlClass}
+                  className={CONTROL_CLASS}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -268,7 +264,7 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
                   onChange={(event) =>
                     updateField(index, { type: event.target.value as CreatableFieldType })
                   }
-                  className={controlClass}
+                  className={CONTROL_CLASS}
                 >
                   {CREATABLE_FIELD_TYPES.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -286,7 +282,7 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
                     autoComplete="off"
                     placeholder="用顿号分隔"
                     onChange={(event) => updateField(index, { optionsText: event.target.value })}
-                    className={controlClass}
+                    className={CONTROL_CLASS}
                   />
                 </div>
               ) : null}

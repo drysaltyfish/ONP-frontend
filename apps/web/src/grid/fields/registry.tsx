@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { parseOptionNames } from "@/lib/options";
 import {
   EMPTY_CELL_TEXT,
   declaredNumberPrecision,
@@ -30,26 +31,36 @@ import type { CellViewField, FieldType } from "../types";
 /** 编辑入口：行内输入、浮层（窄屏弹层、记录详情）、没有编辑形态。 */
 export type FieldEditorEntry = "inline" | "sheet" | "none";
 
+/** 行内输入控件：文本类、电话、网址与复选框。 */
+export type FieldInlineControl = "text" | "number" | "tel" | "url" | "checkbox";
+/** 浮层控件：单选给选项清单、多选给选项勾选。 */
+export type FieldOptionControl = "single_option" | "multi_option";
 /**
  * 编辑器控件：控件形状属于网格与弹层，注册表只声明用哪一种。
- * text/number/tel/url 是文本类输入，checkbox 是切换布尔，
- * single_option / multi_option 是浮层里的选项清单（单选）与选项勾选（多选）。
+ * 行内控件与浮层控件分开成两组，避免把选项清单塞进一行文本输入。
  */
-export type FieldEditControl =
-  | "text"
-  | "number"
-  | "tel"
-  | "url"
-  | "checkbox"
-  | "single_option"
-  | "multi_option";
+export type FieldEditControl = FieldInlineControl | FieldOptionControl;
 
-/** 行内输入控件：浮层的选项控件在桌面退化成文本输入（过渡形态，见票 m2-frontend-03 报告）。 */
-export function inlineControlOf(
-  control: FieldEditControl,
-): "text" | "number" | "tel" | "url" | "checkbox" {
-  if (control === "single_option" || control === "multi_option") return "text";
-  return control;
+/** 字段表单里的属性编辑块：表单按注册声明渲染，不按类型硬分支。 */
+export type FieldFormProperty = "precision" | "date_format";
+
+/**
+ * 一种字段类型的表单能力（票 m2-frontend-10）：建表初始字段、建字段与改字段共用。
+ * 本地校验与表单都查这一份声明，不再各自维护一张按类型的 rules 表。
+ */
+export interface FieldFormCapability {
+  /** 建字段与建表初始字段的类型下拉是否列出该类型。 */
+  readonly creatable: boolean;
+  /** 允许打必填标记。 */
+  readonly required: boolean;
+  /** 允许打唯一标记。 */
+  readonly unique: boolean;
+  /** 能作为表的主字段。 */
+  readonly primary: boolean;
+  /** 表单给选项增删改（单选、多选）。 */
+  readonly options: boolean;
+  /** 表单要显示的属性块，按声明顺序。 */
+  readonly properties: readonly FieldFormProperty[];
 }
 
 /** 筛选算子：与后端 FilterLeaf.op 的词汇表一致，白名单按字段类型给。 */
@@ -90,6 +101,10 @@ export interface FieldRegistration {
   readonly editControl?: FieldEditControl;
   /** 是否可编辑；与 editor 矛盾（none 却可编辑）的注册会被拒绝。 */
   readonly editable: boolean;
+  /** 表单能力：建表、建字段与改字段的入口都查这里。 */
+  readonly form: FieldFormCapability;
+  /** 后端是否接受按该类型排序（internal/query/sort.go 的 sortableField）。 */
+  readonly sortable: boolean;
   /** 筛选算子白名单；服务端仍按自己的矩阵做最终校验（422 兜底）。 */
   readonly filterOperators: readonly FieldFilterOperator[];
   /** 可转换目标类型：来自后端的字段类型转换白名单。 */
@@ -108,7 +123,7 @@ export interface FieldRegistry {
 
 /**
  * 归一化拒绝：草稿收敛不成后端接受的形态（例如单选里填了一个不存在的选项名称）。
- * 它不是异常路径而是用户输入错误：消息直接作为可读原因展示，草稿留在编辑器里等用户改。
+ * 这是用户输入错误：消息直接作为可读原因展示，草稿留在编辑器里等用户改。
  */
 export class FieldValueRejected extends Error {
   constructor(message: string) {
@@ -160,7 +175,7 @@ const UNSUPPORTED_TYPE_REASON = "字段类型暂不支持编辑：只读";
 
 /**
  * 兜底注册：未知类型（未来的新字段）仍然显示原值文本，并带上明确的只读原因。
- * 用户故事 23：遇到不认识的字段类型时看到原值，而不是报错或空白。
+ * 用户故事 23：遇到不认识的字段类型时看到原值。
  */
 export const FALLBACK_FIELD_REGISTRATION: FieldRegistration = {
   type: "*",
@@ -169,6 +184,15 @@ export const FALLBACK_FIELD_REGISTRATION: FieldRegistration = {
   normalize: (input) => input,
   editor: "none",
   editable: false,
+  form: {
+    creatable: false,
+    required: false,
+    unique: false,
+    primary: false,
+    options: false,
+    properties: [],
+  },
+  sortable: false,
   filterOperators: [],
   convertibleTo: [],
   readOnlyReason: UNSUPPORTED_TYPE_REASON,
@@ -247,16 +271,37 @@ const CREATOR_OPERATORS: readonly FieldFilterOperator[] = [
   "has_member",
 ];
 
+/** 只读类型的表单能力：不建、不打标记、无选项、无属性块。 */
+const NO_FORM_CAPABILITY: FieldFormCapability = {
+  creatable: false,
+  required: false,
+  unique: false,
+  primary: false,
+  options: false,
+  properties: [],
+};
+
+/** 可建类型的表单能力：默认可建、可必填；唯一 / 主字段 / 选项 / 属性块按类型覆盖。 */
+function formCapability(overrides: Partial<FieldFormCapability> = {}): FieldFormCapability {
+  return { ...NO_FORM_CAPABILITY, creatable: true, required: true, ...overrides };
+}
+
 /**
  * 只读注册的公共形状：没有编辑入口、不可编辑，带一条用户能看到的原因。
- * 筛选算子按后端矩阵传入；不传即该类型没有筛选入口。
+ * 筛选算子与排序能力按后端矩阵传入；不传即该类型没有筛选入口、不可排序。
  */
+interface ReadOnlyRegistrationOptions {
+  filterOperators?: readonly FieldFilterOperator[];
+  sortable?: boolean;
+  form?: Partial<FieldFormCapability>;
+}
+
 function readOnlyRegistration(
   type: FieldType,
   render: FieldRegistration["render"],
   toText: FieldRegistration["toText"],
   readOnlyReason: string,
-  filterOperators: readonly FieldFilterOperator[] = NO_OPERATORS,
+  options: ReadOnlyRegistrationOptions = {},
 ): FieldRegistration {
   return {
     type,
@@ -265,7 +310,9 @@ function readOnlyRegistration(
     normalize: (input) => input,
     editor: "none",
     editable: false,
-    filterOperators,
+    form: { ...NO_FORM_CAPABILITY, ...options.form },
+    sortable: options.sortable ?? false,
+    filterOperators: options.filterOperators ?? NO_OPERATORS,
     convertibleTo: [],
     readOnlyReason,
   };
@@ -282,7 +329,7 @@ function timestampRegistration(
     (value) => textNode(formatTimestampCell(value), "tabular-nums"),
     (value) => formatTimestampCell(value),
     readOnlyReason,
-    filterOperators,
+    { filterOperators, sortable: true },
   );
 }
 
@@ -291,13 +338,14 @@ function userRegistration(
   type: FieldType,
   readOnlyReason: string,
   filterOperators: readonly FieldFilterOperator[] = NO_OPERATORS,
+  form: Partial<FieldFormCapability> = {},
 ): FieldRegistration {
   return readOnlyRegistration(
     type,
     (value) => userNode(value),
     (value) => formatUserCell(value),
     readOnlyReason,
-    filterOperators,
+    { filterOperators, sortable: true, form },
   );
 }
 
@@ -331,7 +379,7 @@ function selectText(value: unknown, field: CellViewField): string {
 
 /**
  * 日期输入归一化：接受 YYYY-MM-DD 与 YYYY/M/D，补零成后端接受的规范文本；
- * 认不出的输入原样提交，让服务端校验给出具体原因，而不是本地静默丢弃。
+ * 认不出的输入原样提交，由服务端校验给出具体原因。
  */
 function normalizeDateInput(input: unknown): unknown {
   if (typeof input !== "string") return input;
@@ -394,15 +442,12 @@ function normalizeSelectInput(input: unknown, field: CellViewField): unknown {
   return optionId;
 }
 
-/** 多选的草稿分隔符：顿号、逗号、分号、换行都算分隔（手输与粘贴都会出现）。 */
-const OPTION_SEPARATORS = /[、，,;；\n]+/;
-
 /** 多选提交去重后的选项 ID 数组；任意一项匹配不到就整条拒绝，并指出是哪一项。 */
 function normalizeMultiSelectInput(input: unknown, field: CellViewField): unknown {
   const entries = Array.isArray(input)
     ? input
     : typeof input === "string"
-      ? input.split(OPTION_SEPARATORS)
+      ? parseOptionNames(input)
       : [];
   const ids: string[] = [];
   for (const entry of entries) {
@@ -427,7 +472,7 @@ function normalizeTrimmedText(input: unknown): unknown {
   return input.trim();
 }
 
-/** 单选草稿回填选项名称：行内看到「待开始」而不是「o1」。 */
+/** 单选草稿回填选项名称：草稿里看到「待开始」。 */
 function selectDraft(value: unknown, field: CellViewField): string {
   if (typeof value !== "string" || value === "") return "";
   const option = field.options.find((candidate) => candidate.id === value);
@@ -454,6 +499,8 @@ const TEXT_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "text",
   editable: true,
+  form: formCapability({ unique: true, primary: true }),
+  sortable: true,
   filterOperators: TEXT_OPERATORS,
   convertibleTo: ["single_select", "multi_select"],
 };
@@ -468,6 +515,8 @@ const NUMBER_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "number",
   editable: true,
+  form: formCapability({ unique: true, primary: true, properties: ["precision"] }),
+  sortable: true,
   filterOperators: NUMBER_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -485,6 +534,8 @@ const SINGLE_SELECT_FIELD: FieldRegistration = {
   editor: "sheet",
   editControl: "single_option",
   editable: true,
+  form: formCapability({ unique: true, options: true }),
+  sortable: true,
   filterOperators: OPTION_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -502,6 +553,8 @@ const MULTI_SELECT_FIELD: FieldRegistration = {
   editor: "sheet",
   editControl: "multi_option",
   editable: true,
+  form: formCapability({ options: true }),
+  sortable: false,
   filterOperators: MULTI_SELECT_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -519,6 +572,8 @@ const DATE_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "text",
   editable: true,
+  form: formCapability({ unique: true, primary: true, properties: ["date_format"] }),
+  sortable: true,
   filterOperators: DATE_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -533,11 +588,18 @@ const CHECKBOX_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "checkbox",
   editable: true,
+  form: formCapability(),
+  sortable: false,
   filterOperators: OPTION_OPERATORS,
   convertibleTo: ["text"],
 };
 
-const USER_FIELD = userRegistration("user", PENDING_EDITOR_REASON, USER_OPERATORS);
+const USER_FIELD = userRegistration(
+  "user",
+  PENDING_EDITOR_REASON,
+  USER_OPERATORS,
+  formCapability(),
+);
 
 const PHONE_FIELD: FieldRegistration = {
   type: "phone",
@@ -547,6 +609,8 @@ const PHONE_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "tel",
   editable: true,
+  form: formCapability({ unique: true, primary: true }),
+  sortable: true,
   filterOperators: TEXT_OPERATORS,
   convertibleTo: [],
 };
@@ -559,6 +623,8 @@ const URL_FIELD: FieldRegistration = {
   editor: "inline",
   editControl: "url",
   editable: true,
+  form: formCapability({ unique: true, primary: true }),
+  sortable: true,
   filterOperators: TEXT_OPERATORS,
   convertibleTo: [],
 };
@@ -569,7 +635,11 @@ const AUTO_NUMBER_FIELD = readOnlyRegistration(
   (value) => textNode(formatNumberCell(value, 0), "tabular-nums"),
   (value) => formatNumberCell(value, 0),
   AUTO_NUMBER_REASON,
-  NUMBER_OPERATORS,
+  {
+    filterOperators: NUMBER_OPERATORS,
+    sortable: true,
+    form: { creatable: true, required: false },
+  },
 );
 
 const CREATED_TIME_FIELD = timestampRegistration(
@@ -603,7 +673,7 @@ const BUTTON_FIELD = placeholderRegistration("button");
 
 /**
  * 从注册列表构建注册表：重复类型、矛盾声明与缺控件的注册直接报错，
- * 让「新类型只注册一处」这条约束在开发期就失效，而不是等到运行时随机覆盖。
+ * 让「新类型只注册一处」这条约束在开发期就失效，避免运行时随机覆盖。
  */
 export function createFieldRegistry(registrations: readonly FieldRegistration[]): FieldRegistry {
   const byType = new Map<FieldType, FieldRegistration>();
@@ -659,7 +729,7 @@ export const fieldRegistry: FieldRegistry = createFieldRegistry([
 ]);
 
 /**
- * 编辑器草稿的初始文本：注册表声明了 toDraft 就用它（单选/多选回填名称而不是 ID），
+ * 编辑器草稿的初始文本：注册表声明了 toDraft 就用它（单选 / 多选回填选项名称），
  * 否则用原始值投影。网格行内输入与窄屏弹层共用这一条，草稿形状只有一份定义。
  */
 export function draftTextOf(field: CellViewField, value: unknown): string {
@@ -671,4 +741,15 @@ export function draftTextOf(field: CellViewField, value: unknown): string {
 export function typeReadOnlyReason(type: FieldType): string | undefined {
   const registration = fieldRegistry.get(type);
   return registration.editable ? undefined : registration.readOnlyReason;
+}
+
+/**
+ * 取某类型的行内编辑控件：只有 editor 为 inline 的注册才有。
+ * 浮层入口的选项控件不在这里降级成文本输入，桌面与窄屏都由调用方的弹层承接选项编辑。
+ */
+export function inlineControlFor(type: FieldType): FieldInlineControl | undefined {
+  const registration = fieldRegistry.get(type);
+  if (registration.editor !== "inline" || registration.editControl === undefined) return undefined;
+  const control = registration.editControl;
+  return control === "single_option" || control === "multi_option" ? undefined : control;
 }

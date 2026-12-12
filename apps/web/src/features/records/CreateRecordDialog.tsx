@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Notice } from "@/components/common/Notice";
+import { CONTROL_CLASS } from "@/components/common/controlClass";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -11,11 +12,6 @@ import {
 } from "@/features/records/createRecordForm";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { CreateRecordResult } from "@/hooks/useRecordMutations";
-
-// 输入框与下拉没有生成物可用（components/ui 只生成了 label / button 等），
-// 这里用 token 类写原生控件，与建应用/建表的弹层保持一致（约定第 2、10 条）。
-const controlClass =
-  "h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
 
 /** 逐字段原因的数据形状：422 的 details.fields[] 与本地主字段校验共用。 */
 type FieldErrors = Readonly<Record<string, string>>;
@@ -137,7 +133,7 @@ function fieldControl(
           aria-required={field.primary || undefined}
           aria-describedby={describedBy}
           onChange={(event) => onChange(event.target.value)}
-          className={controlClass}
+          className={CONTROL_CLASS}
         >
           <option value="">未选择</option>
           {field.options.map((option) => (
@@ -156,7 +152,7 @@ function fieldControl(
           aria-required={field.primary || undefined}
           aria-describedby={describedBy}
           onChange={(event) => onChange(event.target.value)}
-          className={controlClass}
+          className={CONTROL_CLASS}
         />
       )}
     </div>

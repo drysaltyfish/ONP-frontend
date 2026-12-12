@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { XIcon } from "lucide-react";
 
 import { Notice } from "@/components/common/Notice";
+import { CONTROL_CLASS } from "@/components/common/controlClass";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -10,21 +11,16 @@ import {
   draftFromField,
   emptyFieldDraft,
   FIELD_TYPE_LABELS,
-  FIELD_TYPE_RULES,
+  MAX_PRECISION,
+  MIN_PRECISION,
+  primaryFieldTypes,
   validateFieldDraft,
   type FieldDraft,
   type FieldErrorCopy,
   type FieldTypeName,
 } from "@/features/workspace/fieldRules";
+import { fieldRegistry } from "@/grid/fields/registry";
 import type { Field } from "@/lib/contract";
-
-// 输入框与下拉没有生成物可用（components/ui 只生成了 label / button 等），
-// 这里与建表弹层一样用 token 类写原生控件，避免手改生成目录（约定第 2、10 条）。
-const controlClass =
-  "h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
-
-/** 主字段只能停在主字段允许的类型上（后端只接受 text / number / date / phone / url）。 */
-const PRIMARY_FIELD_TYPES: readonly FieldTypeName[] = ["text", "number", "date", "phone", "url"];
 
 /**
  * 类型下拉的范围：新建时是全部可建类型；编辑时是「当前类型 + 后端白名单里的转换目标」。
@@ -32,15 +28,15 @@ const PRIMARY_FIELD_TYPES: readonly FieldTypeName[] = ["text", "number", "date",
  */
 function typeChoicesFor(current: Field | null): readonly FieldTypeName[] {
   if (current === null) return CREATABLE_FIELD_TYPE_NAMES;
-  if (current.is_primary === true) return PRIMARY_FIELD_TYPES;
+  if (current.is_primary === true) return primaryFieldTypes();
   const type = current.type ?? "text";
   return [type, ...conversionTargets(type)];
 }
 
 /** 数字精度下拉：只有提高才有意义，编辑时从当前精度起，降低会被后端拒绝。 */
 function precisionChoices(from: number): number[] {
-  const start = Math.min(Math.max(from, 0), 6);
-  return Array.from({ length: 7 - start }, (_, index) => start + index);
+  const start = Math.min(Math.max(from, MIN_PRECISION), MAX_PRECISION);
+  return Array.from({ length: MAX_PRECISION - start + 1 }, (_, index) => start + index);
 }
 
 export interface FieldFormProps {
@@ -72,19 +68,20 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
   const precisionId = baseId + "-precision";
   const formatId = baseId + "-format";
 
-  const rule = FIELD_TYPE_RULES[draft.type];
-  const showsOptions = draft.type === "single_select" || draft.type === "multi_select";
+  // 表单按类型给字段：必填 / 唯一 / 选项 / 属性块都由注册表的 form 声明，这里不 switch 类型。
+  const form = fieldRegistry.get(draft.type).form;
+  const showsOptions = form.options;
 
   const patch = (next: Partial<FieldDraft>) => setDraft((value) => ({ ...value, ...next }));
 
   const handleTypeChange = (type: FieldTypeName) => {
     // 换类型时丢掉新类型不接受的标记：复选框不能唯一、自动编号不能必填，留着会被后端拒绝。
-    const nextRule = FIELD_TYPE_RULES[type];
+    const nextForm = fieldRegistry.get(type).form;
     setDraft((value) => ({
       ...value,
       type,
-      required: nextRule.required ? value.required : false,
-      unique: nextRule.unique ? value.unique : false,
+      required: nextForm.required ? value.required : false,
+      unique: nextForm.unique ? value.unique : false,
     }));
   };
 
@@ -133,7 +130,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
           value={draft.name}
           autoComplete="off"
           onChange={(event) => patch({ name: event.target.value })}
-          className={controlClass}
+          className={CONTROL_CLASS}
         />
       </div>
 
@@ -143,7 +140,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
           id={typeId}
           value={draft.type}
           onChange={(event) => handleTypeChange(event.target.value as FieldTypeName)}
-          className={controlClass}
+          className={CONTROL_CLASS}
         >
           {typeChoicesFor(current).map((type) => (
             <option key={type} value={type}>
@@ -159,7 +156,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
             id={requiredId}
             type="checkbox"
             checked={draft.required}
-            disabled={!rule.required}
+            disabled={!form.required}
             onChange={(event) => patch({ required: event.target.checked })}
             className="size-4 accent-primary"
           />
@@ -170,7 +167,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
             id={uniqueId}
             type="checkbox"
             checked={draft.unique}
-            disabled={!rule.unique || current?.is_primary === true}
+            disabled={!form.unique || current?.is_primary === true}
             onChange={(event) => patch({ unique: event.target.checked })}
             className="size-4 accent-primary"
           />
@@ -178,14 +175,14 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
         </div>
       </div>
 
-      {draft.type === "number" ? (
+      {form.properties.includes("precision") ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={precisionId}>精度</Label>
           <select
             id={precisionId}
             value={String(draft.precision)}
             onChange={(event) => patch({ precision: Number(event.target.value) })}
-            className={controlClass}
+            className={CONTROL_CLASS}
           >
             {precisionChoices(draft.precision).map((value) => (
               <option key={value} value={String(value)}>
@@ -196,7 +193,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
         </div>
       ) : null}
 
-      {draft.type === "date" ? (
+      {form.properties.includes("date_format") ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={formatId}>日期格式</Label>
           <select
@@ -205,7 +202,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
             onChange={(event) =>
               patch({ dateFormat: event.target.value === "datetime" ? "datetime" : "date" })
             }
-            className={controlClass}
+            className={CONTROL_CLASS}
           >
             {current?.property?.["format"] === "datetime" ? null : (
               <option value="date">日期</option>
@@ -233,7 +230,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
                     value={option.name}
                     autoComplete="off"
                     onChange={(event) => renameOption(index, event.target.value)}
-                    className={controlClass}
+                    className={CONTROL_CLASS}
                   />
                 </div>
                 <Button
