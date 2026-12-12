@@ -540,7 +540,7 @@ export function Grid({
                         }}
                       />
                     ) : (
-                      <CellContent field={field} value={record.values[field.id] ?? ""} />
+                      <CellContent field={field} value={record.values[field.id] ?? null} />
                     )}
                   </div>
                 );

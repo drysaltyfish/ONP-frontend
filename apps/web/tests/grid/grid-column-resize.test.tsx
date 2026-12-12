@@ -12,8 +12,8 @@ const noop = () => {};
 
 function fieldsWith(titleWidth: number): CellViewField[] {
   return [
-    { id: "title", name: "标题", kind: "text", options: [], width: titleWidth },
-    { id: "status", name: "状态", kind: "select", options: [], width: 140 },
+    { id: "title", name: "标题", type: "text", options: [], width: titleWidth },
+    { id: "status", name: "状态", type: "single_select", options: [], width: 140 },
   ];
 }
 
@@ -127,7 +127,7 @@ describe("列宽拖拽", () => {
   });
 
   it("没有宽度也没接线的页面仍可拖动（本地覆盖兜底）", () => {
-    const fields: CellViewField[] = [{ id: "title", name: "标题", kind: "text", options: [] }];
+    const fields: CellViewField[] = [{ id: "title", name: "标题", type: "text", options: [] }];
     render(<Grid fields={fields} records={createMockRecords(1)} onCellCommit={noop} />);
     const handle = handlesOf()[0]!;
     handle.focus();
