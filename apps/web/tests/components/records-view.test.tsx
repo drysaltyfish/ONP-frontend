@@ -26,6 +26,10 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     onCreateRecord: () => {},
     onImport: () => {},
     emptyHint: null,
+    viewportHeight: 480,
+    onColumnResize: () => {},
+    gridKey: "tbl-1",
+    feedbackSeq: 0,
     ...overrides,
   };
 }
@@ -119,14 +123,12 @@ describe("RecordsView", () => {
       </>,
     );
 
-    const status = await screen.findByRole("status");
-    expect(status).toHaveTextContent("已重新载入当前页");
-
     await waitFor(() => {
       expect(screen.getByText("写入冲突：版本已过期，已重新载入当前页")).toBeInTheDocument();
     });
-    // 一次性事件不再占页面：原实现这里是常驻的 role=alert 块。
+    // 一次性事件不再占页面：不挂常驻 role=alert 块，也不另挂 sr-only output（Toast 自带活区）。
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector("output")).toBeNull();
   });
 
   it("写入失败同样走 Toast 说明后果", async () => {
@@ -143,12 +145,33 @@ describe("RecordsView", () => {
       </>,
     );
 
-    const status = await screen.findByRole("status");
-    expect(status).toHaveTextContent("已重新载入当前页");
     await waitFor(() => {
       expect(screen.getByText("写入失败：网络中断，已重新载入当前页")).toBeInTheDocument();
     });
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector("output")).toBeNull();
+  });
+
+  it("同一文案的第二次写入事件仍然提示（按事件序号去重，不按文案）", async () => {
+    const fields = [{ id: "title", name: "标题", kind: "text" as const, options: [] }];
+    const records = [{ id: "rec-1", values: { title: "第一条" } }];
+    const view = (feedbackSeq: number) => (
+      <>
+        <RecordsView {...props({ feedbackSeq, conflict: "版本已过期", fields, records })} />
+        <Toaster theme="light" />
+      </>
+    );
+
+    const { rerender } = render(view(1));
+    await waitFor(() => {
+      expect(screen.getAllByText("写入冲突：版本已过期，已重新载入当前页")).toHaveLength(1);
+    });
+
+    // 同一条原因再来一次：序号变了就必须再播一次，不能被文案去重吃掉。
+    rerender(view(2));
+    await waitFor(() => {
+      expect(screen.getAllByText("写入冲突：版本已过期，已重新载入当前页")).toHaveLength(2);
+    });
   });
 
   it("窄屏点按单元格打开底部弹层，编辑后提交单格", async () => {
@@ -201,7 +224,7 @@ describe("RecordsView", () => {
     expect(within(dialog).queryByRole("textbox")).toBeNull();
   });
 
-  it("窄屏工具栏收进「视图配置」抽屉，只读说明与分页在其中", async () => {
+  it("窄屏只读说明常驻在网格上方，不藏在默认关闭的抽屉里", async () => {
     const reason = "可写性未下发（G1）：暂按只读";
     render(
       <RecordsView
@@ -215,12 +238,11 @@ describe("RecordsView", () => {
       />,
     );
 
-    // 窄屏不在表格上方常驻工具栏；入口是「视图配置」。
-    expect(screen.queryByRole("status")).toBeNull();
+    // 窄屏的工具栏仍在「视图配置」抽屉里，但只读状态不跟着藏：网格上方常驻一行。
+    expect(screen.getByRole("status")).toHaveTextContent(reason);
     fireEvent.click(screen.getByRole("button", { name: "视图配置" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("status")).toHaveTextContent(reason);
     expect(within(dialog).getByRole("button", { name: "下一页" })).toBeEnabled();
   });
 });

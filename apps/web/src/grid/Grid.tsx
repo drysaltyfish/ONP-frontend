@@ -75,7 +75,7 @@ export interface GridProps {
   viewportHeight?: number;
   /**
    * 列宽变更的唯一出口（票 ui-foundation-08）：宽度状态归调用方，网格只发变更事件。
-   * 没接线的页面用网格的本地覆盖兜底，调用方回写 fields[].width 后两边同值。
+   * 受控值 fields[].width 优先；既没接线也没给宽度的页面才用网格的本地覆盖兜底。
    */
   onColumnResize?: (fieldId: string, width: number) => void;
   /**
@@ -105,20 +105,24 @@ export function Grid({
   // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
   const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
   const rowHeightPx = rowHeight(density);
-  // 列宽状态归调用方；本地覆盖让还没接线的页面也能拖动，调用方回写后两边同值。
+  // 列宽的权威值在调用方：受控值（fields[].width）优先，本地覆盖只给既没接线也没给宽度的页面兜底。
+  // 换表是否重挂载由调用方用 key 决定（记录页按 tableId 重挂），本组件不带表标识、也不清理覆盖。
   const [widthOverrides, setWidthOverrides] = useState<Record<string, number>>({});
 
   const widthOf = useCallback(
     (field: CellViewField): number =>
-      clampColumnWidth(widthOverrides[field.id] ?? field.width ?? DEFAULT_COLUMN_WIDTH),
+      clampColumnWidth(field.width ?? widthOverrides[field.id] ?? DEFAULT_COLUMN_WIDTH),
     [widthOverrides],
   );
 
   const applyWidth = useCallback(
-    (fieldId: string, width: number) => {
+    (field: CellViewField, width: number) => {
       const next = clampColumnWidth(width);
-      setWidthOverrides((current) => ({ ...current, [fieldId]: next }));
-      onColumnResize?.(fieldId, next);
+      // 受控时只上报、不落本地：本地值会遮蔽调用方下一次回写（同名字段换表时还会串宽度）。
+      if (field.width === undefined) {
+        setWidthOverrides((current) => ({ ...current, [field.id]: next }));
+      }
+      onColumnResize?.(field.id, next);
     },
     [onColumnResize],
   );
@@ -131,7 +135,7 @@ export function Grid({
       const startX = event.clientX;
       const startWidth = widthOf(field);
       const move = (moveEvent: PointerEvent) => {
-        applyWidth(field.id, startWidth + (moveEvent.clientX - startX));
+        applyWidth(field, startWidth + (moveEvent.clientX - startX));
       };
       const end = () => {
         window.removeEventListener("pointermove", move);
@@ -149,7 +153,7 @@ export function Grid({
       event.stopPropagation();
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
-      applyWidth(field.id, stepColumnWidth(widthOf(field), event.key === "ArrowRight" ? 1 : -1));
+      applyWidth(field, stepColumnWidth(widthOf(field), event.key === "ArrowRight" ? 1 : -1));
     },
     [applyWidth, widthOf],
   );
@@ -368,7 +372,7 @@ export function Grid({
                 tabIndex={0}
                 onPointerDown={(event) => startResize(event, field)}
                 onKeyDown={(event) => resizeByKey(event, field)}
-                onDoubleClick={() => applyWidth(field.id, DEFAULT_COLUMN_WIDTH)}
+                onDoubleClick={() => applyWidth(field, DEFAULT_COLUMN_WIDTH)}
                 className="absolute inset-y-0 right-0 w-2 cursor-col-resize hover:bg-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
               />
             </div>

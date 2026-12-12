@@ -21,7 +21,8 @@ export interface EmptyStateProps {
 export function EmptyState({ title, actions, hint = null }: EmptyStateProps) {
   return (
     <div className="flex w-full flex-col items-start gap-3 rounded-lg border border-border bg-panel px-6 py-10">
-      <p className="text-base font-medium text-foreground">{title}</p>
+      {/* 页头已有 h1：空态标题降一级，读屏的标题层级才连贯。 */}
+      <h2 className="text-base font-medium text-foreground">{title}</h2>
       <div className="flex flex-wrap items-center gap-2">
         {actions.map((action) => (
           <Button key={action.label} variant="outline" size="sm" onClick={action.onSelect}>

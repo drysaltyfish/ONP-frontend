@@ -70,6 +70,7 @@ vi.mock("@/hooks/useCellWrite", () => ({
     conflict: null,
     readOnlyReason: null,
     error: null,
+    feedbackSeq: 0,
     pending: false,
   }),
 }));
@@ -155,6 +156,20 @@ describe("应用外壳", () => {
     await waitFor(() => {
       expect(toggle).toHaveFocus();
     });
+  });
+
+  it("窄屏抽屉在导航后关闭，不再盖住刚进入的表格", async () => {
+    stubNarrowScreen(true);
+    renderAt("/apps/app-1/tables");
+
+    fireEvent.click(screen.getByRole("button", { name: "打开导航" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("link", { name: "客户" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(screen.getByText("没有记录")).toBeInTheDocument();
   });
 
   it("面包屑按路由声明给出「市场部 → 客户」", () => {

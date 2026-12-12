@@ -106,6 +106,35 @@ describe("列宽拖拽", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("调用方不写回时以传入的 fields[].width 为准，本地覆盖不遮蔽受控值", () => {
+    const onResize = vi.fn<(fieldId: string, width: number) => void>();
+    render(
+      <Grid
+        fields={fieldsWith(200)}
+        records={createMockRecords(3)}
+        onCellCommit={noop}
+        onColumnResize={onResize}
+      />,
+    );
+    const handle = handlesOf()[0]!;
+    handle.focus();
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+
+    expect(onResize).toHaveBeenCalledWith("title", 216);
+    // 调用方没回写：受控值仍是 200，网格不能先自己改。
+    expect(handle).toHaveAttribute("aria-valuenow", "200");
+    expect(screen.getAllByRole("columnheader")[0]).toHaveStyle({ width: "200px" });
+  });
+
+  it("没有宽度也没接线的页面仍可拖动（本地覆盖兜底）", () => {
+    const fields: CellViewField[] = [{ id: "title", name: "标题", kind: "text", options: [] }];
+    render(<Grid fields={fields} records={createMockRecords(1)} onCellCommit={noop} />);
+    const handle = handlesOf()[0]!;
+    handle.focus();
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(handle).toHaveAttribute("aria-valuenow", "216");
+  });
+
   it("双击复位默认宽度", () => {
     render(<ControlledWidthGrid />);
     const handle = handlesOf()[0]!;
