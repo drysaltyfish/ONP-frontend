@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { writeAccess } from "@/grid/access";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
-const writableField: CellViewField = { id: "title", name: "标题", kind: "text", options: [] };
+const writableField: CellViewField = { id: "title", name: "标题", type: "text", options: [] };
 const readOnlyField: CellViewField = {
   id: "note",
   name: "备注",
-  kind: "text",
+  type: "text",
   options: [],
   readOnlyReason: "字段只读：无写权限",
 };

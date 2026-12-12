@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { writeAccess } from "@/grid/access";
+import { formatDraftCell } from "@/grid/format";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 import { BottomSheet } from "@/features/records/BottomSheet";
@@ -12,7 +13,8 @@ export interface CellSheetProps {
   /** 打开前的焦点落点（触屏点按没有可聚焦锚点时为 null）。 */
   returnFocusTo?: HTMLElement | null;
   onClose: () => void;
-  onSubmit: (value: string) => void;
+  /** 提交的是编辑器草稿的字符串形态；归一化成原始值由字段注册表负责（后续票接入）。 */
+  onSubmit: (value: unknown) => void;
 }
 
 /**
@@ -26,7 +28,7 @@ export function CellSheet({
   onClose,
   onSubmit,
 }: CellSheetProps) {
-  const [draft, setDraft] = useState(record.values[field.id] ?? "");
+  const [draft, setDraft] = useState(() => formatDraftCell(record.values[field.id] ?? null));
   const access = writeAccess(record, field);
 
   return (
@@ -60,7 +62,9 @@ export function CellSheet({
         </form>
       ) : (
         <div className="flex flex-col gap-2">
-          <p className="text-sm text-foreground">{record.values[field.id] ?? ""}</p>
+          <p className="text-sm text-foreground">
+            {formatDraftCell(record.values[field.id] ?? null)}
+          </p>
           <p className="text-sm text-muted-foreground">{access.reason}</p>
         </div>
       )}

@@ -17,9 +17,10 @@ import {
   stepColumnWidth,
 } from "./columns";
 import { DEFAULT_DENSITY, rowHeight, type GridDensity } from "./density";
+import { fieldRegistry } from "./fields/registry";
+import { formatDraftCell } from "./format";
 import { moveSelection, type CellPosition } from "./selection";
 import {
-  draftOf,
   editingCell,
   IDLE_EDIT_SESSION,
   isEditingSession,
@@ -127,6 +128,8 @@ export function Grid({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [position, setPosition] = useState<CellPosition>({ row: 0, col: 0 });
   const [session, setSession] = useState<EditSessionState>(IDLE_EDIT_SESSION);
+  // 行内编辑器的草稿：归 Editor 自己（这里就是 Grid 的内联输入），会话只记「正在编辑哪一格」。
+  const [draft, setDraft] = useState("");
   // 会话命令经常连着发（聚焦 → 进入编辑、提交 → 接受），setState 的异步性不能参与决策，
   // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
   const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
@@ -273,19 +276,32 @@ export function Grid({
 
   const beginEdit = useCallback(
     (next: CellPosition) => {
-      dispatch({ type: "focus", record: records[next.row], field: fields[next.col] });
-      dispatch({ type: "begin" });
+      const record = records[next.row];
+      const field = fields[next.col];
+      if (record === undefined || field === undefined) return;
+      // 编辑入口由注册表声明：没有行内形态的字段不在网格里就地开编辑器。
+      if (fieldRegistry.get(field.type).editor !== "inline") return;
+      dispatch({ type: "focus", record, field });
+      const step = dispatch({ type: "begin" });
+      if (!isEditingSession(step.state)) return;
+      // 草稿初始值走文本投影：记录值是原始 JSON，输入框只接受字符串。
+      setDraft(formatDraftCell(record.values[field.id] ?? null));
     },
     [dispatch, fields, records],
   );
 
   const commitEdit = useCallback(() => {
-    const step = dispatch({ type: "submit" });
+    const field = session.field;
+    if (field === null) return;
+    // 草稿归一化成后端接受的原始形态（日期补零成 YYYY-MM-DD 等）后随意图提交。
+    const value = fieldRegistry.get(field.type).normalize(draft, field);
+    const step = dispatch({ type: "submit", value });
     if (step.intent !== null) settle(step.intent);
-  }, [dispatch, settle]);
+  }, [dispatch, draft, session.field, settle]);
 
   const cancelEdit = useCallback(() => {
     dispatch({ type: "cancel" });
+    setDraft("");
   }, [dispatch]);
 
   const handleKeyDown = useCallback(
@@ -525,8 +541,11 @@ export function Grid({
                         aria-label={field.name + " 编辑"}
                         className="w-full bg-surface px-1 text-cell text-foreground"
                         disabled={isSubmitting}
-                        value={draftOf(session)}
-                        onChange={(event) => dispatch({ type: "input", value: event.target.value })}
+                        value={draft}
+                        onChange={(event) => {
+                          setDraft(event.target.value);
+                          dispatch({ type: "input" });
+                        }}
                         onBlur={commitEdit}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
@@ -540,7 +559,7 @@ export function Grid({
                         }}
                       />
                     ) : (
-                      <CellContent field={field} value={record.values[field.id] ?? ""} />
+                      <CellContent field={field} value={record.values[field.id] ?? null} />
                     )}
                   </div>
                 );

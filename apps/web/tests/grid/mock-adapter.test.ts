@@ -23,8 +23,8 @@ describe("createMockRecords", () => {
   });
 
   it("字段声明覆盖三种类型，备注列只读", () => {
-    const kinds = MOCK_FIELDS.map((field) => field.kind);
-    expect(kinds).toEqual(["text", "select", "date", "text"]);
+    const types = MOCK_FIELDS.map((field) => field.type);
+    expect(types).toEqual(["text", "single_select", "date", "text"]);
     expect(MOCK_FIELDS[3]?.readOnlyReason).toBeDefined();
   });
 

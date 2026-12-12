@@ -1,18 +1,17 @@
 import type { Field, RecordRow } from "@/lib/contract";
 
-import type { CellViewField, CellViewRecord, FieldKind } from "../types";
+import { typeReadOnlyReason } from "../fields/registry";
+import type { CellViewField, CellViewRecord } from "../types";
 
 /**
  * 契约 DTO → 单元格视图模型：网格模块的 DTO adapter（grid-kernel spec「两个 adapter 证明接缝是真的」）。
  * 生成类型的别名收在 lib/contract.ts，这里只搬运，不判断业务语义。
  *
- * 可写性由服务端随记录下发（can_write / fields_writable，后端 ADR-0017）：行级布尔与字段集合
- * 分别落到 CellViewRecord 上，判定在 access.ts。字段类型没有编辑形态、或 403 之后整表降级
- * 仍是本地已知的只读来源；两者都缺省时按可写处理（乐观编辑，docs/adr/0010）。
+ * 字段类型与属性（选项、精度、日期格式）原样透传给注册表；记录值是原始 JSON 值，
+ * 渲染与字符串化由字段注册表负责。可写性由服务端随记录下发（can_write / fields_writable，
+ * 后端 ADR-0017）：行级布尔与字段集合分别落到 CellViewRecord 上，判定在 access.ts。
+ * 字段类型没有编辑形态时只读，原因来自注册表；两者都缺省时按可写处理（乐观编辑，docs/adr/0010）。
  */
-
-/** 这些字段类型还没有编辑形态（G9）：可读但不可写。 */
-const READ_ONLY_TYPES = new Set(["formula", "attachment", "location", "stage", "button", "lookup"]);
 
 export interface RecordMappingOptions {
   /**
@@ -29,48 +28,32 @@ export interface RecordViewModel {
   versions: Map<string, number | undefined>;
 }
 
-function kindOf(field: Field): FieldKind {
-  if (field.type === "date") return "date";
-  if (field.type === "single_select") return "select";
-  return "text";
-}
-
-/** 单元格值的文本形态：网格只渲染文本，数组与对象在这里收敛。 */
-function cellText(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) return value.map(cellText).join("、");
-  if (typeof value === "object") {
-    const label = (value as { label?: unknown }).label;
-    if (typeof label === "string") return label;
-  }
-  return "";
-}
-
-function readOnlyReasonOf(field: Field): string | undefined {
-  if (field.type !== undefined && READ_ONLY_TYPES.has(field.type)) {
-    return "字段类型暂不支持编辑：只读";
-  }
-  return undefined;
-}
+/** 旧的视图模型夹具可能不带类型：契约里 type 必填，缺省按文本处理，等价于改造前的折叠。 */
+const DEFAULT_FIELD_TYPE = "text";
 
 /**
  * 字段 → 列。被响应裁剪的字段已经在调用方过滤；这里决定列的顺序无关，顺序由 toViewModel 统一排。
+ * 选项拆成 id 与 name 两份：记录里存 ID，名称单独携带（按 ID 显示名称留给 m2-frontend-02）。
  */
 function toViewField(field: Field & { id: string }): CellViewField {
+  const type = field.type ?? DEFAULT_FIELD_TYPE;
   return {
     id: field.id,
     name: field.name ?? field.id,
-    kind: kindOf(field),
-    options: (field.options ?? []).map((option) => option.name ?? "").filter((name) => name !== ""),
-    readOnlyReason: readOnlyReasonOf(field),
+    type,
+    options: (field.options ?? []).map((option) => ({
+      id: option.id ?? "",
+      name: option.name ?? "",
+    })),
+    property: field.property,
+    readOnlyReason: typeReadOnlyReason(type),
   };
 }
 
 /**
  * 一次翻译三件事：列（字段）、行（记录值）与每条记录的版本。
- * 行级只读原因（403 降级）只落在记录上，不混进单元格值。
+ * 行级只读原因（403 降级）只落在记录上，不混进单元格值；缺失值落成 null（JSON 的空），
+ * 不在这里伪造空串——空串是「用户把格子清空」，与「没有这个值」是两回事。
  */
 export function toViewModel(
   fields: Field[],
@@ -93,7 +76,7 @@ export function toViewModel(
   const viewRecords: CellViewRecord[] = records.map((record, index) => ({
     id: record.id ?? "row-" + index,
     values: Object.fromEntries(
-      viewFields.map((field) => [field.id, cellText(record.data?.[field.id])]),
+      viewFields.map((field) => [field.id, record.data?.[field.id] ?? null]),
     ),
     rowReadOnlyReason: tableReason,
     canWrite: record.can_write,

@@ -2,23 +2,40 @@
  * 网格模块的接缝：单元格视图模型。
  * 模块只声明渲染与交互需要什么，不声明数据从哪来；mock 与未来的生成 DTO 在 adapter 里映射到这里。
  */
-export type FieldKind = "text" | "select" | "date";
+/**
+ * 字段类型：取值来自契约的 FieldType，以字符串开放——新增类型只注册、不改内核。
+ * 具体类型的渲染与编辑入口由 grid/fields/registry 分派，网格内核不 switch 类型。
+ */
+export type FieldType = string;
+
+/** 选项的存储值与显示名分开：记录里存 ID，名称来自字段声明（票 m2-frontend-02 负责按 ID 找名称）。 */
+export interface CellViewFieldOption {
+  id: string;
+  name: string;
+}
 
 export interface CellViewField {
   id: string;
   name: string;
-  kind: FieldKind;
-  options: string[];
+  /** 契约字段类型原值；不再折叠成渲染 kind。 */
+  type: FieldType;
+  /** 字段声明的选项集合；值的选项 ID 与名称分开携带，渲染时按注册表的规则投影。 */
+  options: CellViewFieldOption[];
+  /**
+   * 类型相关属性的原始集合（契约 Field.property）：number 的 precision、date 的 format 等。
+   * 网格不解释它，需要具体属性的注册与编辑器自行读取。
+   */
+  property?: Readonly<Record<string, unknown>>;
   /** 列宽（像素）；由视图模型给，内核不按字段名猜宽度。缺省时用内核的默认刻度。 */
   width?: number;
-  /** 字段级只读原因；来源是服务端下发的可写性（docs/backend-gaps.md G1）。 */
+  /** 字段级只读原因；来源是服务端下发的可写性与字段类型是否有编辑形态（docs/backend-gaps.md G1）。 */
   readOnlyReason?: string;
 }
 
 export interface CellViewRecord {
   id: string;
-  /** 以字段 id 为键的原始值，渲染层不做业务解释。 */
-  values: Record<string, string>;
+  /** 以字段 id 为键的原始 JSON 值；渲染与提交形态由字段注册表负责，网格不做字符串化。 */
+  values: Record<string, unknown>;
   /** 行级只读原因；它与字段级原因各自独立，合并规则属于判定函数。 */
   rowReadOnlyReason?: string;
   /**
