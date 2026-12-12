@@ -1,4 +1,6 @@
 import { writeAccess } from "./access";
+import { fieldRegistry } from "./fields/registry";
+import { formatDraftCell } from "./format";
 import type { CellViewField, CellViewRecord } from "./types";
 
 /**
@@ -7,11 +9,11 @@ import type { CellViewField, CellViewRecord } from "./types";
  * 也不认识 DOM；Grid 只负责把事件翻译成命令（docs/agents/frontend-conventions.md 第 13 条）。
  */
 
-/** 提交意图：调用方据此决定本地回写还是等后端确认（grid-kernel spec 的 User Story 4）。 */
+/** 提交意图：值已经是注册表归一化后的原始形态，调用方直接交给数据层写回。 */
 export interface CellCommitIntent {
   recordId: string;
   fieldId: string;
-  value: string;
+  value: unknown;
 }
 
 export type EditPhase = "idle" | "focused" | "editing" | "submitting";
@@ -22,7 +24,7 @@ export interface EditSessionState {
   readonly field: CellViewField | null;
   readonly recordId: string | null;
   readonly fieldId: string | null;
-  /** 进入编辑时的原值；被拒后仍保留，取消时丢弃。 */
+  /** 进入编辑时的草稿文本；被拒后仍保留，取消时丢弃。 */
   readonly original: string;
   readonly draft: string;
   /** 最近一次提交被拒的原因；重新输入或再次提交时清空。 */
@@ -59,8 +61,13 @@ function idle(): EditStep {
   return { state: IDLE_EDIT_SESSION, intent: null };
 }
 
-function valueOf(record: CellViewRecord, field: CellViewField): string {
-  return record.values[field.id] ?? "";
+/** 原始值 → 编辑器草稿文本：记录值不再保证是字符串，投影规则与文本投影共用一处。 */
+function valueOf(record: CellViewRecord, field: CellViewField): unknown {
+  return record.values[field.id] ?? null;
+}
+
+function draftTextOf(value: unknown): string {
+  return formatDraftCell(value);
 }
 
 export function reduceEditSession(state: EditSessionState, command: EditCommand): EditStep {
@@ -70,7 +77,7 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
       if (state.phase === "editing" || state.phase === "submitting") return { state, intent: null };
       const { record, field } = command;
       if (record === undefined || field === undefined) return idle();
-      const value = valueOf(record, field);
+      const draft = draftTextOf(valueOf(record, field));
       return {
         state: {
           phase: "focused",
@@ -78,8 +85,8 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
           field,
           recordId: record.id,
           fieldId: field.id,
-          original: value,
-          draft: value,
+          original: draft,
+          draft,
           rejection: null,
         },
         intent: null,
@@ -100,12 +107,19 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
       return { state: { ...state, draft: command.value, rejection: null }, intent: null };
     }
     case "submit": {
-      if (state.phase !== "editing" || state.recordId === null || state.fieldId === null) {
+      if (
+        state.phase !== "editing" ||
+        state.recordId === null ||
+        state.fieldId === null ||
+        state.field === null
+      ) {
         return { state, intent: null };
       }
+      // 草稿是编辑器本地文本，提交前经注册表收敛成后端接受的原始形态（日期 YYYY-MM-DD 等）。
+      const value = fieldRegistry.get(state.field.type).normalize(state.draft, state.field);
       return {
         state: { ...state, phase: "submitting", rejection: null },
-        intent: { recordId: state.recordId, fieldId: state.fieldId, value: state.draft },
+        intent: { recordId: state.recordId, fieldId: state.fieldId, value },
       };
     }
     case "cancel": {

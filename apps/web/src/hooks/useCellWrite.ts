@@ -29,7 +29,7 @@ export interface CellWriteState {
     recordId: string,
     version: number | undefined,
     fieldId: string,
-    value: string,
+    value: unknown,
   ) => Promise<CellCommitResult>;
   conflict: string | null;
   readOnlyReason: string | null;
@@ -61,7 +61,7 @@ export function useCellWrite(tableId: string): CellWriteState {
       recordId: string,
       version: number | undefined,
       fieldId: string,
-      value: string,
+      value: unknown,
     ): Promise<CellCommitResult> => {
       if (readOnlyReason !== null) return { ok: false, reason: readOnlyReason };
       if (version === undefined) {

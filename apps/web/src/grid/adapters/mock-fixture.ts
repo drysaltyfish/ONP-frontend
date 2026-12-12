@@ -15,19 +15,24 @@ export const MOCK_GRID_FIXTURE: {
   statuses: ["待开始", "进行中", "已完成", "已阻塞"],
   // 列宽属于视图模型：PoC 的字段名只出现在这里，网格内核不认识它们。
   fields: [
-    { id: "title", name: "标题", kind: "text", options: [], width: 280 },
+    { id: "title", name: "标题", type: "text", options: [], width: 280 },
     {
       id: "status",
       name: "状态",
-      kind: "select",
-      options: ["待开始", "进行中", "已完成", "已阻塞"],
+      type: "single_select",
+      options: [
+        { id: "o1", name: "待开始" },
+        { id: "o2", name: "进行中" },
+        { id: "o3", name: "已完成" },
+        { id: "o4", name: "已阻塞" },
+      ],
       width: 140,
     },
-    { id: "due", name: "截止日期", kind: "date", options: [], width: 160 },
+    { id: "due", name: "截止日期", type: "date", options: [], width: 160 },
     {
       id: "note",
       name: "备注",
-      kind: "text",
+      type: "text",
       options: [],
       width: 260,
       readOnlyReason: "字段只读：无写权限",

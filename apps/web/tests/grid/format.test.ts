@@ -15,7 +15,12 @@ describe("formatDateCell", () => {
 });
 
 describe("formatSelectCell", () => {
-  const field: CellViewField = { id: "status", name: "状态", kind: "select", options: ["待开始"] };
+  const field: CellViewField = {
+    id: "status",
+    name: "状态",
+    type: "single_select",
+    options: [{ id: "o1", name: "待开始" }],
+  };
 
   it("已知选项原样展示", () => {
     expect(formatSelectCell("待开始", field)).toBe("待开始");

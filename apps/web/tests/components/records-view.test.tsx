@@ -57,7 +57,7 @@ describe("RecordsView", () => {
       rerender(
         <RecordsView
           {...props({
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
         />,
@@ -114,7 +114,7 @@ describe("RecordsView", () => {
       <RecordsView
         {...props({
           readOnlyReason: reason,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
         })}
       />,
@@ -131,7 +131,7 @@ describe("RecordsView", () => {
     render(
       <RecordsView
         {...props({
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
@@ -148,7 +148,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             conflict: "版本已过期",
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
         />
@@ -170,7 +170,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             writeError: "网络中断",
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
         />
@@ -193,7 +193,7 @@ describe("RecordsView", () => {
           {...props({
             readOnlyReason: reason,
             feedbackSeq: 1,
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
         />
@@ -216,7 +216,7 @@ describe("RecordsView", () => {
           {...props({
             readOnlyReason: reason,
             feedbackSeq,
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
         />
@@ -243,7 +243,7 @@ describe("RecordsView", () => {
             readOnlyReason: reason,
             // 重新进入这张表：没有新事件，序号仍是 0。
             feedbackSeq: 0,
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
         />
@@ -260,7 +260,7 @@ describe("RecordsView", () => {
   });
 
   it("同一文案的第二次写入事件仍然提示（按事件序号去重，不按文案）", async () => {
-    const fields = [{ id: "title", name: "标题", kind: "text" as const, options: [] }];
+    const fields = [{ id: "title", name: "标题", type: "text" as const, options: [] }];
     const records = [{ id: "rec-1", values: { title: "第一条" } }];
     const view = (feedbackSeq: number) => (
       <>
@@ -288,7 +288,7 @@ describe("RecordsView", () => {
         {...props({
           narrow: true,
           onCellCommit,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
@@ -318,7 +318,7 @@ describe("RecordsView", () => {
       <RecordsView
         {...props({
           narrow: true,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
@@ -346,7 +346,7 @@ describe("RecordsView", () => {
       <RecordsView
         {...props({
           narrow: true,
-          fields: [{ id: "note", name: "备注", kind: "text", options: [], readOnlyReason: reason }],
+          fields: [{ id: "note", name: "备注", type: "text", options: [], readOnlyReason: reason }],
           records: [{ id: "rec-1", values: { note: "不可改" } }],
         })}
       />,
@@ -366,7 +366,7 @@ describe("RecordsView", () => {
           narrow: true,
           readOnlyReason: reason,
           hasNext: true,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
         })}
       />,

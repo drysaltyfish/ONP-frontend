@@ -10,11 +10,11 @@ import {
 } from "@/grid/session";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
-const titleField: CellViewField = { id: "title", name: "标题", kind: "text", options: [] };
+const titleField: CellViewField = { id: "title", name: "标题", type: "text", options: [] };
 const noteField: CellViewField = {
   id: "note",
   name: "备注",
-  kind: "text",
+  type: "text",
   options: [],
   readOnlyReason: "字段只读：无写权限",
 };

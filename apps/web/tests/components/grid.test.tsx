@@ -177,8 +177,8 @@ describe("Grid", () => {
 
   it("列宽来自视图模型，没给宽度时用默认刻度", () => {
     const fields: CellViewField[] = [
-      { id: "custom", name: "自定义列", kind: "text", options: [], width: 300 },
-      { id: "title", name: "标题", kind: "text", options: [] },
+      { id: "custom", name: "自定义列", type: "text", options: [], width: 300 },
+      { id: "title", name: "标题", type: "text", options: [] },
     ];
     render(<Grid fields={fields} records={[{ id: "r1", values: {} }]} onCellCommit={noop} />);
     const headers = screen.getAllByRole("columnheader");
