@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { createBrowserRouter, type RouteObject } from "react-router";
 
 import { ShellLayout } from "@/app/ShellLayout";
+import { RouteError } from "@/components/common/RouteError";
 import type { ShellHandle } from "@/components/shell/breadcrumb";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RecordsPage } from "@/features/records/RecordsPage";
@@ -17,6 +18,8 @@ export const routes: RouteObject[] = [
   {
     path: "/",
     element: <ShellLayout />,
+    // 外壳与页面共用一个错误边界：渲染期抛错时给可读原因与出口，不显示默认堆栈页。
+    errorElement: <RouteError />,
     children: [
       {
         index: true,
