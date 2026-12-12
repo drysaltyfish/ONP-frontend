@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 
 import { useTables } from "@/hooks/useTables";
+import { tableRecordsPath } from "@/lib/paths";
 
 import { ResourceList } from "@/features/workspace/ResourceList";
 
@@ -19,7 +20,7 @@ export function TablesPage() {
       loading={loading}
       error={error?.message ?? null}
       onRetry={reload}
-      href={(id) => "/apps/" + encodeURIComponent(appId) + "/tables/" + encodeURIComponent(id)}
+      href={(id) => tableRecordsPath(appId, id)}
       emptyTitle="没有数据表"
       emptyActionLabel="新建数据表"
       onEmptyAction={() => setEmptyHint(CREATE_HINT)}
