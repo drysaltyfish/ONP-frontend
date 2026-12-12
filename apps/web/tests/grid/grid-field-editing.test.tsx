@@ -5,6 +5,8 @@ import { Grid } from "@/grid/Grid";
 import type { CellCommitIntent } from "@/grid/session";
 import type { CellCommitResult, CellViewField, CellViewRecord } from "@/grid/types";
 
+const noop = () => {};
+
 /**
  * 票 m2-frontend-03：行内编辑按字段注册表分派控件与归一化，网格内核不 switch 字段类型。
  * 断言在网格接缝上：双击进入编辑、控件形态、提交意图（已归一化的原始值）。
@@ -89,7 +91,7 @@ describe("行内编辑器按注册表分派", () => {
     });
   });
 
-  it("单选（浮层入口）在桌面复用行内输入，草稿是选项名称，提交换回选项 ID", () => {
+  it("单选（浮层入口）在桌面打开调用方的选项弹层，不起行内输入", () => {
     const fields: CellViewField[] = [
       {
         id: "status",
@@ -103,18 +105,30 @@ describe("行内编辑器按注册表分派", () => {
     ];
     const records: CellViewRecord[] = [{ id: "r1", values: { status: "o1" } }];
     const onCellCommit = vi.fn<(intent: CellCommitIntent) => void>();
-    renderGrid(fields, records, onCellCommit);
+    const onCellActivate = vi.fn<(cell: { fieldId: string }) => void>();
+    render(
+      <Grid
+        fields={fields}
+        records={records}
+        onCellCommit={onCellCommit}
+        onCellActivate={onCellActivate}
+        activateOnClick={false}
+      />,
+    );
 
     fireEvent.doubleClick(screen.getByText("待开始"));
-    const input = screen.getByRole("textbox", { name: "状态 编辑" });
-    expect(input).toHaveValue("待开始");
-    fireEvent.change(input, { target: { value: "进行中" } });
-    fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(onCellCommit).toHaveBeenCalledWith({ recordId: "r1", fieldId: "status", value: "o2" });
+    expect(onCellActivate).toHaveBeenCalledWith({
+      row: 0,
+      col: 0,
+      recordId: "r1",
+      fieldId: "status",
+    });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(onCellCommit).not.toHaveBeenCalled();
   });
 
-  it("多选（浮层入口）行内草稿是名称列表，提交去重后的选项 ID 数组", () => {
+  it("多选（浮层入口）在桌面同样交给弹层，不把选项清单塞进行内输入", () => {
     const fields: CellViewField[] = [
       {
         id: "tags",
@@ -128,19 +142,67 @@ describe("行内编辑器按注册表分派", () => {
     ];
     const records: CellViewRecord[] = [{ id: "r1", values: { tags: ["o1"] } }];
     const onCellCommit = vi.fn<(intent: CellCommitIntent) => void>();
-    renderGrid(fields, records, onCellCommit);
+    const onCellActivate = vi.fn<(cell: { fieldId: string }) => void>();
+    render(
+      <Grid
+        fields={fields}
+        records={records}
+        onCellCommit={onCellCommit}
+        onCellActivate={onCellActivate}
+        activateOnClick={false}
+      />,
+    );
 
     fireEvent.doubleClick(screen.getByText("前端"));
-    const input = screen.getByRole("textbox", { name: "标签 编辑" });
-    expect(input).toHaveValue("前端");
-    fireEvent.change(input, { target: { value: "前端、后端、前端" } });
-    fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(onCellCommit).toHaveBeenCalledWith({
+    expect(onCellActivate).toHaveBeenCalledWith({
+      row: 0,
+      col: 0,
       recordId: "r1",
       fieldId: "tags",
-      value: ["o1", "o2"],
     });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(onCellCommit).not.toHaveBeenCalled();
+  });
+
+  it("没接弹层出口时，浮层入口的字段不降级成行内文本输入", () => {
+    const fields: CellViewField[] = [
+      {
+        id: "status",
+        name: "状态",
+        type: "single_select",
+        options: [{ id: "o1", name: "待开始" }],
+      },
+    ];
+    const records: CellViewRecord[] = [{ id: "r1", values: { status: "o1" } }];
+    const onCellCommit = vi.fn<(intent: CellCommitIntent) => void>();
+    renderGrid(fields, records, onCellCommit);
+
+    fireEvent.doubleClick(screen.getByText("待开始"));
+
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(onCellCommit).not.toHaveBeenCalled();
+  });
+
+  it("桌面上点按文本格只选中，行内编辑仍从双击进入", () => {
+    const fields: CellViewField[] = [{ id: "title", name: "标题", type: "text", options: [] }];
+    const records: CellViewRecord[] = [{ id: "r1", values: { title: "第一条" } }];
+    const onCellActivate = vi.fn<(cell: { fieldId: string }) => void>();
+    render(
+      <Grid
+        fields={fields}
+        records={records}
+        onCellCommit={noop}
+        onCellActivate={onCellActivate}
+        activateOnClick={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("第一条"));
+    expect(onCellActivate).not.toHaveBeenCalled();
+
+    fireEvent.doubleClick(screen.getByText("第一条"));
+    expect(screen.getByRole("textbox", { name: "标题 编辑" })).toBeInTheDocument();
   });
 
   it("服务端 422 的逐字段原因落到那一格，草稿不丢", () => {
@@ -181,30 +243,5 @@ describe("行内编辑器按注册表分派", () => {
     expect(cell).toHaveAttribute("aria-readonly", "true");
     const describedBy = cell?.getAttribute("aria-describedby") ?? "";
     expect(document.getElementById(describedBy)).toHaveTextContent("服务端维护的字段不能改：只读");
-  });
-
-  it("归一化拒绝时不提交，草稿与原因都留在那一格", () => {
-    const fields: CellViewField[] = [
-      {
-        id: "status",
-        name: "状态",
-        type: "single_select",
-        options: [{ id: "o1", name: "待开始" }],
-      },
-    ];
-    const records: CellViewRecord[] = [{ id: "r1", values: { status: "o1" } }];
-    const onCellCommit = vi.fn<(intent: CellCommitIntent) => void>();
-    renderGrid(fields, records, onCellCommit);
-
-    fireEvent.doubleClick(screen.getByText("待开始"));
-    const input = screen.getByRole("textbox", { name: "状态 编辑" });
-    fireEvent.change(input, { target: { value: "旧选项" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-
-    expect(onCellCommit).not.toHaveBeenCalled();
-    const retry = screen.getByRole("textbox", { name: "状态 编辑" });
-    expect(retry).toHaveValue("旧选项");
-    const describedBy = cellOf(retry)?.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(describedBy)).toHaveTextContent("「旧选项」不是「状态」的选项");
   });
 });

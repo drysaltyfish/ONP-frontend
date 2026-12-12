@@ -355,6 +355,58 @@ describe("RecordsView", () => {
     });
   });
 
+  it("桌面上单选格双击打开选项弹层，提交选项 ID", async () => {
+    const onCellCommit = vi.fn<CellCommitHandler>();
+    render(
+      <RecordsView
+        {...props({
+          onCellCommit,
+          fields: [
+            {
+              id: "status",
+              name: "状态",
+              type: "single_select",
+              options: [
+                { id: "o1", name: "待开始" },
+                { id: "o2", name: "进行中" },
+              ],
+            },
+          ],
+          records: [{ id: "rec-1", values: { status: "o1" } }],
+        })}
+      />,
+    );
+
+    fireEvent.doubleClick(screen.getByText("待开始"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "进行中" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    expect(onCellCommit).toHaveBeenCalledWith({
+      recordId: "rec-1",
+      fieldId: "status",
+      value: "o2",
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("桌面上点按文本格只选中，不打开弹层", () => {
+    render(
+      <RecordsView
+        {...props({
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("第一条"));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("窄屏弹层保存后焦点回到网格，不把焦点丢在 body 上", async () => {
     render(
       <RecordsView

@@ -332,7 +332,9 @@ export function RecordsView({
             onCellCommit={onCellCommit}
             viewportHeight={viewportHeight}
             onColumnResize={onColumnResize}
-            onCellActivate={narrow ? activateCell : undefined}
+            // 弹层是第一编辑形态：窄屏点按即开，桌面双击浮层入口的字段即开（票 m2-frontend-03/04）。
+            onCellActivate={activateCell}
+            activateOnClick={narrow}
             describedBy={describedBy}
             columnHeaderAction={columnHeaderAction}
             rowActions={rowActions}
@@ -366,7 +368,7 @@ export function RecordsView({
         pagination
       )}
       {content}
-      {narrow && activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
+      {activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
         <CellSheet
           field={activeField}
           record={activeRecord}

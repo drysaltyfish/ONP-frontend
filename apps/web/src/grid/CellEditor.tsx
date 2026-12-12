@@ -1,6 +1,6 @@
 import type { KeyboardEvent, Ref } from "react";
 
-import type { FieldEditControl } from "./fields/registry";
+import type { FieldInlineControl } from "./fields/registry";
 import type { CellViewField } from "./types";
 
 /**
@@ -10,7 +10,7 @@ import type { CellViewField } from "./types";
  */
 export interface CellEditorProps {
   field: CellViewField;
-  control: FieldEditControl;
+  control: FieldInlineControl;
   draft: string;
   disabled: boolean;
   inputRef: Ref<HTMLInputElement>;
