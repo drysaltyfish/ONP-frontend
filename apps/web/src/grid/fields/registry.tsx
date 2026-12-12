@@ -31,10 +31,26 @@ import type { CellViewField, FieldType } from "../types";
 export type FieldEditorEntry = "inline" | "sheet" | "none";
 
 /**
- * 行内编辑器用的 DOM 控件：控件形状属于网格，注册表只声明用哪一种。
- * 复选框与文本类的交互不同（按空格切换而不是输入文本），因此单独一档。
+ * 编辑器控件：控件形状属于网格与弹层，注册表只声明用哪一种。
+ * text/number/tel/url 是文本类输入，checkbox 是切换布尔，
+ * single_option / multi_option 是浮层里的选项清单（单选）与选项勾选（多选）。
  */
-export type FieldEditControl = "text" | "number" | "tel" | "url" | "checkbox";
+export type FieldEditControl =
+  | "text"
+  | "number"
+  | "tel"
+  | "url"
+  | "checkbox"
+  | "single_option"
+  | "multi_option";
+
+/** 行内输入控件：浮层的选项控件在桌面退化成文本输入（过渡形态，见票 m2-frontend-03 报告）。 */
+export function inlineControlOf(
+  control: FieldEditControl,
+): "text" | "number" | "tel" | "url" | "checkbox" {
+  if (control === "single_option" || control === "multi_option") return "text";
+  return control;
+}
 
 /** 筛选算子：与后端 FilterLeaf.op 的词汇表一致，白名单按字段类型给。 */
 export type FieldFilterOperator =
@@ -400,7 +416,7 @@ const SINGLE_SELECT_FIELD: FieldRegistration = {
   normalize: normalizeSelectInput,
   toDraft: selectDraft,
   editor: "sheet",
-  editControl: "text",
+  editControl: "single_option",
   editable: true,
   filterOperators: ["eq", "neq", "is_empty", "is_not_empty"],
   convertibleTo: ["text"],
@@ -417,7 +433,7 @@ const MULTI_SELECT_FIELD: FieldRegistration = {
   normalize: normalizeMultiSelectInput,
   toDraft: multiSelectDraft,
   editor: "sheet",
-  editControl: "text",
+  editControl: "multi_option",
   editable: true,
   filterOperators: [],
   convertibleTo: [],

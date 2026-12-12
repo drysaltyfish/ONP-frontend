@@ -18,7 +18,7 @@ import {
   stepColumnWidth,
 } from "./columns";
 import { DEFAULT_DENSITY, rowHeight, type GridDensity } from "./density";
-import { draftTextOf, FieldValueRejected, fieldRegistry } from "./fields/registry";
+import { draftTextOf, FieldValueRejected, fieldRegistry, inlineControlOf } from "./fields/registry";
 import { moveSelection, type CellPosition } from "./selection";
 import {
   editingCell,
@@ -562,7 +562,9 @@ export function Grid({
                     {isEditing || isSubmitting ? (
                       <CellEditor
                         field={field}
-                        control={fieldRegistry.get(field.type).editControl ?? "text"}
+                        control={inlineControlOf(
+                          fieldRegistry.get(field.type).editControl ?? "text",
+                        )}
                         draft={draft}
                         disabled={isSubmitting}
                         inputRef={inputRef}
