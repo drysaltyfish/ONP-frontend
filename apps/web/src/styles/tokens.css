@@ -55,6 +55,17 @@
   --z-panel: 20;
   --z-toast: 50;
 
+  /* 表格密度：紧凑与舒适两档（票 ui-foundation-07）。
+   * 行高同时是虚拟器的估算刻度，读数在 grid/density.ts；两边由 tests/grid/density.test.ts 比对。 */
+  --row-height-compact: 32px;
+  --row-height-comfortable: 40px;
+  --cell-font-size-compact: 0.875rem;
+  --cell-font-size-comfortable: 1rem;
+
+  /* 粘列右缘投影：起始色随前景翻转，暗色下不另写一份。 */
+  --sticky-shadow-width: 0.5rem;
+  --sticky-shadow-from: color-mix(in oklab, var(--foreground) 12%, transparent);
+
   /* 字体栈：中文显式落到 Noto Sans SC，避免各平台各飘一套。 */
   --app-font-sans:
     system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
@@ -149,4 +160,39 @@
 
 @utility ease-standard {
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 网格密度：容器带 data-density，行与格子各取行高与字号（票 ui-foundation-07）。 */
+@utility grid-density {
+  &[data-density="compact"] {
+    --row-height: var(--row-height-compact);
+    --cell-font-size: var(--cell-font-size-compact);
+  }
+
+  &[data-density="comfortable"] {
+    --row-height: var(--row-height-comfortable);
+    --cell-font-size: var(--cell-font-size-comfortable);
+  }
+}
+
+@utility h-cell {
+  height: var(--row-height, var(--row-height-compact));
+}
+
+@utility text-cell {
+  font-size: var(--cell-font-size, var(--cell-font-size-compact));
+}
+
+/* 粘列右缘的投影走伪元素：选中环占用 box-shadow，两者抢同一属性会互相覆盖。 */
+@utility shadow-sticky {
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: var(--sticky-shadow-width);
+    transform: translateX(100%);
+    pointer-events: none;
+    background-image: linear-gradient(to right, var(--sticky-shadow-from), transparent);
+  }
 }
