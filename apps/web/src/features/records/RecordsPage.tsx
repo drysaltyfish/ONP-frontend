@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
+import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
 import { RecordsView } from "@/features/records/RecordsView";
 import { toViewModel } from "@/grid/adapters/dto";
 import type { CellCommitIntent } from "@/grid/session";
@@ -15,6 +16,7 @@ const IMPORT_HINT = "导入尚未接入后端";
 /** 记录页：只做编排，数据来自 hooks，展示交给 RecordsView。 */
 export function RecordsPage() {
   const { tableId = "" } = useParams();
+  const narrow = useNarrowScreen();
   const fields = useFields(tableId);
   const records = useRecords(tableId);
   const write = useCellWrite(tableId);
@@ -45,6 +47,7 @@ export function RecordsPage() {
         loading={fields.loading || records.loading}
         error={fields.error?.message ?? records.error?.message ?? null}
         empty={records.records.length === 0}
+        narrow={narrow}
         readOnlyReason={write.readOnlyReason}
         conflict={write.conflict}
         writeError={write.error}

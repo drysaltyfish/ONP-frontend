@@ -53,6 +53,14 @@ export type CellCommitHandler = (
   intent: CellCommitIntent,
 ) => void | CellCommitResult | Promise<void | CellCommitResult>;
 
+/** 单次点按命中的单元格：窄屏用它打开底部弹层（票 ui-foundation-10）。 */
+export interface CellActivation {
+  row: number;
+  col: number;
+  recordId: string;
+  fieldId: string;
+}
+
 export interface GridProps {
   fields: CellViewField[];
   records: CellViewRecord[];
@@ -70,6 +78,11 @@ export interface GridProps {
    * 没接线的页面用网格的本地覆盖兜底，调用方回写 fields[].width 后两边同值。
    */
   onColumnResize?: (fieldId: string, width: number) => void;
+  /**
+   * 单次点按（触屏与鼠标走同一条 click 路径）的出口（票 ui-foundation-10）。
+   * 接了它，桌面形态的行内双击编辑就让位给调用方的弹层。
+   */
+  onCellActivate?: (cell: CellActivation) => void;
 }
 
 export function Grid({
@@ -81,6 +94,7 @@ export function Grid({
   density = DEFAULT_DENSITY,
   viewportHeight = DEFAULT_VIEWPORT_HEIGHT,
   onColumnResize,
+  onCellActivate,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const gridId = useId();
@@ -254,9 +268,13 @@ export function Grid({
       const cell = cellFromEvent(event);
       if (cell === null) return;
       setPosition(cell);
-      dispatch({ type: "focus", record: records[cell.row], field: fields[cell.col] });
+      const record = records[cell.row];
+      const field = fields[cell.col];
+      dispatch({ type: "focus", record, field });
+      if (record === undefined || field === undefined) return;
+      onCellActivate?.({ row: cell.row, col: cell.col, recordId: record.id, fieldId: field.id });
     },
-    [dispatch, fields, records],
+    [dispatch, fields, onCellActivate, records],
   );
 
   const handleDoubleClick = useCallback(
@@ -264,9 +282,11 @@ export function Grid({
       const cell = cellFromEvent(event);
       if (cell === null) return;
       setPosition(cell);
+      // 窄屏的编辑形态是弹层：点按已经打开它，双击不再叠一层行内编辑。
+      if (onCellActivate !== undefined) return;
       beginEdit(cell);
     },
-    [beginEdit],
+    [beginEdit, onCellActivate],
   );
 
   useEffect(() => {

@@ -130,18 +130,31 @@ describe("应用外壳", () => {
     });
   });
 
-  it("窄屏默认收起侧栏，开关展开后可见", () => {
+  it("窄屏把侧栏收进抽屉：打开后焦点进入，Esc 关闭并回到按钮", async () => {
     stubNarrowScreen(true);
     renderAt("/apps/app-1/tables");
 
     expect(screen.queryByRole("navigation", { name: "应用与数据表" })).toBeNull();
-    const toggle = screen.getByRole("button", { name: "目录" });
+    const toggle = screen.getByRole("button", { name: "打开导航" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     fireEvent.click(toggle);
 
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("navigation", { name: "应用与数据表" })).toBeVisible();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("navigation", { name: "应用与数据表" })).toBeVisible();
+    expect(within(dialog).getByRole("link", { name: "市场部" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(toggle).toHaveFocus();
+    });
   });
 
   it("面包屑按路由声明给出「市场部 → 客户」", () => {
