@@ -99,6 +99,12 @@ export interface GridProps {
    */
   describedBy?: string;
   /**
+   * 列头操作位（票 m2-frontend-08）：传入就在每个数据列头里多一个操作节点，节点由调用方给。
+   * 内核只负责「列头有一个操作位」，隐藏列、左移右移这类业务菜单留在 features（约定第 10 条的目录边界）。
+   * 操作节点与列宽手柄各占一处，互不遮挡；它不参与选区与单元格编辑。
+   */
+  columnHeaderAction?: (field: CellViewField, index: number) => ReactNode;
+  /**
    * 行尾操作列（票 m2-frontend-04）：传入就在每行末尾多一个非数据列，节点由调用方给。
    * 删除等整行动作属于数据层的行为，网格只负责「行有一个操作位」，不判断能不能删。
    * 这一列不带 data-row/data-col，不参与选区与单元格编辑；读屏列头名是「记录操作」。
@@ -122,6 +128,7 @@ export function Grid({
   onColumnResize,
   onCellActivate,
   describedBy,
+  columnHeaderAction,
   rowActions,
   ref,
 }: GridProps) {
@@ -540,6 +547,12 @@ export function Grid({
               }}
             >
               <span id={headerLabelId}>{field.name}</span>
+              {columnHeaderAction === undefined ? null : (
+                // 操作位钉在列头右缘内侧：列宽手柄占着 right-0 的 8px，两个热区不重叠。
+                <span className="absolute inset-y-0 right-2 flex items-center">
+                  {columnHeaderAction(field, index)}
+                </span>
+              )}
               <span
                 role="separator"
                 aria-orientation="vertical"
