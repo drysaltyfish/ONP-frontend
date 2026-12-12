@@ -114,6 +114,8 @@ export interface FieldRegistration {
   readonly editable: boolean;
   /** 表单能力：建表、建字段与改字段的入口都查这里。 */
   readonly form: FieldFormCapability;
+  /** 后端是否接受按该类型排序（internal/query/sort.go 的 sortableField）。 */
+  readonly sortable: boolean;
   /** 筛选算子白名单；服务端仍按自己的矩阵做最终校验（422 兜底）。 */
   readonly filterOperators: readonly FieldFilterOperator[];
   /** 可转换目标类型：来自后端的字段类型转换白名单。 */
@@ -201,6 +203,7 @@ export const FALLBACK_FIELD_REGISTRATION: FieldRegistration = {
     options: false,
     properties: [],
   },
+  sortable: false,
   filterOperators: [],
   convertibleTo: [],
   readOnlyReason: UNSUPPORTED_TYPE_REASON,
@@ -296,15 +299,20 @@ function formCapability(overrides: Partial<FieldFormCapability> = {}): FieldForm
 
 /**
  * 只读注册的公共形状：没有编辑入口、不可编辑，带一条用户能看到的原因。
- * 筛选算子按后端矩阵传入；不传即该类型没有筛选入口。
+ * 筛选算子与排序能力按后端矩阵传入；不传即该类型没有筛选入口、不可排序。
  */
+interface ReadOnlyRegistrationOptions {
+  filterOperators?: readonly FieldFilterOperator[];
+  sortable?: boolean;
+  form?: Partial<FieldFormCapability>;
+}
+
 function readOnlyRegistration(
   type: FieldType,
   render: FieldRegistration["render"],
   toText: FieldRegistration["toText"],
   readOnlyReason: string,
-  filterOperators: readonly FieldFilterOperator[] = NO_OPERATORS,
-  form: Partial<FieldFormCapability> = {},
+  options: ReadOnlyRegistrationOptions = {},
 ): FieldRegistration {
   return {
     type,
@@ -313,8 +321,9 @@ function readOnlyRegistration(
     normalize: (input) => input,
     editor: "none",
     editable: false,
-    form: { ...NO_FORM_CAPABILITY, ...form },
-    filterOperators,
+    form: { ...NO_FORM_CAPABILITY, ...options.form },
+    sortable: options.sortable ?? false,
+    filterOperators: options.filterOperators ?? NO_OPERATORS,
     convertibleTo: [],
     readOnlyReason,
   };
@@ -331,7 +340,7 @@ function timestampRegistration(
     (value) => textNode(formatTimestampCell(value), "tabular-nums"),
     (value) => formatTimestampCell(value),
     readOnlyReason,
-    filterOperators,
+    { filterOperators, sortable: true },
   );
 }
 
@@ -347,8 +356,7 @@ function userRegistration(
     (value) => userNode(value),
     (value) => formatUserCell(value),
     readOnlyReason,
-    filterOperators,
-    form,
+    { filterOperators, sortable: true, form },
   );
 }
 
@@ -506,6 +514,7 @@ const TEXT_FIELD: FieldRegistration = {
   editControl: "text",
   editable: true,
   form: formCapability({ unique: true, primary: true }),
+  sortable: true,
   filterOperators: TEXT_OPERATORS,
   convertibleTo: ["single_select", "multi_select"],
 };
@@ -521,6 +530,7 @@ const NUMBER_FIELD: FieldRegistration = {
   editControl: "number",
   editable: true,
   form: formCapability({ unique: true, primary: true, properties: ["precision"] }),
+  sortable: true,
   filterOperators: NUMBER_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -539,6 +549,7 @@ const SINGLE_SELECT_FIELD: FieldRegistration = {
   editControl: "single_option",
   editable: true,
   form: formCapability({ unique: true, options: true }),
+  sortable: true,
   filterOperators: OPTION_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -557,6 +568,7 @@ const MULTI_SELECT_FIELD: FieldRegistration = {
   editControl: "multi_option",
   editable: true,
   form: formCapability({ options: true }),
+  sortable: false,
   filterOperators: MULTI_SELECT_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -575,6 +587,7 @@ const DATE_FIELD: FieldRegistration = {
   editControl: "text",
   editable: true,
   form: formCapability({ unique: true, primary: true, properties: ["date_format"] }),
+  sortable: true,
   filterOperators: DATE_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -590,6 +603,7 @@ const CHECKBOX_FIELD: FieldRegistration = {
   editControl: "checkbox",
   editable: true,
   form: formCapability(),
+  sortable: false,
   filterOperators: OPTION_OPERATORS,
   convertibleTo: ["text"],
 };
@@ -610,6 +624,7 @@ const PHONE_FIELD: FieldRegistration = {
   editControl: "tel",
   editable: true,
   form: formCapability({ unique: true, primary: true }),
+  sortable: true,
   filterOperators: TEXT_OPERATORS,
   convertibleTo: [],
 };
@@ -623,6 +638,7 @@ const URL_FIELD: FieldRegistration = {
   editControl: "url",
   editable: true,
   form: formCapability({ unique: true, primary: true }),
+  sortable: true,
   filterOperators: TEXT_OPERATORS,
   convertibleTo: [],
 };
@@ -633,8 +649,11 @@ const AUTO_NUMBER_FIELD = readOnlyRegistration(
   (value) => textNode(formatNumberCell(value, 0), "tabular-nums"),
   (value) => formatNumberCell(value, 0),
   AUTO_NUMBER_REASON,
-  NUMBER_OPERATORS,
-  { creatable: true, required: false },
+  {
+    filterOperators: NUMBER_OPERATORS,
+    sortable: true,
+    form: { creatable: true, required: false },
+  },
 );
 
 const CREATED_TIME_FIELD = timestampRegistration(

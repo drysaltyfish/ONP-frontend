@@ -80,6 +80,7 @@ function registration(type: string, overrides: Partial<FieldRegistration> = {}):
       options: false,
       properties: [],
     },
+    sortable: false,
     filterOperators: ["eq"],
     convertibleTo: [],
     ...overrides,
@@ -370,6 +371,34 @@ describe("内置字段类型", () => {
     expect(fieldRegistry.get("multi_select").convertibleTo).toEqual(["text"]);
     expect(fieldRegistry.get("checkbox").convertibleTo).toEqual(["text"]);
     expect(fieldRegistry.get("user").convertibleTo).toEqual([]);
+  });
+
+  // 期望值来自后端 internal/query/sort.go 的 sortableField：多选、复选框与关联/查找引用不在允许集里。
+  it.each<[string, boolean]>([
+    ["text", true],
+    ["number", true],
+    ["single_select", true],
+    ["multi_select", false],
+    ["date", true],
+    ["checkbox", false],
+    ["user", true],
+    ["phone", true],
+    ["url", true],
+    ["auto_number", true],
+    ["created_time", true],
+    ["created_by", true],
+    ["updated_time", true],
+    ["updated_by", true],
+    ["link", false],
+    ["duplex_link", false],
+    ["lookup", false],
+    ["formula", false],
+    ["attachment", false],
+    ["location", false],
+    ["stage", false],
+    ["button", false],
+  ])("%s 的排序能力声明在注册表里", (type, sortable) => {
+    expect(fieldRegistry.get(type).sortable).toBe(sortable);
   });
 });
 const FIELD_TYPES = [
