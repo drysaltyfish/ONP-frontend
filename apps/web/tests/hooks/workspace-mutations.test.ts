@@ -76,6 +76,29 @@ describe("工作区写入口", () => {
     unmount();
   });
 
+  it("建表可带单选字段与初始选项", async () => {
+    const { transport, calls } = createTransport(() => ({ id: "tbl-9", name: "客户表" }));
+    const { result, unmount } = renderHook(() => useWorkspaceMutations(), {
+      wrapper: wrapperFor(transport),
+    });
+
+    let outcome: Awaited<ReturnType<typeof result.current.createTable>> | undefined;
+    await act(async () => {
+      outcome = await result.current.createTable("app-1", {
+        name: "客户表",
+        fields: [{ name: "状态", type: "single_select", options: [{ name: "待开始" }] }],
+      });
+    });
+
+    expect(outcome).toEqual({ ok: true, tableId: "tbl-9" });
+    expect(JSON.parse(calls[0]?.body ?? "null")).toEqual({
+      name: "客户表",
+      fields: [{ name: "状态", type: "single_select", options: [{ name: "待开始" }] }],
+    });
+
+    unmount();
+  });
+
   it("冲突原样返回 ApiError，不吞掉原因", async () => {
     const failure = new ApiError(
       409,

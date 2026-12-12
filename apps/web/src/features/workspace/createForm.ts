@@ -2,6 +2,11 @@
  * 建应用与建表的表单规则（票 m2-frontend-09）：纯函数，页面与弹层只消费这里的结果。
  * 校验口径对齐后端：名称去空白后必填、上限 100 字符、同表内字段不重名（ONP-backend docs/data-model.md）。
  */
+import {
+  CREATABLE_FIELD_TYPE_NAMES,
+  FIELD_TYPE_LABELS,
+  type CreatableFieldTypeName,
+} from "@/features/workspace/fieldRules";
 import type { ApiError } from "@/lib/api";
 
 /** 名称上限与后端 data.MaxNameLength 一致；超长在后端是 422，本地先拦下来省一次往返。 */
@@ -11,38 +16,21 @@ export const MAX_NAME_LENGTH = 100;
  * 建表时能直接建出来的字段类型。
  *
  * 来源是后端 M1 的字段类型注册表（ONP-backend docs/data-model.md「字段类型注册表」）。
- * 四类被排除，都是「在这里选了也建不出来」：
- * - created_time / created_by / updated_time / updated_by：随建表自动生成，客户端再建是 422 `field.readonly`；
- * - single_select / multi_select：建表时后端要求至少一个选项（fieldtype.ValidateOptions），
- *   而选项编辑属于票 m2-frontend-10，这一票的表单给不出选项；
- * - link：需要 target_table_id，同样留给 m2-frontend-10。
- * 生成物不手写，选项的标签在本地维护。
+ * 被排除的都不在这里列，因为它们「选了也建不出来」：
+ * - created_time / created_by / updated_time / updated_by：随建表自动生成，客户端再建是 422 field.readonly；
+ * - link / duplex_link / lookup 与未排期类型：link 需要 target_table_id，本票不做；
+ * - formula / attachment / location / stage / button：还没有创建与编辑形态。
+ * 单选 / 多选从票 m2-frontend-10 起可用：表单带选项编辑器，选项按名称提交，后端生成 id。
  */
-export type CreatableFieldType =
-  | "text"
-  | "number"
-  | "date"
-  | "checkbox"
-  | "user"
-  | "phone"
-  | "url"
-  | "auto_number";
+export type CreatableFieldType = CreatableFieldTypeName;
 
 export interface CreatableFieldTypeOption {
   value: CreatableFieldType;
   label: string;
 }
 
-export const CREATABLE_FIELD_TYPES: readonly CreatableFieldTypeOption[] = [
-  { value: "text", label: "文本" },
-  { value: "number", label: "数字" },
-  { value: "date", label: "日期" },
-  { value: "checkbox", label: "复选框" },
-  { value: "user", label: "人员" },
-  { value: "phone", label: "电话" },
-  { value: "url", label: "链接" },
-  { value: "auto_number", label: "自动编号" },
-];
+export const CREATABLE_FIELD_TYPES: readonly CreatableFieldTypeOption[] =
+  CREATABLE_FIELD_TYPE_NAMES.map((value) => ({ value, label: FIELD_TYPE_LABELS[value] }));
 
 export type CreateKind = "app" | "table";
 
@@ -70,11 +58,30 @@ export function validateName(raw: string): string | null {
   return null;
 }
 
+/** 建表表单里的一行初始字段：名称、类型与选项名称（单选 / 多选才要选项）。 */
+export interface InitialFieldDraft {
+  name: string;
+  type?: CreatableFieldType;
+  options?: readonly string[];
+}
+
+/** 选项文本的分隔符：顿号、逗号、分号与换行都算，手输与粘贴都会出现。 */
+const OPTION_SEPARATORS = /[、，,;；\n]+/;
+
+/** 「待开始、已完成」→ 选项名数组；空项丢掉，不生成空选项。 */
+export function parseOptionNames(text: string): string[] {
+  return text
+    .split(OPTION_SEPARATORS)
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+}
+
 /**
  * 初始字段逐行校验：空名称与超长按行号指出，重名指出它和前面哪一个冲突。
- * 后端把重名判成 409 `field.name_conflict`，本地先说清第几行，用户不用猜。
+ * 单选 / 多选还要有选项且选项不重名：后端建表时就要求至少一个选项（fieldtype.ValidateOptions）。
+ * 后端把重名判成 409 field.name_conflict，本地先说清第几行，用户不用猜。
  */
-export function validateInitialFields(fields: readonly { name: string }[]): string | null {
+export function validateInitialFields(fields: readonly InitialFieldDraft[]): string | null {
   const seen = new Map<string, number>();
   for (const [index, field] of fields.entries()) {
     const position = index + 1;
@@ -89,6 +96,21 @@ export function validateInitialFields(fields: readonly { name: string }[]): stri
       return "初始字段 " + position + " 的名称与第 " + (first + 1) + " 个重复";
     }
     seen.set(key, index);
+
+    if (field.type === "single_select" || field.type === "multi_select") {
+      const options = (field.options ?? [])
+        .map((option) => option.trim())
+        .filter((option) => option !== "");
+      if (options.length === 0) {
+        return "初始字段 " + position + " 是单选或多选，至少需要一个选项";
+      }
+      const optionNames = new Set<string>();
+      for (const option of options) {
+        const optionKey = option.toLocaleLowerCase();
+        if (optionNames.has(optionKey)) return "初始字段 " + position + " 的选项重名";
+        optionNames.add(optionKey);
+      }
+    }
   }
   return null;
 }
