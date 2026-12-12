@@ -101,6 +101,9 @@ export function RecordsView({
 }: RecordsViewProps) {
   useWriteFeedback(feedbackSeq, conflict, writeError);
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
+  // 所有 hook 必须在任何提前 return 之前：加载/错误/空态都会改变渲染分支，
+  // hook 顺序一变就是「Rendered more hooks than during the previous render」。
+  const statusId = useId();
 
   const activateCell = (cell: CellActivation) => {
     setActiveCell({
@@ -132,7 +135,6 @@ export function RecordsView({
     activeCell === null ? undefined : records.find((record) => record.id === activeCell.recordId);
   const activeField =
     activeCell === null ? undefined : fields.find((field) => field.id === activeCell.fieldId);
-  const statusId = useId();
   // 没有具体原因就没有状态行：可写性未知不解释、不拦编辑（docs/adr/0010）。
   const describedBy = readOnlyReason === null ? undefined : statusId;
 
