@@ -48,6 +48,12 @@ describe("tokens.css 的契约名", () => {
     expect(CSS).toMatch(/--font-sans:\s*var\(--app-font-sans\)/);
   });
 
+  it("行悬停是独立语义，不直接复用 accent（否则只读格看不出变化）", () => {
+    expect(CSS).toMatch(/--row-hover:\s*color-mix\(in oklab, var\(--accent\)/);
+    expect(CSS).toMatch(/--color-row-hover:\s*var\(--row-hover\)/);
+    expect(CSS).not.toMatch(/--row-hover:\s*var\(--accent\)/);
+  });
+
   it("语义名指向既有 L2，不另立取值", () => {
     expect(CSS).toMatch(/--background:\s*var\(--surface\)/);
     expect(CSS).toMatch(/--card:\s*var\(--panel\)/);
