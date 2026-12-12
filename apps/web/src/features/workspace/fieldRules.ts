@@ -7,7 +7,7 @@
  */
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { ApiError } from "@/lib/api";
-import type { Field } from "@/lib/contract";
+import type { Field, FieldCreateRequest, FieldPatchRequest } from "@/lib/contract";
 
 export type FieldTypeName = NonNullable<Field["type"]>;
 
@@ -240,16 +240,9 @@ export function validateFieldDraft(draft: FieldDraft, current: Field | null): st
   return null;
 }
 
-export interface FieldCreateBody {
-  name: string;
-  type: FieldTypeName;
-  required: boolean;
-  unique: boolean;
-  options?: { id?: string; name: string }[];
-  property?: Record<string, unknown>;
-}
-
-export type FieldPatchBody = Partial<FieldCreateBody>;
+/** 建字段请求体：POST /tables/{table_id}/fields，形状直接取生成契约。 */
+export type FieldCreateBody = FieldCreateRequest;
+export type FieldPatchBody = FieldPatchRequest;
 
 /** 只有单选 / 多选接受 options；其它类型带上会被后端 422。 */
 function optionsBody(draft: FieldDraft): { id?: string; name: string }[] {

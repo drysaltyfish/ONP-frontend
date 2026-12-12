@@ -12,16 +12,14 @@ import { useCallback } from "react";
 
 import { useTransport } from "@/hooks/transport";
 import { ApiError, asApiError } from "@/lib/api";
+import type { AppCreateRequest, TableCreateRequest } from "@/lib/contract";
 
 type FieldTypeName = components["schemas"]["FieldType"];
 
 type AppCreateResponse = paths["/apps"]["post"]["responses"][201]["content"]["application/json"];
-type AppCreateRequest = paths["/apps"]["post"]["requestBody"]["content"]["application/json"];
 
 type TableCreateResponse =
   paths["/apps/{app_id}/tables"]["post"]["responses"][201]["content"]["application/json"];
-type TableCreateRequest =
-  paths["/apps/{app_id}/tables"]["post"]["requestBody"]["content"]["application/json"];
 
 export interface CreateTableFieldInput {
   name: string;
@@ -35,6 +33,22 @@ export interface CreateTableFieldInput {
 export interface CreateTableInput {
   name: string;
   fields: CreateTableFieldInput[];
+}
+
+/** 建表请求体里的一条字段：类型直接取生成契约，UI 输入在下面显式映射过来。 */
+type TableCreateField = NonNullable<TableCreateRequest["fields"]>[number];
+
+/**
+ * UI 输入 → 线格式：初始字段只交名称、类型与（选项类的）选项名称，选项 id 由后端生成。
+ * 映射写成显式赋值，字段表单加一个属性时编译器会在这里报错（约定第 9 条）。
+ */
+function tableCreateFieldOf(input: CreateTableFieldInput): TableCreateField {
+  const body: TableCreateField = { name: input.name, type: input.type };
+  if (input.options !== undefined) {
+    body.options = input.options.map((option) => ({ name: option.name }));
+  }
+  if (input.property !== undefined) body.property = input.property;
+  return body;
 }
 
 export type CreateAppResult = { ok: true; appId: string } | { ok: false; error: ApiError };
@@ -74,7 +88,10 @@ export function useWorkspaceMutations(): WorkspaceMutations {
 
   const createTable = useCallback(
     async (appId: string, input: CreateTableInput): Promise<CreateTableResult> => {
-      const body: TableCreateRequest = { name: input.name, fields: input.fields };
+      const body: TableCreateRequest = {
+        name: input.name,
+        fields: input.fields.map(tableCreateFieldOf),
+      };
       try {
         const created = await transport<TableCreateResponse>(
           "/apps/" + encodeURIComponent(appId) + "/tables",
