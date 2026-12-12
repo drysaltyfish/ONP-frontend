@@ -292,6 +292,12 @@ describe("视图维护的最简入口", () => {
     expect(result.current.mutationError).toBe("视图名称已存在");
     expect(result.current.current?.id).toBe("v-grid");
 
+    // 重试入口只重取列表：上一次的失败原因不能继续挂在工具栏上。
+    act(() => {
+      result.current.reload();
+    });
+    expect(result.current.mutationError).toBeNull();
+
     unmount();
     queryClient.clear();
   });
