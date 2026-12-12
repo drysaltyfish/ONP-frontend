@@ -1,4 +1,7 @@
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
 import { Notice } from "@/components/common/Notice";
+import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { Button } from "@/components/ui/button";
 import { Grid, type CellCommitHandler } from "@/grid/Grid";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
@@ -18,6 +21,10 @@ export interface RecordsViewProps {
   onNextPage: () => void;
   hasNext: boolean;
   onCellCommit: CellCommitHandler;
+  /** 空表入口：页面给动作（后端未就绪时只回提示），展示壳不判断后端能力。 */
+  onCreateRecord: () => void;
+  onImport: () => void;
+  emptyHint?: string | null;
 }
 
 /** 记录页的展示壳：只接收数据与回调（约定第 1 条），加载 / 错误 / 空三态都在这里。 */
@@ -36,25 +43,27 @@ export function RecordsView({
   onNextPage,
   hasNext,
   onCellCommit,
+  onCreateRecord,
+  onImport,
+  emptyHint = null,
 }: RecordsViewProps) {
-  if (loading) {
-    return <output className="text-sm text-muted-foreground">加载中</output>;
-  }
+  if (loading) return <TableSkeleton />;
 
-  if (error !== null) {
+  if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
+
+  // 空表不是空白页：给标题与入口（用户故事 5）。
+  if (empty) {
     return (
-      <div className="flex flex-col items-start gap-2">
-        <Notice tone="destructive" title="加载失败">
-          {error}
-        </Notice>
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          重试
-        </Button>
-      </div>
+      <EmptyState
+        title="没有记录"
+        actions={[
+          { label: "新建记录", onSelect: onCreateRecord },
+          { label: "导入", onSelect: onImport },
+        ]}
+        hint={emptyHint}
+      />
     );
   }
-
-  if (empty) return null;
 
   return (
     <div className="flex flex-col gap-3">

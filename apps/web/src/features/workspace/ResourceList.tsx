@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 
-import { Notice } from "@/components/common/Notice";
-import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
+import { ListSkeleton } from "@/components/common/ListSkeleton";
 
 /**
  * 工作台与应用内两张列表页共用的展示壳：只接收数据与回调（约定第 1 条）。
@@ -19,25 +20,39 @@ export interface ResourceListProps {
   onRetry: () => void;
   /** 每一项的跳转地址；没有 id 的项不渲染。 */
   href: (id: string) => string;
+  /** 空态标题与入口由页面给：两个列表页的文案不同，展示壳不内联业务名词。 */
+  emptyTitle: string;
+  emptyActionLabel: string;
+  onEmptyAction: () => void;
+  /** 入口未接通后端时的提示，由页面决定何时给。 */
+  emptyHint?: string | null;
 }
 
-export function ResourceList({ items, loading, error, onRetry, href }: ResourceListProps) {
+export function ResourceList({
+  items,
+  loading,
+  error,
+  onRetry,
+  href,
+  emptyTitle,
+  emptyActionLabel,
+  onEmptyAction,
+  emptyHint = null,
+}: ResourceListProps) {
   const linked = items.filter(
     (item): item is ResourceListItem & { id: string } => item.id !== undefined,
   );
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
-      {loading ? <output className="text-sm text-muted-foreground">加载中</output> : null}
-      {!loading && error !== null ? (
-        <div className="flex flex-col items-start gap-2">
-          <Notice tone="destructive" title="加载失败">
-            {error}
-          </Notice>
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            重试
-          </Button>
-        </div>
+      {loading ? <ListSkeleton /> : null}
+      {!loading && error !== null ? <ErrorState message={error} onRetry={onRetry} /> : null}
+      {!loading && error === null && linked.length === 0 ? (
+        <EmptyState
+          title={emptyTitle}
+          actions={[{ label: emptyActionLabel, onSelect: onEmptyAction }]}
+          hint={emptyHint}
+        />
       ) : null}
       {!loading && error === null && linked.length > 0 ? (
         <ul className="flex flex-col gap-2">

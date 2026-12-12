@@ -11,6 +11,10 @@ function props(overrides: Partial<ResourceListProps> = {}): ResourceListProps {
     error: null,
     onRetry: () => {},
     href: (id) => "/apps/" + id + "/tables",
+    emptyTitle: "没有应用",
+    emptyActionLabel: "新建应用",
+    onEmptyAction: () => {},
+    emptyHint: null,
     ...overrides,
   };
 }
@@ -24,9 +28,12 @@ function renderList(overrides: Partial<ResourceListProps> = {}) {
 }
 
 describe("ResourceList", () => {
-  it("加载态显示状态文本，不渲染列表", () => {
+  it("加载态给骨架（忙碌状态），不渲染列表", () => {
     renderList({ loading: true });
-    expect(screen.getByRole("status")).toHaveTextContent("加载中");
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-busy", "true");
+    expect(status).toHaveTextContent("加载中");
     expect(screen.queryByRole("list")).toBeNull();
   });
 
@@ -39,11 +46,24 @@ describe("ResourceList", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
-  it("空态不渲染列表，也不显示加载或错误", () => {
+  it("空态显示标题与入口，不渲染列表，也不是加载或错误态", () => {
     renderList();
+
+    expect(screen.getByText("没有应用")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建应用" })).toBeInTheDocument();
     expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("空态入口把事件交给页面，提示按调用方传的文案渲染", () => {
+    const onEmptyAction = vi.fn<() => void>();
+    renderList({ onEmptyAction, emptyHint: "新建应用尚未接入后端" });
+
+    fireEvent.click(screen.getByRole("button", { name: "新建应用" }));
+
+    expect(onEmptyAction).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("新建应用尚未接入后端");
   });
 
   it("每项按 id 生成链接，名称缺失时退回 id", () => {
@@ -58,7 +78,7 @@ describe("ResourceList", () => {
     expect(links[1]).toHaveTextContent("app-2");
   });
 
-  it("不再自己渲染页面标题：标题由页头从路由元数据接管", () => {
+  it("有数据时不再自己渲染页面标题：标题由页头从路由元数据接管", () => {
     renderList({ items: [{ id: "app-1", name: "应用一" }] });
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.getByRole("link", { name: "应用一" })).toBeInTheDocument();

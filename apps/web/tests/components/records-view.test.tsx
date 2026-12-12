@@ -19,14 +19,20 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     onNextPage: () => {},
     hasNext: false,
     onCellCommit: () => {},
+    onCreateRecord: () => {},
+    onImport: () => {},
+    emptyHint: null,
     ...overrides,
   };
 }
 
 describe("RecordsView", () => {
-  it("加载态显示状态文本，不渲染网格", () => {
+  it("加载态给骨架（忙碌状态），不渲染网格", () => {
     render(<RecordsView {...props({ loading: true })} />);
-    expect(screen.getByRole("status")).toHaveTextContent("加载中");
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-busy", "true");
+    expect(status).toHaveTextContent("加载中");
     expect(screen.queryByRole("grid")).toBeNull();
   });
 
@@ -39,11 +45,37 @@ describe("RecordsView", () => {
     expect(screen.queryByRole("grid")).toBeNull();
   });
 
-  it("空态不渲染网格，也不显示加载或错误", () => {
+  it("空态显示标题与「新建记录 / 导入」入口，不渲染网格", () => {
     render(<RecordsView {...props({ empty: true })} />);
+    expect(screen.getByText("没有记录")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建记录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "导入" })).toBeInTheDocument();
     expect(screen.queryByRole("grid")).toBeNull();
+    // 原契约仍然成立：空态不是加载态，也不是错误态。
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("空态入口把事件交给页面：页面只回提示，不发请求", () => {
+    const onCreateRecord = vi.fn<() => void>();
+    const onImport = vi.fn<() => void>();
+    render(
+      <RecordsView
+        {...props({
+          empty: true,
+          onCreateRecord,
+          onImport,
+          emptyHint: "新建记录尚未接入后端",
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+
+    expect(onCreateRecord).toHaveBeenCalledTimes(1);
+    expect(onImport).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("新建记录尚未接入后端");
   });
 
   it("只读原因进入提示，且单元格带 aria-readonly", () => {

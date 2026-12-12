@@ -8,6 +8,10 @@ import { useCellWrite } from "@/hooks/useCellWrite";
 import { useFields } from "@/hooks/useFields";
 import { useRecords } from "@/hooks/useRecords";
 
+// 新建与导入要等后端能力（docs/backend-gaps.md）：当前只提示，不发请求。
+const CREATE_HINT = "新建记录尚未接入后端";
+const IMPORT_HINT = "导入尚未接入后端";
+
 /** 记录页：只做编排，数据来自 hooks，展示交给 RecordsView。 */
 export function RecordsPage() {
   const { tableId = "" } = useParams();
@@ -16,6 +20,7 @@ export function RecordsPage() {
   const write = useCellWrite(tableId);
   const { writeCell } = write;
   const [trialWrite, setTrialWrite] = useState(false);
+  const [emptyHint, setEmptyHint] = useState<string | null>(null);
 
   const model = useMemo(
     () =>
@@ -52,6 +57,9 @@ export function RecordsPage() {
         onNextPage={records.nextPage}
         hasNext={records.hasNext}
         onCellCommit={onCellCommit}
+        onCreateRecord={() => setEmptyHint(CREATE_HINT)}
+        onImport={() => setEmptyHint(IMPORT_HINT)}
+        emptyHint={emptyHint}
       />
     </div>
   );
