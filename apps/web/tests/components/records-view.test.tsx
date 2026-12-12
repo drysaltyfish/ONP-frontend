@@ -26,8 +26,6 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     primaryField: null,
     onSubmitCreate: async () => ({ ok: true, recordId: "rec-new" }),
     onDeleteRecord: async () => ({ ok: true }),
-    onImport: () => {},
-    emptyHint: null,
     // 粘贴入口与结果面板属于票 m2-frontend-05：这批用例不覆盖它们。
     onPaste: () => {},
     pasteReport: null,
@@ -99,20 +97,20 @@ describe("RecordsView", () => {
     expect(screen.queryByRole("grid")).toBeNull();
   });
 
-  it("空态显示标题与「新建记录 / 导入」入口，不渲染网格", () => {
+  it("空态显示标题与「新建记录」入口，不渲染网格", () => {
     render(<RecordsView {...props({ empty: true })} />);
     expect(screen.getByText("没有记录")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新建记录" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "导入" })).toBeInTheDocument();
+    // 导入要等后端能力（spec「Out of Scope」）：空态不再挂一个只回提示的入口。
+    expect(screen.queryByRole("button", { name: "导入" })).toBeNull();
     expect(screen.queryByRole("grid")).toBeNull();
     // 原契约仍然成立：空态不是加载态，也不是错误态。
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("空态入口：新建记录打开表单，导入只回提示", async () => {
-    const onImport = vi.fn<() => void>();
-    render(<RecordsView {...props({ empty: true, onImport, emptyHint: "导入尚未接入后端" })} />);
+  it("空态入口：新建记录打开表单", async () => {
+    render(<RecordsView {...props({ empty: true })} />);
 
     fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
     const dialog = await screen.findByRole("dialog");
@@ -121,10 +119,15 @@ describe("RecordsView", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "导入" }));
-    expect(onImport).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent("导入尚未接入后端");
+  it("只读降级后的空态不再给新建入口：入口只是提示，服务端仍是边界", () => {
+    render(<RecordsView {...props({ empty: true, readOnlyReason: "字段不可写（服务端拒绝）" })} />);
+
+    expect(screen.getByText("没有记录")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建记录" })).toBeNull();
+    // 只读原因仍要有常驻说明（约定第 3 条：降级提示必须保留）。
+    expect(screen.getByRole("status")).toHaveTextContent("字段不可写（服务端拒绝）");
   });
 
   it("403 降级后在工具栏说明原因，并把该状态作为网格的描述", () => {
