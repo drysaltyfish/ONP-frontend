@@ -13,6 +13,19 @@ describe("parseErrorEnvelope", () => {
     expect(error.requestId).toBe("req-1");
   });
 
+  it("保留 details（422 的逐字段原因靠它落到具体字段）", () => {
+    const error = parseErrorEnvelope(422, {
+      error: {
+        code: "validation.invalid",
+        message: "请求校验失败",
+        details: { fields: [{ field: "amount", reason: "must be a decimal number" }] },
+      },
+    });
+    expect(error.details).toEqual({
+      fields: [{ field: "amount", reason: "must be a decimal number" }],
+    });
+  });
+
   it("不是信封时退化成通用错误，不抛异常", () => {
     const error = parseErrorEnvelope(502, "bad gateway");
     expect(error.code).toBe("http_error");

@@ -15,13 +15,25 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId?: string;
+  /**
+   * 信封里的 details 原样保留：422 的逐字段原因（details.fields[]）要靠它落到具体单元格。
+   * 传输层不解释它，解释在消费方（grid/write.ts）。
+   */
+  readonly details?: unknown;
 
-  constructor(status: number, code: string, message: string, requestId?: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    requestId?: string,
+    details?: unknown,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = details;
   }
 }
 
@@ -37,7 +49,7 @@ export function parseErrorEnvelope(status: number, body: unknown): ApiError {
   const payload = (typeof body === "object" && body !== null ? body : {}) as ApiErrorPayload;
   const code = payload.error?.code ?? "http_error";
   const message = payload.error?.message ?? "请求失败（HTTP " + status + "）";
-  return new ApiError(status, code, message, payload.error?.request_id);
+  return new ApiError(status, code, message, payload.error?.request_id, payload.error?.details);
 }
 
 export interface ApiFetchOptions extends RequestInit {
