@@ -28,6 +28,20 @@ function nonEmpty(reason: string | undefined): string | null {
 }
 
 /**
+ * 行级写入判定：只看这一行能不能更新，不看字段集合。
+ * 记录页的新建/删除入口用它（删除是整行的动作，字段级可写集合不参与），
+ * 单元格判定在它之上再叠字段原因——判定只有这一处，调用点不自行拼。
+ */
+export function rowWriteAccess(record: CellViewRecord): CellWriteAccess {
+  const rowReason = nonEmpty(record.rowReadOnlyReason);
+  if (rowReason !== null) return { writable: false, reason: rowReason };
+
+  // 服务端明确说这一行不能更新；它比字段订阅更先决。
+  if (record.canWrite === false) return { writable: false, reason: ROW_NOT_WRITABLE_REASON };
+  return { writable: true };
+}
+
+/**
  * @param serverReason 服务端当场判定这个字段只读时给的原因（写响应里回来的）；
  *   它比本地登记的类型原因更新，因此排在字段自身原因之前。
  */
@@ -39,11 +53,8 @@ export function writeAccess(
   // 判定依据缺失（还没有记录/字段）不是只读的证据：按可写处理，把失败留给服务端。
   if (record === undefined || field === undefined) return { writable: true };
 
-  const rowReason = nonEmpty(record.rowReadOnlyReason);
-  if (rowReason !== null) return { writable: false, reason: rowReason };
-
-  // 服务端明确说这一行不能更新；它比字段订阅更先决。
-  if (record.canWrite === false) return { writable: false, reason: ROW_NOT_WRITABLE_REASON };
+  const row = rowWriteAccess(record);
+  if (!row.writable) return row;
 
   const serverFieldReason = nonEmpty(serverReason);
   if (serverFieldReason !== null) return { writable: false, reason: serverFieldReason };
