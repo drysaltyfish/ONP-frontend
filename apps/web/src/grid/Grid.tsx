@@ -7,6 +7,8 @@ import type { KeyboardEvent, MouseEvent } from "react";
 
 import { writeAccess } from "./access";
 import { CellContent } from "./CellContent";
+import { isFrozenColumn, ROW_NUMBER_WIDTH } from "./columns";
+import { DEFAULT_DENSITY, rowHeight, type GridDensity } from "./density";
 import { moveSelection, type CellPosition } from "./selection";
 import {
   draftOf,
@@ -22,9 +24,9 @@ import {
 } from "./session";
 import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
 
-const ROW_HEIGHT = 36;
 const OVERSCAN = 8;
-const VIEWPORT_HEIGHT = 480;
+/** 视口高度的缺省值：调用方不给时保留 PoC 时代的 480（票 ui-foundation-07）。 */
+const DEFAULT_VIEWPORT_HEIGHT = 480;
 /** 视图模型没给宽度时的默认列宽；具体字段的宽度属于视图模型，不属于内核。 */
 const DEFAULT_COLUMN_WIDTH = 200;
 
@@ -58,6 +60,10 @@ export interface GridProps {
   onScrollSample?: () => void;
   /** 网格的无障碍名称；内核不认识具体产物，默认用中性文案。 */
   label?: string;
+  /** 行高与字号档位；默认紧凑（票 ui-foundation-07）。 */
+  density?: GridDensity;
+  /** 视口高度（像素）；调用方按页面高度传，缺省 480。 */
+  viewportHeight?: number;
 }
 
 export function Grid({
@@ -66,6 +72,8 @@ export function Grid({
   onCellCommit,
   onScrollSample,
   label = "维枢表格",
+  density = DEFAULT_DENSITY,
+  viewportHeight = DEFAULT_VIEWPORT_HEIGHT,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const gridId = useId();
@@ -75,6 +83,7 @@ export function Grid({
   // 会话命令经常连着发（聚焦 → 进入编辑、提交 → 接受），setState 的异步性不能参与决策，
   // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
   const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
+  const rowHeightPx = rowHeight(density);
 
   const dispatch = useCallback((command: EditCommand): EditStep => {
     const step = reduceEditSession(sessionRef.current, command);
@@ -125,10 +134,17 @@ export function Grid({
   const virtualizer = useVirtualizer({
     count: records.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeightPx,
     overscan: OVERSCAN,
-    initialRect: { width: 900, height: VIEWPORT_HEIGHT },
+    initialRect: { width: 900, height: viewportHeight },
   });
+
+  // 行与列头都要铺满内容宽度：粘列的 containing block 只有覆盖整个内容宽度，
+  // 横向滚过一屏后首列才不会被行框一起带走。
+  const totalWidth = useMemo(
+    () => ROW_NUMBER_WIDTH + fields.reduce((sum, field) => sum + columnWidth(field), 0),
+    [fields],
+  );
 
   const beginEdit = useCallback(
     (next: CellPosition) => {
@@ -213,8 +229,8 @@ export function Grid({
     virtualItems.length > 0
       ? virtualItems
       : Array.from(
-          { length: Math.min(records.length, Math.ceil(VIEWPORT_HEIGHT / ROW_HEIGHT) + OVERSCAN) },
-          (_, index) => ({ index, start: index * ROW_HEIGHT, size: ROW_HEIGHT }),
+          { length: Math.min(records.length, Math.ceil(viewportHeight / rowHeightPx) + OVERSCAN) },
+          (_, index) => ({ index, start: index * rowHeightPx, size: rowHeightPx }),
         );
 
   return (
@@ -224,32 +240,46 @@ export function Grid({
       aria-rowcount={records.length + 1}
       aria-colcount={fields.length}
       aria-label={label}
+      data-density={density}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onScroll={onScrollSample}
-      className="relative overflow-auto rounded-md border border-border bg-surface"
-      style={{ height: VIEWPORT_HEIGHT }}
+      className="grid-density relative overflow-auto rounded-md border border-border bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      style={{ height: viewportHeight }}
     >
       <div
         role="row"
         aria-rowindex={1}
-        className="sticky top-0 z-panel flex w-full bg-surface-muted"
+        className="sticky top-0 z-panel flex min-w-full bg-surface-muted"
+        style={{ width: totalWidth }}
       >
+        {/* 行号列不是数据列，列头用同宽的空白占位保持左右对齐。 */}
+        <div
+          aria-hidden="true"
+          className="sticky left-0 z-panel shrink-0 border-b border-r border-border bg-surface-muted"
+          style={{ width: ROW_NUMBER_WIDTH }}
+        />
         {fields.map((field, index) => (
           <div
             key={field.id}
             role="columnheader"
             aria-colindex={index + 1}
-            className="shrink-0 border-b border-r border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground"
-            style={{ width: columnWidth(field) }}
+            className={[
+              "shrink-0 border-b border-r border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground",
+              isFrozenColumn(index) ? "sticky z-panel bg-surface-muted shadow-sticky" : "relative",
+            ].join(" ")}
+            style={{
+              width: columnWidth(field),
+              ...(isFrozenColumn(index) ? { left: ROW_NUMBER_WIDTH } : {}),
+            }}
           >
             {field.name}
           </div>
         ))}
       </div>
-      <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+      <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: totalWidth }}>
         {items.map((item) => {
           const record = records[item.index];
           if (!record) return null;
@@ -258,9 +288,17 @@ export function Grid({
               key={record.id}
               role="row"
               aria-rowindex={item.index + 2}
-              className="absolute left-0 top-0 flex w-full"
-              style={{ height: item.size, transform: "translateY(" + item.start + "px)" }}
+              className="group/row absolute left-0 top-0 flex w-full h-cell"
+              style={{ transform: "translateY(" + item.start + "px)" }}
             >
+              {/* 行号：非数据列，既不带 data-row/data-col 也不参与选区与编辑。 */}
+              <div
+                role="rowheader"
+                className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-r border-border bg-surface text-cell text-muted-foreground tabular-nums group-hover/row:bg-accent"
+                style={{ width: ROW_NUMBER_WIDTH }}
+              >
+                {item.index + 1}
+              </div>
               {fields.map((field, colIndex) => {
                 const access = writeAccess(record, field);
                 const isSelected = position.row === item.index && position.col === colIndex;
@@ -293,12 +331,19 @@ export function Grid({
                     data-row={item.index}
                     data-col={colIndex}
                     tabIndex={-1}
-                    className={
-                      "flex shrink-0 items-center border-b border-r border-border px-3 text-sm " +
-                      (access.writable ? "" : "bg-surface-muted text-muted-foreground ") +
-                      (isSelected ? "ring-2 ring-inset ring-ring" : "")
-                    }
-                    style={{ width: columnWidth(field) }}
+                    className={[
+                      "flex shrink-0 items-center border-b border-r border-border px-3 text-cell",
+                      "group-hover/row:bg-accent",
+                      isFrozenColumn(colIndex) ? "sticky z-panel shadow-sticky" : "",
+                      access.writable ? "bg-surface" : "bg-surface-muted text-muted-foreground",
+                      isSelected ? "ring-2 ring-inset ring-ring" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    style={{
+                      width: columnWidth(field),
+                      ...(isFrozenColumn(colIndex) ? { left: ROW_NUMBER_WIDTH } : {}),
+                    }}
                   >
                     {description === null ? null : (
                       <span id={descriptionId} className="sr-only">
@@ -309,7 +354,7 @@ export function Grid({
                       <input
                         ref={inputRef}
                         aria-label={field.name + " 编辑"}
-                        className="w-full bg-surface px-1 text-sm text-foreground"
+                        className="w-full bg-surface px-1 text-cell text-foreground"
                         disabled={isSubmitting}
                         value={draftOf(session)}
                         onChange={(event) => dispatch({ type: "input", value: event.target.value })}
