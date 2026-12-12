@@ -108,6 +108,15 @@ function breadcrumbItems(): string[] {
     .map((item) => item.textContent ?? "");
 }
 
+function sidebar(): HTMLElement {
+  return screen.getByRole("navigation", { name: "应用与数据表" });
+}
+
+/** 展开按钮的可见名称：与应用名区分开，读屏能听出「展开哪个应用的表」。 */
+function expandButton(appName: string): HTMLElement {
+  return within(sidebar()).getByRole("button", { name: "「" + appName + "」的表" });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   session.authenticated = true;
@@ -187,6 +196,87 @@ describe("应用外壳", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(screen.getByText("没有记录")).toBeInTheDocument();
+  });
+
+  it("未进入应用时展开它也能看到它的表，且一次只展开一个", () => {
+    renderAt("/");
+
+    expect(within(sidebar()).queryByRole("link", { name: "客户" })).toBeNull();
+    fireEvent.click(expandButton("市场部"));
+
+    const controls = expandButton("市场部").getAttribute("aria-controls");
+    expect(controls).not.toBeNull();
+    expect(document.getElementById(controls!)).not.toBeNull();
+    expect(within(sidebar()).getByRole("link", { name: "客户" })).toBeInTheDocument();
+
+    fireEvent.click(expandButton("研发部"));
+    expect(expandButton("市场部")).toHaveAttribute("aria-expanded", "false");
+    expect(expandButton("研发部")).toHaveAttribute("aria-expanded", "true");
+    expect(within(sidebar()).queryByRole("link", { name: "客户" })).toBeNull();
+  });
+
+  it("进入表后当前表带 aria-current，祖先应用不抢 aria-current 但仍被标记", () => {
+    renderAt("/apps/app-1/tables/tbl-1");
+
+    const nav = sidebar();
+    expect(within(nav).getByRole("link", { name: "客户" })).toHaveAttribute("aria-current", "page");
+
+    const appLink = within(nav).getByRole("link", { name: "市场部" });
+    expect(appLink).not.toHaveAttribute("aria-current");
+    expect(appLink).toHaveAttribute("data-current-ancestor", "true");
+    expect(within(nav).getByRole("link", { name: "研发部" })).not.toHaveAttribute(
+      "data-current-ancestor",
+    );
+  });
+
+  it("键盘：应用行 → 展开、← 收起，焦点留在原地", () => {
+    renderAt("/");
+
+    const appLink = within(sidebar()).getByRole("link", { name: "市场部" });
+    expect(within(sidebar()).queryByRole("link", { name: "客户" })).toBeNull();
+
+    appLink.focus();
+    fireEvent.keyDown(appLink, { key: "ArrowRight" });
+    expect(within(sidebar()).getByRole("link", { name: "客户" })).toBeInTheDocument();
+    expect(appLink).toHaveFocus();
+
+    const toggle = expandButton("市场部");
+    toggle.focus();
+    fireEvent.keyDown(toggle, { key: "ArrowLeft" });
+    expect(within(sidebar()).queryByRole("link", { name: "客户" })).toBeNull();
+    expect(toggle).toHaveFocus();
+  });
+
+  it("应用没有表时，展开后给一行「没有数据表」", () => {
+    renderAt("/");
+
+    fireEvent.click(expandButton("研发部"));
+
+    expect(within(sidebar()).getByText("没有数据表")).toBeInTheDocument();
+  });
+
+  it("点应用名进入该应用时自动展开它", async () => {
+    const router = renderAt("/");
+
+    fireEvent.click(within(sidebar()).getByRole("link", { name: "研发部" }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/apps/app-2/tables");
+    });
+    expect(expandButton("研发部")).toHaveAttribute("aria-expanded", "true");
+    expect(within(sidebar()).getByText("没有数据表")).toBeInTheDocument();
+  });
+
+  it("窄屏抽屉复用同一棵展开树：展开应用不会把抽屉顶掉", async () => {
+    stubNarrowScreen(true);
+    renderAt("/");
+
+    fireEvent.click(screen.getByRole("button", { name: "打开导航" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "「市场部」的表" }));
+
+    const opened = screen.getByRole("dialog");
+    expect(within(opened).getByRole("link", { name: "客户" })).toBeInTheDocument();
   });
 
   it("面包屑按路由声明给出「市场部 → 客户」", () => {

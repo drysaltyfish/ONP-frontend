@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
@@ -13,8 +13,13 @@ import {
 
 export interface NavigationDrawerProps {
   apps: ShellNavItem[];
-  currentAppId: string | null;
-  tables: ShellNavItem[];
+  /** 当前页所在的应用：侧栏据此给祖先标记。 */
+  ancestorAppId: string | null;
+  /** 侧栏里展开的应用；一次只有一个。 */
+  expandedAppId: string | null;
+  /** 展开应用的表区：取数在外壳那一层，抽屉只转交。 */
+  renderTables: (appId: string, onNavigate?: () => void) => ReactNode;
+  onToggleApp: (appId: string) => void;
 }
 
 /**
@@ -22,22 +27,21 @@ export interface NavigationDrawerProps {
  * 触发器就是顶栏的「打开导航」；Radix 负责焦点陷阱，并在关闭（含 Esc）后把焦点还给触发器。
  * 选中链接后立即收起：否则抽屉会盖住刚进入的表格，用户还得再点一次关闭。
  */
-export function NavigationDrawer({ apps, currentAppId, tables }: NavigationDrawerProps) {
+export function NavigationDrawer(props: NavigationDrawerProps) {
   const location = useLocation();
 
-  // 路由一变就换 key 重挂：展开状态随重挂归零，不必在 effect 里追路由；
-  // 同路径点击不换 key，由链接的 onNavigate 收起。
-  return (
-    <NavigationDialog
-      key={location.pathname}
-      apps={apps}
-      currentAppId={currentAppId}
-      tables={tables}
-    />
-  );
+  // 路由一变就换 key 重挂：抽屉的开关状态随重挂归零。
+  // 展开状态在布局层，不随抽屉重挂丢失，展开应用时抽屉也不会被外壳重挂顶掉。
+  return <NavigationDialog key={location.pathname} {...props} />;
 }
 
-function NavigationDialog({ apps, currentAppId, tables }: NavigationDrawerProps) {
+function NavigationDialog({
+  apps,
+  ancestorAppId,
+  expandedAppId,
+  renderTables,
+  onToggleApp,
+}: NavigationDrawerProps) {
   const sidebarId = useId();
   const [open, setOpen] = useState(false);
 
@@ -66,8 +70,10 @@ function NavigationDialog({ apps, currentAppId, tables }: NavigationDrawerProps)
             id={sidebarId}
             visible
             apps={apps}
-            currentAppId={currentAppId}
-            tables={tables}
+            ancestorAppId={ancestorAppId}
+            expandedAppId={expandedAppId}
+            renderTables={renderTables}
+            onToggleApp={onToggleApp}
             onNavigate={() => setOpen(false)}
           />
         </div>
