@@ -66,12 +66,11 @@ export function useRecords(tableId: string, options: RecordsOptions = {}): Recor
   });
   const position = tagged.scope === scope ? tagged.position : FIRST_PAGE;
 
-  // 视图取数的键沿用 records 前缀：invalidateRecords 按前缀失效，视图段仍被覆盖；
-  // 键的权威仍以 lib/queryKeys.ts 为准，这里只加一段视图标识（本票写范围不含该文件）。
+  // 视图取数的键沿用 records 前缀：invalidateRecords 按前缀失效，视图段仍被覆盖。
   const queryKey =
     viewId === null
       ? queryKeys.recordsPage(tableId, position)
-      : [...queryKeys.records(tableId), "view", viewId, position];
+      : queryKeys.viewRecords(tableId, viewId, position);
   const path = viewId === null ? recordsPath(tableId, position) : viewRecordsPath(viewId, position);
   const query = useListQuery<RecordsResponse>(queryKey, path, { enabled });
 
