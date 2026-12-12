@@ -5,6 +5,7 @@
  * 可建类型、必填 / 唯一 / 主字段的限制、类型转换白名单、precision 与 format 的合法区间。
  * 规则在本地先算一遍只是省一次往返；后端仍是边界，422 / 409 原因原样展示（见 describeFieldError）。
  */
+import { fieldRegistry } from "@/grid/fields/registry";
 import type { ApiError } from "@/lib/api";
 import type { Field } from "@/lib/contract";
 
@@ -36,7 +37,10 @@ export const FIELD_TYPE_LABELS: Record<FieldTypeName, string> = {
   button: "按钮",
 };
 
-/** 一种字段类型在本票里的能力：能不能建、能不能打必填 / 唯一标记、能转成哪些类型。 */
+/**
+ * 一种字段类型在本票里的能力：能不能建、能不能打必填 / 唯一标记、能不能当主字段。
+ * 转换白名单不在这里——它是字段注册表的一列（唯一的类型分派点），由 conversionTargets 取。
+ */
 export interface FieldTypeRule {
   /** 本票的建字段入口是否列出该类型；系统字段随建表生成，link 需要目标表，都不在这里。 */
   creatable: boolean;
@@ -44,80 +48,50 @@ export interface FieldTypeRule {
   unique: boolean;
   /** 主字段可用的类型：后端只允许 text / number / date / phone / url。 */
   primary: boolean;
-  /** 类型变更白名单；来自后端注册表的 Conversions，不在表里的转换会被 409 拒绝。 */
-  conversions: readonly FieldTypeName[];
 }
 
 /**
- * 22 种契约类型的能力表。未列出的转换一律按「不允许」处理：
- * 后端同样只承认注册表里声明的方向（例如 text → 单选，反向只回 text）。
+ * 22 种契约类型的能力表，对齐后端 fieldtype 注册表的 RequiredAllowed / UniqueAllowed / PrimaryAllowed。
+ * 转换方向与筛选算子留在网格注册表里：同一份类型知识不在这里再维护一遍。
  */
 export const FIELD_TYPE_RULES: Record<FieldTypeName, FieldTypeRule> = {
-  text: {
-    creatable: true,
-    required: true,
-    unique: true,
-    primary: true,
-    conversions: ["single_select", "multi_select"],
-  },
-  number: { creatable: true, required: true, unique: true, primary: true, conversions: ["text"] },
-  single_select: {
-    creatable: true,
-    required: true,
-    unique: true,
-    primary: false,
-    conversions: ["text"],
-  },
-  multi_select: {
-    creatable: true,
-    required: true,
-    unique: false,
-    primary: false,
-    conversions: ["text"],
-  },
-  date: { creatable: true, required: true, unique: true, primary: true, conversions: ["text"] },
-  checkbox: {
-    creatable: true,
-    required: true,
-    unique: false,
-    primary: false,
-    conversions: ["text"],
-  },
-  user: { creatable: true, required: true, unique: false, primary: false, conversions: [] },
-  phone: { creatable: true, required: true, unique: true, primary: true, conversions: [] },
-  url: { creatable: true, required: true, unique: true, primary: true, conversions: [] },
-  auto_number: { creatable: true, required: false, unique: false, primary: false, conversions: [] },
-  created_time: {
-    creatable: false,
-    required: false,
-    unique: false,
-    primary: false,
-    conversions: [],
-  },
-  created_by: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  updated_time: {
-    creatable: false,
-    required: false,
-    unique: false,
-    primary: false,
-    conversions: [],
-  },
-  updated_by: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  link: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  duplex_link: {
-    creatable: false,
-    required: false,
-    unique: false,
-    primary: false,
-    conversions: [],
-  },
-  lookup: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  formula: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  attachment: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  location: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  stage: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
-  button: { creatable: false, required: false, unique: false, primary: false, conversions: [] },
+  text: { creatable: true, required: true, unique: true, primary: true },
+  number: { creatable: true, required: true, unique: true, primary: true },
+  single_select: { creatable: true, required: true, unique: true, primary: false },
+  multi_select: { creatable: true, required: true, unique: false, primary: false },
+  date: { creatable: true, required: true, unique: true, primary: true },
+  checkbox: { creatable: true, required: true, unique: false, primary: false },
+  user: { creatable: true, required: true, unique: false, primary: false },
+  phone: { creatable: true, required: true, unique: true, primary: true },
+  url: { creatable: true, required: true, unique: true, primary: true },
+  auto_number: { creatable: true, required: false, unique: false, primary: false },
+  created_time: { creatable: false, required: false, unique: false, primary: false },
+  created_by: { creatable: false, required: false, unique: false, primary: false },
+  updated_time: { creatable: false, required: false, unique: false, primary: false },
+  updated_by: { creatable: false, required: false, unique: false, primary: false },
+  link: { creatable: false, required: false, unique: false, primary: false },
+  duplex_link: { creatable: false, required: false, unique: false, primary: false },
+  lookup: { creatable: false, required: false, unique: false, primary: false },
+  formula: { creatable: false, required: false, unique: false, primary: false },
+  attachment: { creatable: false, required: false, unique: false, primary: false },
+  location: { creatable: false, required: false, unique: false, primary: false },
+  stage: { creatable: false, required: false, unique: false, primary: false },
+  button: { creatable: false, required: false, unique: false, primary: false },
 };
+
+/**
+ * 类型变更白名单：从字段注册表取（后端 fieldtype.Conversions 的镜像，不在表里的转换会被 409 拒绝）。
+ * 例如 text → 单选 / 多选，其余类型回 text；主字段另受主字段白名单约束，调用方再过滤。
+ */
+export function conversionTargets(type: FieldTypeName): readonly FieldTypeName[] {
+  // 注册表把类型开放成 string（新类型只注册、不改内核）；表单只认契约里的类型，
+  // 认不出的目标丢掉，不让未知类型进入类型下拉。
+  return fieldRegistry.get(type).convertibleTo.filter(isFieldTypeName);
+}
+
+function isFieldTypeName(value: string): value is FieldTypeName {
+  return value in FIELD_TYPE_LABELS;
+}
 
 /** 随建表自动生成的系统字段：客户端不建、不改（重命名也留在后续票），也不删。 */
 const SYSTEM_FIELD_TYPES: ReadonlySet<string> = new Set([

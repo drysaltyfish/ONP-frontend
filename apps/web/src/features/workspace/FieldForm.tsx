@@ -5,6 +5,7 @@ import { Notice } from "@/components/common/Notice";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
+  conversionTargets,
   CREATABLE_FIELD_TYPE_NAMES,
   draftFromField,
   emptyFieldDraft,
@@ -33,7 +34,7 @@ function typeChoicesFor(current: Field | null): readonly FieldTypeName[] {
   if (current === null) return CREATABLE_FIELD_TYPE_NAMES;
   if (current.is_primary === true) return PRIMARY_FIELD_TYPES;
   const type = current.type ?? "text";
-  return [type, ...FIELD_TYPE_RULES[type].conversions];
+  return [type, ...conversionTargets(type)];
 }
 
 /** 数字精度下拉：只有提高才有意义，编辑时从当前精度起，降低会被后端拒绝。 */
