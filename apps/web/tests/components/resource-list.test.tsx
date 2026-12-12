@@ -83,4 +83,21 @@ describe("ResourceList", () => {
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.getByRole("link", { name: "应用一" })).toBeInTheDocument();
   });
+
+  it("有数据时在列表上方给新建入口，动作交给页面", () => {
+    const onSelect = vi.fn<() => void>();
+    renderList({
+      items: [{ id: "app-1", name: "应用一" }],
+      action: { label: "新建应用", onSelect },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "新建应用" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("空态只有空态自己的入口，列表入口不重复出现", () => {
+    renderList({ action: { label: "新建应用", onSelect: () => {} } });
+
+    expect(screen.getAllByRole("button", { name: "新建应用" })).toHaveLength(1);
+  });
 });
