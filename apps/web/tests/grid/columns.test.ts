@@ -25,18 +25,24 @@ describe("粘列判定", () => {
 });
 
 describe("列宽约束", () => {
-  it("刻度是 80 到 480，缺省 200", () => {
-    expect(MIN_COLUMN_WIDTH).toBe(80);
-    expect(MAX_COLUMN_WIDTH).toBe(480);
+  it("刻度是服务端的 40 到 1000，缺省 200", () => {
+    expect(MIN_COLUMN_WIDTH).toBe(40);
+    expect(MAX_COLUMN_WIDTH).toBe(1000);
     expect(DEFAULT_COLUMN_WIDTH).toBe(200);
   });
 
   it("clamp 把越界值与坏值收进刻度", () => {
-    expect(clampColumnWidth(79)).toBe(MIN_COLUMN_WIDTH);
-    expect(clampColumnWidth(481)).toBe(MAX_COLUMN_WIDTH);
+    expect(clampColumnWidth(39)).toBe(MIN_COLUMN_WIDTH);
+    expect(clampColumnWidth(1001)).toBe(MAX_COLUMN_WIDTH);
     expect(clampColumnWidth(216)).toBe(216);
     expect(clampColumnWidth(200.4)).toBe(200);
     expect(clampColumnWidth(Number.NaN)).toBe(DEFAULT_COLUMN_WIDTH);
+  });
+
+  it("服务端给的宽度原样留下：40 与 900 都不被网格的旧刻度改写", () => {
+    expect(clampColumnWidth(40)).toBe(40);
+    expect(clampColumnWidth(900)).toBe(900);
+    expect(clampColumnWidth(1000)).toBe(1000);
   });
 
   it("方向键步进到边界就停住", () => {

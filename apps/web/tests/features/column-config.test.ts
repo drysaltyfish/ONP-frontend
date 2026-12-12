@@ -74,12 +74,23 @@ describe("列配置模型", () => {
     expect(withColumnWidth(entries, "f2", 5)[1]).toEqual({
       field: "f2",
       hidden: false,
-      width: 80,
+      width: 40,
     });
     expect(withColumnWidth(entries, "f2", 9999)[1]).toEqual({
       field: "f2",
       hidden: false,
-      width: 480,
+      width: 1000,
+    });
+  });
+
+  it("服务端配置里的宽度原样保留，拖动只夹在服务端的 40–1000 上", () => {
+    const entries = columnConfigEntries(FIELDS, { fields: [{ field: "f1", width: 900 }] });
+    expect(entries[0]).toEqual({ field: "f1", hidden: false, width: 900 });
+    // 从 900 拖到 910：写回的是用户拖出来的值，不是网格的旧上限。
+    expect(withColumnWidth(entries, "f1", 910)[0]).toEqual({
+      field: "f1",
+      hidden: false,
+      width: 910,
     });
   });
 
