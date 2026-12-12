@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { parseOptionNames } from "@/lib/options";
 import {
   EMPTY_CELL_TEXT,
   declaredNumberPrecision,
@@ -441,15 +442,12 @@ function normalizeSelectInput(input: unknown, field: CellViewField): unknown {
   return optionId;
 }
 
-/** 多选的草稿分隔符：顿号、逗号、分号、换行都算分隔（手输与粘贴都会出现）。 */
-const OPTION_SEPARATORS = /[、，,;；\n]+/;
-
 /** 多选提交去重后的选项 ID 数组；任意一项匹配不到就整条拒绝，并指出是哪一项。 */
 function normalizeMultiSelectInput(input: unknown, field: CellViewField): unknown {
   const entries = Array.isArray(input)
     ? input
     : typeof input === "string"
-      ? input.split(OPTION_SEPARATORS)
+      ? parseOptionNames(input)
       : [];
   const ids: string[] = [];
   for (const entry of entries) {

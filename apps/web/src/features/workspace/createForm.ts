@@ -8,9 +8,7 @@ import {
   type CreatableFieldTypeName,
 } from "@/features/workspace/fieldRules";
 import type { ApiError } from "@/lib/api";
-
-/** 名称上限与后端 data.MaxNameLength 一致；超长在后端是 422，本地先拦下来省一次往返。 */
-export const MAX_NAME_LENGTH = 100;
+import { MAX_NAME_LENGTH } from "@/lib/limits";
 
 /**
  * 建表时能直接建出来的字段类型。
@@ -46,14 +44,10 @@ const FIELD_NAME_CONFLICT = "初始字段重名，换个名称再试";
 const APP_LIMIT = "应用数量已达当前套餐上限";
 const TABLE_LIMIT = "数据表数量已达当前套餐上限";
 
-function blankName(): string {
-  return "名称不能为空";
-}
-
 /** 名称必填校验：先去掉首尾空白，再按后端上限检查。 */
 export function validateName(raw: string): string | null {
   const name = raw.trim();
-  if (name === "") return blankName();
+  if (name === "") return "名称不能为空";
   if (name.length > MAX_NAME_LENGTH) return "名称最多 " + MAX_NAME_LENGTH + " 个字符";
   return null;
 }
@@ -63,17 +57,6 @@ export interface InitialFieldDraft {
   name: string;
   type?: CreatableFieldType;
   options?: readonly string[];
-}
-
-/** 选项文本的分隔符：顿号、逗号、分号与换行都算，手输与粘贴都会出现。 */
-const OPTION_SEPARATORS = /[、，,;；\n]+/;
-
-/** 「待开始、已完成」→ 选项名数组；空项丢掉，不生成空选项。 */
-export function parseOptionNames(text: string): string[] {
-  return text
-    .split(OPTION_SEPARATORS)
-    .map((name) => name.trim())
-    .filter((name) => name !== "");
 }
 
 /**
