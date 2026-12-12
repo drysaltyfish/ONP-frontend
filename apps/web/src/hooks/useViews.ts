@@ -28,8 +28,6 @@ type GridView = ViewRecord & { id: string };
 /** 本票只做表格视图；其它类型在 W2 才可呈现，列表里存在但不参与默认与选择。 */
 const GRID_TYPE = "grid";
 
-const viewsKey = (tableId: string) => queryKeys.views(tableId);
-
 /**
  * config.fields 的一条（与契约 ViewConfig.fields 对齐）：字段 id、显隐、列宽。
  * 写回时整节替换，所以数组必须是全量列（含隐藏的列），不能只带改动的那一条。
@@ -112,7 +110,7 @@ export function useViews(tableId: string): ViewsState {
   const [configFeedbackSeq, setConfigFeedbackSeq] = useState(0);
 
   const query = useListQuery<ViewsResponse>(
-    viewsKey(tableId),
+    queryKeys.views(tableId),
     "/tables/" + encodeURIComponent(tableId) + "/views",
   );
   const views = useMemo(() => query.data?.items ?? [], [query.data]);
@@ -168,7 +166,7 @@ export function useViews(tableId: string): ViewsState {
           "/tables/" + encodeURIComponent(tableId) + "/views",
           { method: "POST", body: JSON.stringify({ name, type: GRID_TYPE }) },
         );
-        await queryClient.invalidateQueries({ queryKey: viewsKey(tableId) });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
         // 新建后直接切过去：用户刚起的视图应该是接下来编辑的那一个。
         if (created.id !== undefined) setSelection({ tableId, viewId: created.id });
       }),
@@ -182,7 +180,7 @@ export function useViews(tableId: string): ViewsState {
           method: "PATCH",
           body: JSON.stringify({ name }),
         });
-        await queryClient.invalidateQueries({ queryKey: viewsKey(tableId) });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
       }),
     [queryClient, runMutation, tableId, transport],
   );
@@ -191,7 +189,7 @@ export function useViews(tableId: string): ViewsState {
     (viewId: string) =>
       runMutation(async () => {
         await transport<undefined>("/views/" + encodeURIComponent(viewId), { method: "DELETE" });
-        await queryClient.invalidateQueries({ queryKey: viewsKey(tableId) });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
         // 删掉的若是当前视图，当前页要换入口重取；随后的选择回落到第一个表格视图。
         await invalidateRecords(queryClient, tableId);
       }),
@@ -213,7 +211,7 @@ export function useViews(tableId: string): ViewsState {
       patch: ViewConfigPatch,
       options: ViewConfigWriteOptions = {},
     ): Promise<boolean> => {
-      const key = viewsKey(tableId);
+      const key = queryKeys.views(tableId);
       const affectsRecords = patch.filter !== undefined || patch.sort !== undefined;
       setMutating(true);
       setConfigConflict(null);
