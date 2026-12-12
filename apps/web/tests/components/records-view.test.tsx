@@ -28,6 +28,17 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     viewportHeight: 480,
     onColumnResize: () => {},
     gridKey: "tbl-1",
+    views: {
+      views: [],
+      currentId: null,
+      busy: false,
+      error: null,
+      onRetry: () => {},
+      onSelect: () => {},
+      onCreate: () => {},
+      onRename: () => {},
+      onDelete: () => {},
+    },
     feedbackSeq: 0,
     ...overrides,
   };

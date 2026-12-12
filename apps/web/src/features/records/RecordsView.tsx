@@ -6,8 +6,10 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
 import { CellSheet } from "@/features/records/CellSheet";
 import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
+import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
 import { Grid, type CellActivation, type CellCommitHandler } from "@/grid/Grid";
+import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 export interface RecordsViewProps {
@@ -30,8 +32,12 @@ export interface RecordsViewProps {
   onColumnResize: (fieldId: string, width: number) => void;
   /** 网格容器的测量目标（ref 回调）：页面用它量内容区高度。 */
   gridAreaRef?: (node: HTMLDivElement | null) => void;
-  /** 网格的 key：换表时重挂网格，清掉本地列宽覆盖与选区。 */
+  /** 网格的 key：换表或换视图时重挂网格，清掉本地列宽覆盖与选区。 */
   gridKey: string;
+  /** 视图入口：切换与最简维护（票 m2-frontend-06）。 */
+  views: ViewBarProps;
+  /** 行高档位：当前视图的 row_height 映射到密度 token；缺省时网格用紧凑档。 */
+  density?: GridDensity;
   onRetry: () => void;
   onNextPage: () => void;
   hasNext: boolean;
@@ -89,7 +95,10 @@ function useWriteFeedback(
   }, [feedbackSeq, message]);
 }
 
-/** 记录页的展示壳：只接收数据与回调（约定第 1 条），加载 / 错误 / 空三态都在这里。 */
+/**
+ * 记录页的展示壳：只接收数据与回调（约定第 1 条），加载 / 错误 / 空三态都在这里。
+ * 视图入口与分页是页面 chrome，三态切换时不消失：换个视图常常正是为了离开空态或错误态。
+ */
 export function RecordsView({
   fields,
   records,
@@ -105,6 +114,8 @@ export function RecordsView({
   onColumnResize,
   gridAreaRef,
   gridKey,
+  views,
+  density,
   onRetry,
   onNextPage,
   hasNext,
@@ -133,13 +144,32 @@ export function RecordsView({
     });
   };
 
-  if (loading) return <Skeleton variant="table" />;
+  const activeRecord =
+    activeCell === null ? undefined : records.find((record) => record.id === activeCell.recordId);
+  const activeField =
+    activeCell === null ? undefined : fields.find((field) => field.id === activeCell.fieldId);
+  // 没有具体原因就没有状态行：可写性未知不解释、不拦编辑（docs/adr/0010）。
+  const describedBy = readOnlyReason === null ? undefined : statusId;
 
-  if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
+  const viewBar = <ViewBar {...views} />;
+  const pagination = (
+    <RecordsToolbar
+      statusId={statusId}
+      readOnlyReason={narrow ? null : readOnlyReason}
+      hasNext={hasNext}
+      onNextPage={onNextPage}
+      leading={narrow ? null : viewBar}
+    />
+  );
 
-  // 空表不是空白页：给标题与入口（用户故事 5）。
-  if (empty) {
-    return (
+  let content;
+  if (loading) {
+    content = <Skeleton variant="table" />;
+  } else if (error !== null) {
+    content = <ErrorState message={error} onRetry={onRetry} />;
+  } else if (empty) {
+    // 空表不是空白页：给标题与入口（用户故事 5）。
+    content = (
       <EmptyState
         title="没有记录"
         actions={[
@@ -149,27 +179,35 @@ export function RecordsView({
         hint={emptyHint}
       />
     );
+  } else {
+    content = (
+      <div ref={gridAreaRef} className="min-h-0 flex-1">
+        <Grid
+          ref={gridRef}
+          key={gridKey}
+          fields={fields}
+          records={records}
+          density={density}
+          onCellCommit={onCellCommit}
+          viewportHeight={viewportHeight}
+          onColumnResize={onColumnResize}
+          onCellActivate={narrow ? activateCell : undefined}
+          describedBy={describedBy}
+        />
+      </div>
+    );
   }
 
-  const activeRecord =
-    activeCell === null ? undefined : records.find((record) => record.id === activeCell.recordId);
-  const activeField =
-    activeCell === null ? undefined : fields.find((field) => field.id === activeCell.fieldId);
-  // 没有具体原因就没有状态行：可写性未知不解释、不拦编辑（docs/adr/0010）。
-  const describedBy = readOnlyReason === null ? undefined : statusId;
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
       {narrow ? (
         <>
           <div className="flex items-center justify-end">
             <ViewConfigSheet>
-              <RecordsToolbar
-                statusId={statusId}
-                readOnlyReason={null}
-                hasNext={hasNext}
-                onNextPage={onNextPage}
-              />
+              <div className="flex flex-col gap-3">
+                {viewBar}
+                {pagination}
+              </div>
             </ViewConfigSheet>
           </div>
           {/* 只读是当前状态，不是抽屉里的选项：窄屏也留在网格上方（约定第 4 条、票 ui-foundation-10）。 */}
@@ -178,26 +216,9 @@ export function RecordsView({
           )}
         </>
       ) : (
-        <RecordsToolbar
-          statusId={statusId}
-          readOnlyReason={readOnlyReason}
-          hasNext={hasNext}
-          onNextPage={onNextPage}
-        />
+        pagination
       )}
-      <div ref={gridAreaRef} className="min-h-0 flex-1">
-        <Grid
-          ref={gridRef}
-          key={gridKey}
-          fields={fields}
-          records={records}
-          onCellCommit={onCellCommit}
-          viewportHeight={viewportHeight}
-          onColumnResize={onColumnResize}
-          onCellActivate={narrow ? activateCell : undefined}
-          describedBy={describedBy}
-        />
-      </div>
+      {content}
       {narrow && activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
         <CellSheet
           field={activeField}

@@ -81,6 +81,23 @@ vi.mock("@/hooks/useCellWrite", () => ({
   }),
 }));
 
+vi.mock("@/hooks/useViews", () => ({
+  useViews: () => ({
+    views: [],
+    gridViews: [],
+    current: null,
+    loading: false,
+    error: null,
+    reload: () => {},
+    select: () => {},
+    createGridView: async () => false,
+    renameView: async () => false,
+    deleteView: async () => false,
+    mutating: false,
+    mutationError: null,
+  }),
+}));
+
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
