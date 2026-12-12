@@ -83,6 +83,11 @@ export interface GridProps {
    * 接了它，桌面形态的行内双击编辑就让位给调用方的弹层。
    */
   onCellActivate?: (cell: CellActivation) => void;
+  /**
+   * 状态说明元素 id（调用方工具栏里的只读状态行）：网格用它做 aria-describedby，
+   * 读屏先播报「为什么整表只读」再读格。只读原因本身仍逐格挂着，两者不互相替代。
+   */
+  describedBy?: string;
 }
 
 export function Grid({
@@ -95,6 +100,7 @@ export function Grid({
   viewportHeight = DEFAULT_VIEWPORT_HEIGHT,
   onColumnResize,
   onCellActivate,
+  describedBy,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const gridId = useId();
@@ -319,6 +325,7 @@ export function Grid({
       aria-rowcount={records.length + 1}
       aria-colcount={fields.length}
       aria-label={label}
+      aria-describedby={describedBy}
       data-density={density}
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -408,7 +415,8 @@ export function Grid({
                   active !== null && active.recordId === record.id && active.fieldId === field.id;
                 const isEditing = isActive && session.phase === "editing";
                 const isSubmitting = isActive && session.phase === "submitting";
-                // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条第 1 款）。
+                // 只读原因是数据，不是样式：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条）。
+                // 可写性未知不产生原因，因此这里只会出现「已知只读」的说明（docs/adr/0010）。
                 const rejection = rejectionOf(session);
                 const description =
                   isActive && rejection !== null
@@ -435,7 +443,8 @@ export function Grid({
                       "flex shrink-0 items-center border-b border-r border-border px-3 text-cell",
                       "group-hover/row:bg-row-hover",
                       isFrozenColumn(colIndex) ? "sticky z-panel shadow-sticky" : "",
-                      access.writable ? "bg-surface" : "bg-surface-muted text-muted-foreground",
+                      // 已知只读只用弱化文字，不整块灰底：灰底会被读成「不可用」，而这里只是不可编辑。
+                      access.writable ? "bg-surface" : "bg-surface text-muted-foreground",
                       isSelected ? "ring-2 ring-inset ring-ring" : "",
                     ]
                       .filter(Boolean)
