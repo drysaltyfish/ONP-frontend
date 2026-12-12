@@ -49,6 +49,12 @@ React 下怎么落：hook 返回 `{ data, loading, error, reload, mutate }`；�
 
 React 下怎么落：`tokens.css` 在入口 `import` 一次；第三方组件自带主题时通过 CSS 变量映射到同一套 token，不允许在组件里覆盖色值；若引入生成式组件库，`components/ui/**` 视为豁免但不得手改。
 
+L2 别名（引入组件底座时新增，取舍见后续决策记录）：`--background`→`--surface`、`--card`/`--popover`→`--panel`、`--secondary`/`--muted`→`--surface-muted`、`--input`→`--border`。别名只写一处、值指向既有语义，不允许另立取值——两套名字各写一份取值，迟早在某次生成里分叉。
+
+圆角按上游刻度展开：`lg` 等于基准、`md` 为基准 × 0.8；基准取 0.625rem，使现有 `rounded-md` 仍是 0.5rem。字体走 `--app-font-sans`（含 `Noto Sans SC` 回退）并映射为 `font-sans`。
+
+语义变量块**只允许**出现在 `tokens.css`：`styles/index.css` 里出现 `:root` 变量块视为违规，因为生成工具的默认写法会覆盖主题。
+
 强制机制（已强制）：`scripts/check-design-tokens.mjs`，并入 `pnpm lint`。
 
 反例：`style={{ color: "#2563eb" }}`；表格斑马纹写 `bg-gray-100`。
