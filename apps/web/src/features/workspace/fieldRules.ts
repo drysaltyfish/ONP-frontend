@@ -8,6 +8,7 @@
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { ApiError } from "@/lib/api";
 import type { Field, FieldCreateRequest, FieldPatchRequest } from "@/lib/contract";
+import { MAX_NAME_LENGTH } from "@/lib/limits";
 
 export type FieldTypeName = NonNullable<Field["type"]>;
 
@@ -86,9 +87,6 @@ export const MIN_PRECISION = 0;
 export const MAX_PRECISION = 6;
 /** 选项名上限：后端 fieldtype.MaxOptionNameLength。 */
 const MAX_OPTION_NAME_LENGTH = 100;
-/** 名称上限与后端 data.MaxNameLength 一致。 */
-const MAX_NAME_LENGTH = 100;
-
 export interface FieldOptionDraft {
   /** 已有选项带 id；新建的选项留空，后端按名称对齐或生成。 */
   id: string | null;

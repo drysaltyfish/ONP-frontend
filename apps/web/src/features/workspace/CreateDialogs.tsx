@@ -9,12 +9,12 @@ import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui
 import { Label } from "@/components/ui/label";
 import {
   CREATABLE_FIELD_TYPES,
-  parseOptionNames,
   validateInitialFields,
   validateName,
   type CreatableFieldType,
   type CreateErrorCopy,
 } from "@/features/workspace/createForm";
+import { parseOptionNames } from "@/lib/options";
 
 interface CreateDialogShellProps {
   title: string;
