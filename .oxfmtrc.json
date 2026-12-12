@@ -6,5 +6,11 @@
   "semi": true,
   "singleQuote": false,
   "trailingComma": "all",
-  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/components/ui/**"]
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/coverage/**",
+    "**/components/ui/**",
+    "**/packages/api-types/src/generated.ts"
+  ]
 }

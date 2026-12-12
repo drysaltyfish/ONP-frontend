@@ -6,9 +6,9 @@ import type { CellViewField, CellViewRecord, FieldKind } from "../types";
  * 契约 DTO → 单元格视图模型：网格模块的 DTO adapter（grid-kernel spec「两个 adapter 证明接缝是真的」）。
  * 生成类型的别名收在 lib/contract.ts，这里只搬运，不判断业务语义。
  *
- * 可写性后端仍未下发（docs/backend-gaps.md G1），因此这里只翻译「已知的只读」：
- * 字段类型没有编辑形态，或服务端 403 之后整表降级。可写性未知时不产生只读原因——
- * 网格与 access.ts 会按可写处理（乐观编辑，见 docs/adr/0010）。
+ * 可写性由服务端随记录下发（can_write / fields_writable，后端 ADR-0017）：行级布尔与字段集合
+ * 分别落到 CellViewRecord 上，判定在 access.ts。字段类型没有编辑形态、或 403 之后整表降级
+ * 仍是本地已知的只读来源；两者都缺省时按可写处理（乐观编辑，docs/adr/0010）。
  */
 
 /** 这些字段类型还没有编辑形态（G9）：可读但不可写。 */
@@ -96,6 +96,9 @@ export function toViewModel(
       viewFields.map((field) => [field.id, cellText(record.data?.[field.id])]),
     ),
     rowReadOnlyReason: tableReason,
+    canWrite: record.can_write,
+    writableFields:
+      record.fields_writable === undefined ? undefined : new Set(record.fields_writable),
   }));
 
   const versions = new Map<string, number | undefined>();
