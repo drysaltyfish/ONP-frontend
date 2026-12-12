@@ -51,6 +51,8 @@ React 下怎么落：`tokens.css` 在入口 `import` 一次；第三方组件自
 
 L2 别名（引入组件底座时新增，取舍见 [ADR-0009](../adr/0009-ui-component-base.md)）：`--background`→`--surface`、`--card`/`--popover`→`--panel`、`--secondary`/`--muted`→`--surface-muted`、`--input`→`--border`。别名只写一处、值指向既有语义，不允许另立取值——两套名字各写一份取值，迟早在某次生成里分叉。
 
+表格与外壳的语义 token（票 ui-foundation-07/09，名字以 `tokens.css` 为准）：密度两档用 `--row-height-compact` / `--row-height-comfortable` 与 `--cell-font-size-compact` / `--cell-font-size-comfortable`，由 `grid-density` 工具类落到 `--row-height` / `--cell-font-size`；行悬停用 `--row-hover`（由 accent 混入前景派生，只读格才看得出变化）；粘列右缘阴影用 `--sticky-shadow-width` / `--sticky-shadow-from`，消费方是 `shadow-sticky` 工具类。中间变量（`--row-height`、`--cell-font-size`）只在工具类里赋值，界面代码不直接写。
+
 圆角按上游刻度展开：`lg` 等于基准、`md` 为基准 × 0.8；基准取 0.625rem，使现有 `rounded-md` 仍是 0.5rem。字体走 `--app-font-sans`（含 `Noto Sans SC` 回退）并映射为 `font-sans`。
 
 语义变量块**只允许**出现在 `tokens.css`：`styles/index.css` 里出现 `:root` 变量块视为违规，因为生成工具的默认写法会覆盖主题。
