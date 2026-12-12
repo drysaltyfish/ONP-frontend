@@ -9,7 +9,14 @@ import { Button } from "@/components/ui/button";
 
 export interface AppShellProps {
   apps: ShellNavItem[];
-  currentAppId: string | null;
+  /** 当前页所在的应用（进入某张表后才有值）：侧栏据此给祖先标记，不占 aria-current。 */
+  ancestorAppId: string | null;
+  /** 侧栏里展开的应用；null 表示都收起。一次只有一个（手风琴）。 */
+  expandedAppId: string | null;
+  /** 展开应用的表区：取数在 app/ 那一层，外壳只负责转交。 */
+  renderTables: (appId: string, onNavigate?: () => void) => ReactNode;
+  onToggleApp: (appId: string) => void;
+  /** 当前应用的表：面包屑查表名用，与侧栏展开哪个应用无关。 */
   tables: ShellNavItem[];
   /** 当前用户的显示名；没取到时给占位，不隐藏登出入口。 */
   userName: string | null;
@@ -23,7 +30,10 @@ export interface AppShellProps {
  */
 export function AppShell({
   apps,
-  currentAppId,
+  ancestorAppId,
+  expandedAppId,
+  renderTables,
+  onToggleApp,
   tables,
   userName,
   onLogout,
@@ -40,7 +50,13 @@ export function AppShell({
         className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-4"
       >
         {narrow ? (
-          <NavigationDrawer apps={apps} currentAppId={currentAppId} tables={tables} />
+          <NavigationDrawer
+            apps={apps}
+            ancestorAppId={ancestorAppId}
+            expandedAppId={expandedAppId}
+            renderTables={renderTables}
+            onToggleApp={onToggleApp}
+          />
         ) : null}
         <Link to="/" className="text-sm font-semibold text-foreground">
           维枢表格
@@ -60,8 +76,10 @@ export function AppShell({
             id={sidebarId}
             visible
             apps={apps}
-            currentAppId={currentAppId}
-            tables={tables}
+            ancestorAppId={ancestorAppId}
+            expandedAppId={expandedAppId}
+            renderTables={renderTables}
+            onToggleApp={onToggleApp}
           />
         )}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
