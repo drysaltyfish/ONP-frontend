@@ -3,8 +3,6 @@ import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
 import {
-  type ColumnConfigEntry,
-  columnConfigEntries,
   columnPatch,
   hideColumn,
   moveColumn,
@@ -20,7 +18,12 @@ import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
 import { toViewModel } from "@/grid/adapters/dto";
 import type { GridPaste } from "@/grid/Grid";
-import { densityForRowHeight, layoutViewFields } from "@/grid/adapters/view-model";
+import {
+  type ColumnConfigEntry,
+  columnConfigEntries,
+  densityForRowHeight,
+  layoutViewFields,
+} from "@/grid/adapters/view-model";
 import type { CellCommitIntent } from "@/grid/session";
 import type { FilterDraft } from "@/lib/filter";
 import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";

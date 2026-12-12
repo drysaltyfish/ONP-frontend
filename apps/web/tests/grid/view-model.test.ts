@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_DENSITY } from "@/grid/density";
-import { densityForRowHeight, layoutViewFields } from "@/grid/adapters/view-model";
+import {
+  columnConfigEntries,
+  densityForRowHeight,
+  layoutViewFields,
+} from "@/grid/adapters/view-model";
 import type { CellViewField } from "@/grid/types";
 
 // 视图配置 → 列布局与密度：服务端 config 是唯一权威（spec「视图是配置的唯一权威」），
@@ -55,6 +59,27 @@ describe("视图配置映射到列", () => {
 
     expect(laidOut.map((column) => column.id)).toEqual(["b", "a"]);
     expect(laidOut.find((column) => column.id === "b")?.width).toBe(240);
+  });
+
+  it("列布局与列模型出自同一份 config.fields 语义：顺序、显隐、宽度都一致", () => {
+    const fields = [field("a"), field("b"), field("c")];
+    const config = {
+      fields: [
+        { field: "c", width: 240 },
+        { field: "gone" },
+        { field: "a", hidden: true },
+        { field: "c", width: 500 },
+      ],
+    };
+
+    expect(columnConfigEntries(fields, config)).toEqual([
+      { field: "c", hidden: false, width: 240 },
+      { field: "a", hidden: true },
+      { field: "b", hidden: false },
+    ]);
+    const laidOut = layoutViewFields(fields, config);
+    expect(laidOut.map((column) => column.id)).toEqual(["c", "b"]);
+    expect(laidOut[0]?.width).toBe(240);
   });
 });
 
