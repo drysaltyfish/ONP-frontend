@@ -74,9 +74,9 @@ vi.mock("@/hooks/useRecordsPages", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCollabCellWrite", async () => {
-  const { collabCellWriteMock } = await import("../helpers/collabMocks");
-  return collabCellWriteMock();
+vi.mock("@/hooks/useCellWrite", async () => {
+  const { cellWriteMock } = await import("../helpers/collabMocks");
+  return cellWriteMock();
 });
 
 vi.mock("@/hooks/useRecordMutations", () => ({

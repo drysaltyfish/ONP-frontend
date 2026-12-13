@@ -37,7 +37,7 @@ import type { FilterDraft } from "@/lib/filter";
 import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
 import type { SortKey } from "@/lib/contract";
 import { isSortableField, sortFromConfig } from "@/lib/sort";
-import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
+import { useCellWrite } from "@/hooks/useCellWrite";
 import { useCollabConnection } from "@/hooks/useCollabConnection";
 import { useCollabPresence } from "@/hooks/useCollabPresence";
 import { useFields } from "@/hooks/useFields";
@@ -119,7 +119,7 @@ export function RecordsPage() {
     enabled: !views.loading && viewRenderer === null && !groupedView && !viewUnsupported,
     configRevision: queryShape,
   });
-  const write = useCollabCellWrite(tableId, collab);
+  const write = useCellWrite(tableId, collab);
   const presence = useCollabPresence(collab);
   const cursorUsers = useCallback(
     (recordId: string, fieldId: string) => presence.userIdsByCell.get(recordId + ":" + fieldId),
@@ -504,9 +504,7 @@ export function RecordsPage() {
         empty={records.records.length === 0}
         narrow={narrow}
         readOnlyReason={write.readOnlyReason}
-        conflict={write.conflict}
-        writeError={write.error}
-        feedbackSeq={write.feedbackSeq}
+        feedback={write.feedback}
         columnMenu={columnMenu}
         columnFeedback={columnFeedback}
         onRetry={() => {

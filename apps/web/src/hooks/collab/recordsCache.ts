@@ -5,9 +5,10 @@
  * 不重取整页——否则每次提交的确认都会换来一次网络请求。分组聚合另走失效，因为求和会变。
  */
 import type { QueryClient } from "@tanstack/react-query";
+import type { BridgeEffect } from "@onp/collab-client";
 
 import type { RecordRow } from "@/lib/contract";
-import { isAggregateQueryKey, queryKeys } from "@/lib/queryKeys";
+import { invalidateRecords, isAggregateQueryKey, queryKeys } from "@/lib/queryKeys";
 
 /** 记录分页响应的最小形状：items 是唯一必须的，其余字段原样保留。 */
 interface CachedRecordsPage {
@@ -90,4 +91,53 @@ export function removeRecordFromPages(
   void queryClient.invalidateQueries({
     queryKey: queryKeys.aggregatePrefix(tableId),
   });
+}
+/**
+ * 桥翻译出的一条影响 → 记录缓存。提交通道只负责结算与提示，缓存投影只有这一处。
+ * 冲突帧也在这里回写服务端值：编辑器要看见「现在服务端是什么」。
+ */
+export function applyCollabEffect(
+  queryClient: QueryClient,
+  tableId: string,
+  effect: BridgeEffect,
+): void {
+  switch (effect.kind) {
+    case "cell":
+      applyCellToPages(
+        queryClient,
+        tableId,
+        effect.recordId,
+        effect.fieldId,
+        effect.value,
+        effect.version,
+      );
+      return;
+    case "text":
+      // 文本帧的 value 是服务端渲染后的投影：先对齐缓存，编辑中的草稿仍归编辑器。
+      applyCellToPages(queryClient, tableId, effect.recordId, effect.fieldId, effect.value);
+      return;
+    case "conflict":
+      applyCellToPages(
+        queryClient,
+        tableId,
+        effect.recordId,
+        effect.fieldId,
+        effect.currentValue,
+        effect.currentVersion,
+      );
+      return;
+    case "record-deleted":
+      removeRecordFromPages(queryClient, tableId, effect.recordId);
+      void invalidateRecords(queryClient, tableId);
+      return;
+    case "record-restored":
+      void invalidateRecords(queryClient, tableId);
+      return;
+    case "snapshot":
+      // 快照是整页事实：分块收完重取一次，不把快照行与当前页逐条拼。
+      if (effect.done) void invalidateRecords(queryClient, tableId);
+      return;
+    default:
+      return;
+  }
 }
