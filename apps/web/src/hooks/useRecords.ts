@@ -8,23 +8,31 @@
  * 切换视图回到第一页——游标绑定上一视图的筛选与排序，带过去只会 422。
  *
  * 光看入口还不够（票 m2-frontend-08 修票 07 报的游标 bug）：同一个视图里改筛选或排序之后，
- * 旧游标同样失效。所以分页位置还按「查询形状」（configRevision，由页面从 filter + sort 派生）打标，
+ * 旧游标同样失效。所以分页位置还按「查询形状」（configRevision，由页面从 filter + sort + group 派生）打标，
  * 形状一变就回到 offset=0 并丢掉游标；列宽与显隐不进这个形状，改列宽不会把用户翻回第一页。
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { paths } from "@onp/api-types";
 
 import { useListQuery } from "@/hooks/useListQuery";
 import type { ApiError } from "@/lib/api";
 import type { RecordRow } from "@/lib/contract";
 import { queryKeys, type RecordsPosition } from "@/lib/queryKeys";
+import { viewWarningText } from "@/lib/viewWarnings";
 
+// 按视图取数的响应是表格响应的超集（groups / groups_truncated / warnings）；
+// 表格入口不返回这几项，读取时按缺省处理即可。
 type RecordsResponse =
-  paths["/tables/{table_id}/records"]["get"]["responses"][200]["content"]["application/json"];
+  paths["/views/{view_id}/records"]["get"]["responses"][200]["content"]["application/json"];
+
+/** groups 摘要的一条（分组视图才返回）：二维时 key 标识叶子组。 */
+export type RecordGroupBucket = NonNullable<RecordsResponse["groups"]>[number];
 
 export const RECORDS_PAGE_SIZE = 50;
 
 const FIRST_PAGE: RecordsPosition = { kind: "offset", offset: 0 };
+const NO_GROUPS: RecordGroupBucket[] = [];
+const NO_WARNINGS: NonNullable<RecordsResponse["warnings"]> = [];
 
 export interface RecordsOptions {
   /** 当前视图；null 或缺省时走表格入口。 */
@@ -36,6 +44,11 @@ export interface RecordsOptions {
    * 缺省视为空形状，于是只有切换取数入口会重置分页（票 06 的行为）。
    */
   configRevision?: string;
+  /**
+   * 只走 offset 分页（分组视图）：后端对分组 + cursor 返回 422，
+   * 因此不把 next_cursor 当成翻页依据，hasNext 只看 total（票 m2-frontend-16）。
+   */
+  offsetOnly?: boolean;
 }
 
 function pageQuery(position: RecordsPosition): string {
@@ -68,6 +81,12 @@ export interface RecordsState {
   records: RecordRow[];
   total: number | undefined;
   nextCursor: string | undefined;
+  /** 分组摘要：分组视图才非空；组头条数用它（同一谓词下的全量计数）。 */
+  groups: RecordGroupBucket[];
+  /** 分组摘要被服务端截断（超过 1000 组）：只用于降级提示。 */
+  groupsTruncated: boolean;
+  /** 视图配置降级的可读说明（已翻译）；没有降级时为空。 */
+  warnings: string[];
   hasNext: boolean;
   position: RecordsPosition;
   loading: boolean;
@@ -80,6 +99,7 @@ export function useRecords(tableId: string, options: RecordsOptions = {}): Recor
   const viewId = options.viewId ?? null;
   const enabled = options.enabled ?? true;
   const revision = options.configRevision ?? "";
+  const offsetOnly = options.offsetOnly ?? false;
   const scope = viewId === null ? "table:" + tableId : "view:" + viewId;
   const [tagged, setTagged] = useState<PositionTag>({
     scope: "table:" + tableId,
@@ -99,15 +119,21 @@ export function useRecords(tableId: string, options: RecordsOptions = {}): Recor
 
   const total = query.data?.total;
   const nextCursor = query.data?.next_cursor;
-  const hasNext =
-    nextCursor !== undefined ||
-    (position.kind === "offset" &&
-      total !== undefined &&
-      position.offset + RECORDS_PAGE_SIZE < total);
+  const nextOffset =
+    position.kind === "offset" && total !== undefined
+      ? position.offset + RECORDS_PAGE_SIZE
+      : undefined;
+  const hasOffsetNext = nextOffset !== undefined && total !== undefined && nextOffset < total;
+  const hasNext = offsetOnly ? hasOffsetNext : nextCursor !== undefined || hasOffsetNext;
+  // 降级说明按 code 翻成中文；译文函数是纯映射，这里只避免每次渲染都新建数组。
+  const warnings = useMemo(
+    () => (query.data?.warnings ?? NO_WARNINGS).map((warning) => viewWarningText(warning.code)),
+    [query.data?.warnings],
+  );
 
   const nextPage = useCallback(() => {
     const page = query.data;
-    if (page?.next_cursor !== undefined) {
+    if (!offsetOnly && page?.next_cursor !== undefined) {
       setTagged({ scope, revision, position: { kind: "cursor", cursor: page.next_cursor } });
       return;
     }
@@ -122,12 +148,15 @@ export function useRecords(tableId: string, options: RecordsOptions = {}): Recor
         position: { kind: "offset", offset: position.offset + RECORDS_PAGE_SIZE },
       });
     }
-  }, [position, query.data, revision, scope]);
+  }, [offsetOnly, position, query.data, revision, scope]);
 
   return {
     records: query.data?.items ?? [],
     total,
     nextCursor,
+    groups: query.data?.groups ?? NO_GROUPS,
+    groupsTruncated: query.data?.groups_truncated === true,
+    warnings,
     hasNext,
     position,
     loading: query.loading,
