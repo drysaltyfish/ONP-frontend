@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CellTextDoc } from "@onp/collab-client";
 
 import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
 import { useCollabConnection } from "@/hooks/useCollabConnection";
@@ -255,5 +256,96 @@ describe("单元格写入走协同", () => {
     });
 
     expect(result.current.write.conflict).toBe("已覆盖他人同时提交的修改");
+  });
+
+  it("文本单元格：编辑会话建文档，提交带 text_update；结束后退回普通值", async () => {
+    const { result, sockets } = setup();
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    act(() => sockets[0]?.open());
+    act(() => sockets[0]?.message(hello()));
+
+    act(() => result.current.write.beginText("rec-1", "title"));
+    const stateFrame = JSON.parse(sockets[0]?.sent.at(-1) ?? "{}") as { type: string };
+    expect(stateFrame.type).toBe("text_state");
+
+    const seed = new CellTextDoc();
+    seed.insert("旧值");
+    const update = seed.updateSince("");
+    seed.destroy();
+    act(() =>
+      sockets[0]?.message(
+        JSON.stringify({
+          type: "text_snapshot",
+          record_id: "rec-1",
+          field_id: "title",
+          update,
+          seq: 12,
+          version: 3,
+        }),
+      ),
+    );
+
+    let outcome: Promise<CellCommitResult> | null = null;
+    act(() => {
+      outcome = result.current.write.writeCell("rec-1", 3, "title", "旧值改");
+    });
+    const op = JSON.parse(sockets[0]?.sent.at(-1) ?? "{}") as {
+      id: string;
+      value: unknown;
+      text_update?: string;
+    };
+    expect(op.value).toBe("旧值改");
+    expect(op.text_update).toBeTruthy();
+
+    act(() =>
+      sockets[0]?.message(
+        JSON.stringify({
+          type: "op_applied",
+          seq: 13,
+          record_id: "rec-1",
+          field_id: "title",
+          value: "旧值改",
+          previous_value: "旧值",
+          overwritten: false,
+          version: 4,
+          actor_id: "u-1",
+          op_id: op.id,
+        }),
+      ),
+    );
+    await act(async () => {
+      await outcome;
+    });
+
+    // 编辑会话结束后文档销毁：下一次提交回到普通值（段落级合并）。
+    act(() => result.current.write.endText("rec-1", "title"));
+    let next: Promise<CellCommitResult> | null = null;
+    act(() => {
+      next = result.current.write.writeCell("rec-1", 4, "title", "再改");
+    });
+    const plain = JSON.parse(sockets[0]?.sent.at(-1) ?? "{}") as {
+      id: string;
+      text_update?: string;
+    };
+    expect(plain.text_update).toBeUndefined();
+    act(() =>
+      sockets[0]?.message(
+        JSON.stringify({
+          type: "op_applied",
+          seq: 14,
+          record_id: "rec-1",
+          field_id: "title",
+          value: "再改",
+          previous_value: "旧值改",
+          overwritten: false,
+          version: 5,
+          actor_id: "u-1",
+          op_id: plain.id,
+        }),
+      ),
+    );
+    await act(async () => {
+      await next;
+    });
   });
 });

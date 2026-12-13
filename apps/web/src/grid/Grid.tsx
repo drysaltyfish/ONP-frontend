@@ -147,6 +147,9 @@ export interface GridProps {
   remoteCursors?: (recordId: string, fieldId: string) => readonly string[] | undefined;
   /** 选中格变化的出口：调用方据此节流发送自己的光标。 */
   onCellCursor?: (recordId: string, fieldId: string) => void;
+  /** 文本单元格编辑会话的起止（票 m2-frontend-22）：调用方据此创建/销毁 Y.Doc。 */
+  onEditBegin?: (recordId: string, fieldId: string) => void;
+  onEditEnd?: (recordId: string, fieldId: string) => void;
   /**
    * 网格视口元素（滚动容器）的引用：窄屏弹层关闭后把焦点还给网格用
    * （触屏点按没有可聚焦锚点，票 ui-foundation-14 第 5 条）。
@@ -171,9 +174,12 @@ export function Grid({
   rowActions,
   remoteCursors,
   onCellCursor,
+  onEditBegin,
+  onEditEnd,
   ref,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const editingTextCell = useRef<{ recordId: string; fieldId: string } | null>(null);
   // 内部虚拟器要拿滚动容器，调用方要拿焦点落点：两个引用都指向同一个元素。
   const setScrollNode = useCallback(
     (node: HTMLDivElement | null) => {
@@ -575,6 +581,23 @@ export function Grid({
     if (record === undefined || field === undefined) return;
     onCellCursor?.(record.id, field.id);
   }, [fields, onCellCursor, position.col, position.row, records]);
+
+  // 文本单元格的编辑会话：进入编辑时建文档，提交成功或被取消后销毁（约定第 13 条第 3 款）。
+  const editingText = session.phase === "editing" || session.phase === "submitting";
+  useEffect(() => {
+    const next =
+      editingText &&
+      session.field?.type === "text" &&
+      session.recordId !== null &&
+      session.fieldId !== null
+        ? { recordId: session.recordId, fieldId: session.fieldId }
+        : null;
+    const previous = editingTextCell.current;
+    if (previous?.recordId === next?.recordId && previous?.fieldId === next?.fieldId) return;
+    editingTextCell.current = next;
+    if (previous !== null) onEditEnd?.(previous.recordId, previous.fieldId);
+    if (next !== null) onEditBegin?.(next.recordId, next.fieldId);
+  }, [editingText, onEditBegin, onEditEnd, session.field, session.fieldId, session.recordId]);
 
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
