@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@onp/api-types": "workspace:*",
+    "@onp/collab-client": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-virtual": "^3.14.32",
     "class-variance-authority": "^0.7.1",
