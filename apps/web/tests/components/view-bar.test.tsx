@@ -133,12 +133,16 @@ describe("视图维护入口", () => {
     expect(onDelete).toHaveBeenCalledWith("v1");
   });
 
-  it("删除：只剩一个视图时禁用入口并写清原因", () => {
+  it("删除：只剩一个视图时禁用入口，原因常驻可见且被按钮引用", () => {
     render(<ViewBar {...props({ views: [{ id: "v1", name: "表格" }] })} />);
 
     const remove = screen.getByRole("button", { name: "删除" });
     expect(remove).toBeDisabled();
-    expect(remove).toHaveAttribute("title", "至少保留一个视图");
+    // ADR-0008：禁用原因不依赖 hover——可见文本常驻，按钮用 aria-describedby 指向它。
+    expect(remove).not.toHaveAttribute("title");
+    const reason = screen.getByText("至少保留一个视图");
+    expect(reason).toBeVisible();
+    expect(remove).toHaveAttribute("aria-describedby", reason.id);
   });
 
   it("维护请求在飞时禁用全部入口", () => {
