@@ -9,7 +9,7 @@
  * 因此窗口只能从已加载页推：最早开始 → 最晚结束。翻页追加后才可能扩展窗口，这一点由页脚
  * 「仅显示已加载 N 条」交代，不在本地假装看到了没加载的记录。
  */
-import { parseCalendarDate } from "@/features/records/calendar";
+import { pad2, parseCalendarDate } from "@/features/records/calendar";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -84,10 +84,6 @@ export interface GanttLayout {
   unscheduled: GanttSkipped[];
 }
 
-function pad2(value: number): string {
-  return value < 10 ? "0" + value : String(value);
-}
-
 /** `YYYY-MM-DD` → UTC 时间戳。调用方保证已通过 parseCalendarDate。 */
 function dayNumber(date: string): number {
   return (
@@ -131,7 +127,7 @@ function weekMondayOf(date: string): string {
 
 /**
  * 配置指向的起止日期字段。任一端缺失、字段已被删除或两端指向同一字段时返回 null：
- * 起止同字段画出来永远是 1 天的点，与甘特的语义不符，给「未配置」空态而不是假装能排期。
+ * 起止同字段画出来永远是 1 天的点，与甘特的语义不符，渲染方按「未配置」空态处理。
  */
 export function ganttDateFields(
   fields: readonly CellViewField[],

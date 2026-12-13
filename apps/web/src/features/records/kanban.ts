@@ -6,7 +6,8 @@
  * 计数从 items 分桶得出，不用服务端的 groups 摘要：摘要是同一谓词下的另一次读，
  * 只有从卡片数出来的计数才保证「列头数字 = 列里卡片数」（后端 docs/views.md「视图取数」）。
  */
-import { columnConfigEntries, type ViewFieldEntry } from "@/grid/adapters/view-model";
+import { visibleRecordFields } from "@/features/records/recordFields";
+import type { ViewFieldEntry } from "@/grid/adapters/view-model";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 /** 本模块消费的配置子集：group 决定分列，fields 决定卡片正文的顺序与显隐。 */
@@ -31,7 +32,7 @@ const CARD_FIELD_LIMIT = 3;
 
 /**
  * 分组字段：看板只认 config.group 的第一个维度（后端要求看板恰 1 个可枚举字段）。
- * 字段被删除或配置缺失时返回 undefined，渲染方给空态而不是猜一个字段。
+ * 字段被删除或配置缺失时返回 undefined，渲染方按「未配置」空态处理。
  */
 export function kanbanGroupField(
   fields: readonly CellViewField[],
@@ -94,14 +95,5 @@ export function kanbanCardFields(
   groupFieldId: string,
   primaryFieldId: string | null,
 ): CellViewField[] {
-  const byId = new Map(fields.map((field) => [field.id, field]));
-  const cardFields: CellViewField[] = [];
-  for (const entry of columnConfigEntries(fields, config)) {
-    if (entry.hidden || entry.field === groupFieldId || entry.field === primaryFieldId) continue;
-    const field = byId.get(entry.field);
-    if (field === undefined) continue;
-    cardFields.push(field);
-    if (cardFields.length === CARD_FIELD_LIMIT) break;
-  }
-  return cardFields;
+  return visibleRecordFields(fields, config, [groupFieldId, primaryFieldId], CARD_FIELD_LIMIT);
 }

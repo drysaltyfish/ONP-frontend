@@ -20,7 +20,7 @@ import {
   ganttTicks,
   ganttTodayOffset,
 } from "@/features/records/gantt";
-import { recordTitle } from "@/features/records/recordTitle";
+import { recordTitle, recordTitleText } from "@/features/records/recordTitle";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 /** 左侧记录列宽：主字段一行放得下四五个汉字，再宽就挤时间轴。 */
@@ -82,7 +82,7 @@ export function GanttView({
   if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
 
   const dateFields = ganttDateFields(fields, config);
-  // 没有起止字段就没有时间轴的语义：给空态，不改用别的日期字段猜一个。
+  // 没有起止字段就没有时间轴的语义：给空态。
   if (dateFields === null) {
     return <EmptyState title="甘特视图未配置起止日期字段" actions={[]} />;
   }
@@ -153,7 +153,9 @@ export function GanttView({
             {layout.bars.map((bar) => {
               const box = ganttBarBox(bar, scale);
               const title = recordTitle(bar.record, primaryField);
-              const label = String(title) + " " + bar.start + " → " + bar.end;
+              // aria-label 只收字符串：主字段走文本投影，标题节点留给左侧可见文本。
+              const label =
+                recordTitleText(bar.record, primaryField) + " " + bar.start + " → " + bar.end;
               const clipped = bar.clippedStart ? "start" : bar.clippedEnd ? "end" : undefined;
               return (
                 <div

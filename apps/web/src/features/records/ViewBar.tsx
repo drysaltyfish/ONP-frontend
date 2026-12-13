@@ -70,6 +70,7 @@ export function ViewBar({
 }: ViewBarProps) {
   const selectId = useId();
   const renameInputId = useId();
+  const deleteReasonId = useId();
   const [createOpen, setCreateOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
@@ -135,11 +136,17 @@ export function ViewBar({
         variant="outline"
         size="sm"
         disabled={busy || !canDelete}
-        title={canDelete ? undefined : "至少保留一个视图"}
+        aria-describedby={canDelete ? undefined : deleteReasonId}
         onClick={() => setDeleteOpen(true)}
       >
         删除
       </Button>
+      {/* 禁用原因常驻可见：ADR-0008 要求不依赖 hover，读屏也通过 aria-describedby 拿到它。 */}
+      {canDelete ? null : (
+        <span id={deleteReasonId} className="text-xs text-muted-foreground">
+          至少保留一个视图
+        </span>
+      )}
       {error === null ? null : (
         <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
           <span>{error}</span>

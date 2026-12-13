@@ -93,7 +93,7 @@ export function KanbanView({
   if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
 
   const groupField = kanbanGroupField(fields, config);
-  // 没有分组配置就没有可分列的维度：给空态，不改用别的字段猜一个。
+  // 没有分组配置就没有可分列的维度：给空态。
   if (groupField === undefined) return <EmptyState title="未配置分组字段" actions={[]} />;
   if (records.length === 0) return <EmptyState title="没有记录" actions={[]} />;
 
@@ -116,7 +116,7 @@ export function KanbanView({
               <h3 className="flex items-center justify-between gap-2 px-1 text-sm font-medium text-foreground">
                 <span className="truncate">{column.label}</span>
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  {column.cards.length}
+                  {"已加载 " + column.cards.length + " 条"}
                 </span>
               </h3>
               <ul className="flex flex-col gap-2">

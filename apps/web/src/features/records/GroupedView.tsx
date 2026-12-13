@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Notice } from "@/components/common/Notice";
 import { Skeleton } from "@/components/common/Skeleton";
-import type { GroupNode } from "@/features/records/grouping";
+import { groupCountLabel, type GroupNode } from "@/features/records/grouping";
 import { ViewWarnings } from "@/features/records/ViewWarnings";
 import { clampColumnWidth, DEFAULT_COLUMN_WIDTH } from "@/grid/columns";
 import { fieldRegistry } from "@/grid/fields/registry";
@@ -130,7 +130,7 @@ export function GroupedView({
         <th
           scope="rowgroup"
           colSpan={columns.length}
-          aria-label={node.label + "，" + node.count + " 条"}
+          aria-label={node.label + "，" + groupCountLabel(node)}
           className="border-b border-border bg-surface-muted text-left font-medium"
         >
           <span
@@ -154,7 +154,9 @@ export function GroupedView({
               )}
             </button>
             <span className="text-sm text-foreground">{node.label}</span>
-            <span className="text-xs tabular-nums text-muted-foreground">{node.count}</span>
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {groupCountLabel(node)}
+            </span>
             {summary === "" ? null : (
               <span className="ml-auto text-xs tabular-nums text-muted-foreground">{summary}</span>
             )}

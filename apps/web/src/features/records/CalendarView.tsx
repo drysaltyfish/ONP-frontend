@@ -78,7 +78,7 @@ export function CalendarView({
   if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
 
   const dateField = calendarDateField(fields, config);
-  // 没有日期字段就没有可分桶的维度：给空态，不改用别的日期字段猜一个。
+  // 没有日期字段就没有可分桶的维度：给空态。
   if (dateField === undefined) return <EmptyState title="日历视图未配置日期字段" actions={[]} />;
 
   const primaryField =

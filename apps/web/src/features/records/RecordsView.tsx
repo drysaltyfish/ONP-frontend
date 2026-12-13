@@ -19,14 +19,15 @@ import { PasteResultDialog } from "@/features/records/PasteResultDialog";
 import { DeleteRecordDialog } from "@/features/records/DeleteRecordDialog";
 import type { CreateRecordField } from "@/features/records/createRecordForm";
 import { FilterSortBar, type FilterSortBarProps } from "@/features/records/FilterSortBar";
+import { GroupConfigBar, type GroupConfigProps } from "@/features/records/GroupConfigBar";
 import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
 import { Grid, type CellActivation, type CellCommitHandler, type GridPaste } from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
 import type { GridDensity } from "@/grid/density";
-import { fieldRegistry } from "@/grid/fields/registry";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
+import { recordTitleText } from "@/features/records/recordTitle";
 import type { CreateRecordResult, DeleteRecordResult } from "@/hooks/useRecordMutations";
 import type { PasteReport } from "@/hooks/usePasteWrite";
 
@@ -60,6 +61,8 @@ export interface RecordsViewProps {
   views: ViewBarProps;
   /** 筛选与排序面板的数据与回调；null 表示没有当前视图，配置无处可写（票 m2-frontend-07）。 */
   query: Omit<FilterSortBarProps, "narrow"> | null;
+  /** 分组入口（票 17 补 W2 缺口）；null 表示没有当前视图或没有可分组字段。 */
+  group: GroupConfigProps | null;
   /** 面板重挂的标识：换视图或配置变化后草稿归零，不把上一视图的草稿带过去。 */
   queryRevision: string;
   /** 行高档位：当前视图的 row_height 映射到密度 token；缺省时网格用紧凑档。 */
@@ -169,6 +172,7 @@ export function RecordsView({
   columnFeedback,
   views,
   query,
+  group,
   queryRevision,
   density,
   viewUnsupported,
@@ -216,13 +220,7 @@ export function RecordsView({
   const describedBy = readOnlyReason === null ? undefined : statusId;
 
   /** 记录的可读标识：主字段的文本投影，没有主字段时退回记录 id。 */
-  const labelOf = (record: CellViewRecord): string => {
-    if (primaryField === null) return record.id;
-    const text = fieldRegistry
-      .get(primaryField.type)
-      .toText(record.values[primaryField.id] ?? null, primaryField);
-    return text === "" ? record.id : text;
-  };
+  const labelOf = (record: CellViewRecord): string => recordTitleText(record, primaryField);
 
   /**
    * 行尾操作：删除是整行动作，能不能做的判据走 grid/access 的同一个入口；
@@ -278,6 +276,7 @@ export function RecordsView({
   // 面板只在有当前视图时出现：没有视图就没有可写的 config.filter / config.sort。
   const queryBar =
     query === null ? null : <FilterSortBar key={queryRevision} {...query} narrow={narrow} />;
+  const groupBar = group === null ? null : <GroupConfigBar {...group} />;
   const toolbarLeading =
     narrow || queryBar === null ? (
       viewBar
@@ -285,6 +284,7 @@ export function RecordsView({
       <div className="flex flex-wrap items-center gap-2">
         {viewBar}
         {queryBar}
+        {groupBar}
       </div>
     );
   const toolbarCreate = empty || loading || error !== null ? undefined : () => setCreateOpen(true);
@@ -361,6 +361,7 @@ export function RecordsView({
               <div className="flex flex-col gap-4">
                 {viewBar}
                 {queryBar}
+                {groupBar}
                 {pagination}
               </div>
             </ViewConfigSheet>
