@@ -13,6 +13,7 @@ import {
 import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { createFieldsOf } from "@/features/records/createRecordForm";
 import { GroupedRecords } from "@/features/records/GroupedRecords";
+import { CollabPresence } from "@/features/records/CollabPresence";
 import type { GroupConfigProps } from "@/features/records/GroupConfigBar";
 import { groupFieldCandidates, groupFromConfig } from "@/features/records/groupConfig";
 import { RecordsView } from "@/features/records/RecordsView";
@@ -38,6 +39,7 @@ import type { SortKey } from "@/lib/contract";
 import { isSortableField, sortFromConfig } from "@/lib/sort";
 import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
 import { useCollabConnection } from "@/hooks/useCollabConnection";
+import { useCollabPresence } from "@/hooks/useCollabPresence";
 import { useFields } from "@/hooks/useFields";
 import { useRecordMutations } from "@/hooks/useRecordMutations";
 import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
@@ -108,6 +110,12 @@ export function RecordsPage() {
   // 协同连接只在这里建一次；写入、在线状态与视图同步都复用它。
   const collab = useCollabConnection(tableId);
   const write = useCollabCellWrite(tableId, collab);
+  const presence = useCollabPresence(collab);
+  const cursorUsers = useCallback(
+    (recordId: string, fieldId: string) =>
+      presence.cursors.get(recordId + ":" + fieldId)?.map((cursor) => cursor.userId),
+    [presence.cursors],
+  );
   const { writeCell } = write;
   // 批量粘贴（票 m2-frontend-05）：解析与映射在纯函数里算，这里只把计划交给写入 hook。
   const pasteWrite = usePasteWrite(tableId);
@@ -501,6 +509,9 @@ export function RecordsPage() {
         viewportHeight={viewportHeight}
         onColumnResize={onColumnResize}
         gridAreaRef={gridAreaRef}
+        presence={<CollabPresence users={presence.users} />}
+        remoteCursors={cursorUsers}
+        onCellCursor={presence.sendCursor}
       />
     </div>
   );
