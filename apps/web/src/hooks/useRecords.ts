@@ -49,7 +49,11 @@ function recordsPath(tableId: string, position: RecordsPosition): string {
   return "/tables/" + encodeURIComponent(tableId) + "/records?" + pageQuery(position);
 }
 
-function viewRecordsPath(viewId: string, position: RecordsPosition): string {
+/**
+ * 按视图取数的路径：看板的分页取数（票 m2-frontend-13）复用这一条，
+ * 两个 hook 的端点与分页参数只有一份构造，不各拼一次 query string。
+ */
+export function viewRecordsPath(viewId: string, position: RecordsPosition): string {
   return "/views/" + encodeURIComponent(viewId) + "/records?" + pageQuery(position);
 }
 
