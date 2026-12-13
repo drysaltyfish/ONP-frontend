@@ -37,7 +37,7 @@ import type { FilterDraft } from "@/lib/filter";
 import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
 import type { SortKey } from "@/lib/contract";
 import { isSortableField, sortFromConfig } from "@/lib/sort";
-import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
+import { useCellWrite } from "@/hooks/useCellWrite";
 import { useCollabConnection } from "@/hooks/useCollabConnection";
 import { useCollabPresence } from "@/hooks/useCollabPresence";
 import { useFields } from "@/hooks/useFields";
@@ -46,6 +46,7 @@ import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
 import { useRecords } from "@/hooks/useRecords";
 import { useViews } from "@/hooks/useViews";
 import { parsePasteMatrix, planPaste } from "@/lib/paste";
+import { columnNotice, type Notice as AppNotice } from "@/lib/notices";
 import { isGroupedView, viewQueryRevision } from "@/lib/viewQuery";
 
 /** 4403 的关闭原因：协同端点不再重连，界面要说清是权限还是表没了。 */
@@ -96,15 +97,10 @@ export function RecordsPage() {
   // 不进网格内核，因此页面把这份数据交给 GroupedRecords，并停掉平铺取数。
   const groupedView = views.current !== null && isGroupedView(views.current);
 
-  // 列配置写回失败的一次性提示（票 m2-frontend-08）：展示壳负责把它变成 Toast。
-  const [columnFeedback, setColumnFeedback] = useState<{ message: string; seq: number } | null>(
-    null,
-  );
+  // 列配置写回失败的一次性提示（票 m2-frontend-08）：与写入共用同一个事件类型。
+  const [columnEvent, setColumnEvent] = useState<AppNotice | null>(null);
   const reportColumnFailure = useCallback((reason: string) => {
-    setColumnFeedback((current) => ({
-      message: "列设置未保存：" + reason + "，已恢复上一次设置",
-      seq: (current?.seq ?? 0) + 1,
-    }));
+    setColumnEvent((current) => columnNotice((current?.seq ?? 0) + 1, reason));
   }, []);
 
   // 查询形状（筛选 + 排序 + 分组）：游标与偏移绑定它，形状一变分页位置就得作废
@@ -119,7 +115,14 @@ export function RecordsPage() {
     enabled: !views.loading && viewRenderer === null && !groupedView && !viewUnsupported,
     configRevision: queryShape,
   });
-  const write = useCollabCellWrite(tableId, collab);
+  const write = useCellWrite(tableId, collab);
+  // 展示壳只播出：写入与列宽的一次性提示按 source+seq 去重。
+  const notices = useMemo(() => {
+    const list: AppNotice[] = [];
+    if (write.notice !== null) list.push(write.notice);
+    if (columnEvent !== null) list.push(columnEvent);
+    return list;
+  }, [columnEvent, write.notice]);
   const presence = useCollabPresence(collab);
   const cursorUsers = useCallback(
     (recordId: string, fieldId: string) => presence.userIdsByCell.get(recordId + ":" + fieldId),
@@ -470,20 +473,22 @@ export function RecordsPage() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
       <ViewWarnings warnings={records.warnings} />
-      {write.notice === null || write.notice === undefined ? null : (
+      {write.mergeNotice === null || write.mergeNotice === undefined ? null : (
         <Notice tone="info" title="文本合并已降级">
-          {write.notice}
+          {write.mergeNotice}
         </Notice>
       )}
-      {collab.forbiddenReason !== null ? (
+      {collab.writeMode === "forbidden" ? (
         <Notice tone="destructive" title="协同已断开">
-          {COLLAB_FORBIDDEN_TEXT[collab.forbiddenReason] ?? collab.forbiddenReason}
+          {COLLAB_FORBIDDEN_TEXT[collab.forbiddenReason ?? ""] ??
+            collab.forbiddenReason ??
+            "协同连接已被服务端拒绝"}
         </Notice>
-      ) : collab.sync === "catching-up" || collab.sync === "gap" ? (
+      ) : collab.writeMode === "catching-up" ? (
         <Notice tone="info" title="同步中">
           补齐完成前修改按普通保存提交
         </Notice>
-      ) : write.mode === "rest" ? (
+      ) : collab.writeMode === "rest" ? (
         <Notice tone="info" title="非实时">
           修改按普通保存提交
         </Notice>
@@ -504,11 +509,8 @@ export function RecordsPage() {
         empty={records.records.length === 0}
         narrow={narrow}
         readOnlyReason={write.readOnlyReason}
-        conflict={write.conflict}
-        writeError={write.error}
-        feedbackSeq={write.feedbackSeq}
+        notices={notices}
         columnMenu={columnMenu}
-        columnFeedback={columnFeedback}
         onRetry={() => {
           fields.reload();
           records.reload();

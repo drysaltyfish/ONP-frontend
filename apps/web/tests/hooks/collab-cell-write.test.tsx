@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CellTextDoc } from "@onp/collab-client";
 
-import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
+import { useCellWrite } from "@/hooks/useCellWrite";
 import { useCollabConnection } from "@/hooks/useCollabConnection";
 import { type ApiTransport, TransportProvider } from "@/hooks/transport";
 import type { CellCommitResult } from "@/grid/types";
@@ -69,7 +69,7 @@ function setup() {
         },
         origin: "http://localhost:5173",
       });
-      const write = useCollabCellWrite("tbl-1", collab);
+      const write = useCellWrite("tbl-1", collab);
       return { collab, write };
     },
     { wrapper },
@@ -100,7 +100,7 @@ describe("单元格写入走协同", () => {
     act(() => sockets[0]?.open());
     act(() => sockets[0]?.message(hello()));
     expect(result.current.collab.ready).toBe(true);
-    expect(result.current.write.mode).toBe("realtime");
+    expect(result.current.collab.writeMode).toBe("realtime");
 
     let outcome: Promise<CellCommitResult> | null = null;
     act(() => {
@@ -145,12 +145,12 @@ describe("单元格写入走协同", () => {
     });
 
     expect(page(queryClient).items[0]?.version).toBe(4);
-    expect(result.current.write.conflict).toBeNull();
+    expect(result.current.write.notice).toBeNull();
   });
 
   it("未就绪时退回 REST，并在状态里标成非实时", async () => {
     const { result, calls } = setup();
-    expect(result.current.write.mode).toBe("rest");
+    expect(result.current.collab.writeMode).toBe("rest");
 
     let outcome: CellCommitResult | null = null;
     await act(async () => {
@@ -193,7 +193,10 @@ describe("单元格写入走协同", () => {
     expect(resultValue).toEqual({ ok: false, reason: "记录已被他人修改，已显示服务端值" });
     expect(page(queryClient).items[0]?.data.title).toBe("他人值");
     expect(page(queryClient).items[0]?.version).toBe(5);
-    expect(result.current.write.conflict).toBe("记录已被他人修改，已显示服务端值");
+    expect(result.current.write.notice).toMatchObject({
+      source: "write",
+      message: "写入冲突：记录已被他人修改，已显示服务端值，已重新载入当前页",
+    });
   });
 
   it("远端 op_applied 直接更新缓存，不重取整页", async () => {
@@ -220,7 +223,7 @@ describe("单元格写入走协同", () => {
 
     expect(page(queryClient).items[0]?.data.title).toBe("别人改的");
     expect(page(queryClient).items[0]?.version).toBe(7);
-    expect(result.current.write.mode).toBe("realtime");
+    expect(result.current.collab.writeMode).toBe("realtime");
   });
 
   it("自己的写入覆盖了他人同时提交的值时给出提示", async () => {
@@ -255,7 +258,10 @@ describe("单元格写入走协同", () => {
       await outcome;
     });
 
-    expect(result.current.write.conflict).toBe("已覆盖他人同时提交的修改");
+    expect(result.current.write.notice).toMatchObject({
+      source: "write",
+      message: "已覆盖他人同时提交的修改",
+    });
   });
 
   it("文本单元格：编辑会话建文档，提交带 text_update；结束后退回普通值", async () => {
@@ -369,7 +375,10 @@ describe("单元格写入走协同", () => {
         value = await outcome;
       });
       expect(value).toMatchObject({ ok: false });
-      expect(result.current.write.error).toBe("协同确认超时，已重新载入当前页");
+      expect(result.current.write.notice).toMatchObject({
+        source: "write",
+        message: "写入失败：协同确认超时，已重新载入当前页",
+      });
     } finally {
       vi.useRealTimers();
     }

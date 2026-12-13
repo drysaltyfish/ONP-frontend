@@ -11,21 +11,15 @@
  * 结果口径同 useWorkspaceMutations：两态返回，弹层留在原地显示原因。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState } from "react";
 import type { paths } from "@onp/api-types";
 
 import type { CellFieldError } from "@/grid/types";
 import { cellCommitFailureOf } from "@/grid/write";
 import { useTransport } from "@/hooks/transport";
-import {
-  clearReadOnlyReasons,
-  readOnlyReasonOf,
-  rememberReadOnly,
-  subscribeReadOnlyReasons,
-} from "@/hooks/readOnlyCache";
+import { useReadOnlyGate } from "@/hooks/useReadOnlyGate";
 import { asApiError } from "@/lib/api";
 import { invalidateRecords } from "@/lib/queryKeys";
-import { onSessionEnded } from "@/lib/session";
 
 type RecordCreateResponse =
   paths["/tables/{table_id}/records"]["post"]["responses"][201]["content"]["application/json"];
@@ -79,13 +73,7 @@ export function useRecordMutations(tableId: string): RecordMutationsState {
   const transport = useTransport();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
-  const readOnlyReason = useSyncExternalStore(
-    subscribeReadOnlyReasons,
-    useCallback(() => readOnlyReasonOf(tableId), [tableId]),
-  );
-
-  // 会话结束后换的是身份：上一个身份的降级不能继续压在这张表上（与 useCellWrite 同一条记忆）。
-  useEffect(() => onSessionEnded(clearReadOnlyReasons), []);
+  const { reason: readOnlyReason, remember } = useReadOnlyGate(tableId);
 
   const createRecord = useCallback(
     async (data: Record<string, unknown>): Promise<CreateRecordResult> => {
@@ -104,7 +92,7 @@ export function useRecordMutations(tableId: string): RecordMutationsState {
         const apiError = asApiError(rawError);
         const kind = failureKind(apiError.status);
         if (kind === "forbidden") {
-          rememberReadOnly(tableId, apiError.message);
+          remember(apiError.message);
           await invalidateRecords(queryClient, tableId);
           return { ok: false, kind, reason: apiError.message };
         }
@@ -124,7 +112,7 @@ export function useRecordMutations(tableId: string): RecordMutationsState {
         setPending(false);
       }
     },
-    [queryClient, readOnlyReason, tableId, transport],
+    [queryClient, readOnlyReason, remember, tableId, transport],
   );
 
   const deleteRecord = useCallback(
@@ -142,7 +130,7 @@ export function useRecordMutations(tableId: string): RecordMutationsState {
         const apiError = asApiError(rawError);
         const kind = failureKind(apiError.status);
         if (kind === "forbidden") {
-          rememberReadOnly(tableId, apiError.message);
+          remember(apiError.message);
           await invalidateRecords(queryClient, tableId);
           return { ok: false, kind, reason: apiError.message };
         }
@@ -161,7 +149,7 @@ export function useRecordMutations(tableId: string): RecordMutationsState {
         setPending(false);
       }
     },
-    [queryClient, readOnlyReason, tableId, transport],
+    [queryClient, readOnlyReason, remember, tableId, transport],
   );
 
   return { createRecord, deleteRecord, readOnlyReason, pending };

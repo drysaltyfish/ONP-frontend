@@ -59,7 +59,7 @@ describe("协同连接状态容器", () => {
     sockets[0]?.open();
     sockets[0]?.message(hello(12));
     sockets[0]?.message(OP_13);
-    expect(store.getSnapshot().sync).toBe("ready");
+    expect(store.getSnapshot().writeMode).toBe("realtime");
 
     sockets[0]?.serverClose(1001, "idle.timeout");
     await vi.advanceTimersByTimeAsync(20);
@@ -71,9 +71,9 @@ describe("协同连接状态容器", () => {
     // 新连接上的第一帧必须是 resume(13)：补齐排在待发写入之前。
     expect(JSON.parse(sockets[1]?.sent[0] ?? "{}")).toEqual({ type: "resume", since: 13 });
     // 补齐完成前停在 catching-up：写入由调用方退回 REST。
-    expect(store.getSnapshot().sync).toBe("catching-up");
+    expect(store.getSnapshot().writeMode).toBe("catching-up");
     sockets[1]?.message(JSON.stringify({ type: "ops", ops: [], has_more: false }));
-    expect(store.getSnapshot().sync).toBe("ready");
+    expect(store.getSnapshot().writeMode).toBe("realtime");
     expect(store.getSnapshot().status).toBe("ready");
     store.stop();
   });
@@ -93,15 +93,15 @@ describe("协同连接状态容器", () => {
     store.stop();
   });
 
-  it("握手后暴露心跳间隔；停掉连接回到 idle", () => {
+  it("握手后就绪；停掉连接回到 idle", () => {
     const { store, sockets } = setup();
     store.start();
     sockets[0]?.open();
     sockets[0]?.message(hello(12));
-    expect(store.getSnapshot().heartbeatSeconds).toBe(20);
+    expect(store.getSnapshot().ready).toBe(true);
 
     store.stop();
-    expect(store.getSnapshot()).toMatchObject({ status: "idle", ready: false, sync: "idle" });
+    expect(store.getSnapshot()).toMatchObject({ status: "idle", ready: false, writeMode: "rest" });
   });
 
   it("4403 关闭原因进快照，供界面说明权限或表状态", () => {
@@ -114,6 +114,7 @@ describe("协同连接状态容器", () => {
     expect(store.getSnapshot()).toMatchObject({
       status: "forbidden",
       forbiddenReason: "perm.revoked",
+      writeMode: "forbidden",
     });
     store.stop();
   });

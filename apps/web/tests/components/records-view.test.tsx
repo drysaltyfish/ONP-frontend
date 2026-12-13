@@ -17,8 +17,7 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     empty: false,
     viewUnsupported: false,
     readOnlyReason: null,
-    conflict: null,
-    writeError: null,
+    notices: [],
     onRetry: () => {},
     onNextPage: () => {},
     hasNext: false,
@@ -36,7 +35,6 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     gridKey: "tbl-1",
     // 列菜单与列配置提示属于票 m2-frontend-08：这批用例不覆盖它们，入口给空即可。
     columnMenu: null,
-    columnFeedback: null,
     views: {
       views: [],
       fields: [],
@@ -50,7 +48,6 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
       onRename: () => {},
       onDelete: () => {},
     },
-    feedbackSeq: 0,
     // 本票之前没有筛选/排序面板：这批用例不覆盖它，面板入口给 null 即可。
     query: null,
     // 分组入口属于票 17 补的 W2 缺口：这批用例不覆盖它。
@@ -175,7 +172,13 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            conflict: "版本已过期",
+            notices: [
+              {
+                source: "write",
+                seq: 1,
+                message: "写入冲突：版本已过期，已重新载入当前页",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -197,7 +200,13 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            writeError: "网络中断",
+            notices: [
+              {
+                source: "write",
+                seq: 1,
+                message: "写入失败：网络中断，已重新载入当前页",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -218,7 +227,13 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            columnFeedback: { message: "列设置未保存：网络中断，已恢复上一次设置", seq: 1 },
+            notices: [
+              {
+                source: "column",
+                seq: 1,
+                message: "列设置未保存：网络中断，已恢复上一次设置",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -239,7 +254,13 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            feedbackSeq: 1,
+            notices: [
+              {
+                source: "write",
+                seq: 1,
+                message: "写入被拒绝：" + reason + "，本表已转为只读",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -257,12 +278,18 @@ describe("RecordsView", () => {
 
   it("StrictMode 重放同一个事件序号时只能提示一次", async () => {
     const reason = "字段不可写（服务端拒绝）";
-    const view = (feedbackSeq: number) => (
+    const view = (seq: number) => (
       <StrictMode>
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            feedbackSeq,
+            notices: [
+              {
+                source: "write",
+                seq,
+                message: "写入被拒绝：" + reason + "，本表已转为只读",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -288,8 +315,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            // 重新进入这张表：没有新事件，序号仍是 0。
-            feedbackSeq: 0,
+            // 重新进入这张表：没有新事件，notices 为空。
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -309,9 +335,21 @@ describe("RecordsView", () => {
   it("同一文案的第二次写入事件仍然提示（按事件序号去重，不按文案）", async () => {
     const fields = [{ id: "title", name: "标题", type: "text" as const, options: [] }];
     const records = [{ id: "rec-1", values: { title: "第一条" } }];
-    const view = (feedbackSeq: number) => (
+    const view = (seq: number) => (
       <>
-        <RecordsView {...props({ feedbackSeq, conflict: "版本已过期", fields, records })} />
+        <RecordsView
+          {...props({
+            notices: [
+              {
+                source: "write",
+                seq,
+                message: "写入冲突：版本已过期，已重新载入当前页",
+              },
+            ],
+            fields,
+            records,
+          })}
+        />
         <Toaster theme="light" />
       </>
     );

@@ -3,7 +3,6 @@ import type {
   ConflictFrame,
   ErrorFrame,
   HelloFrame,
-  OpFrame,
   PresenceServerFrame,
   RecordOpFrame,
   ServerFrame,
@@ -15,7 +14,6 @@ import type {
   ViewDeletedFrame,
   ViewOpFrame,
 } from "./frames";
-import { newOpId } from "./ids";
 import { parseServerFrame } from "./protocol";
 
 export type SessionEvent =
@@ -37,7 +35,6 @@ export type SessionListener = (event: SessionEvent) => void;
 export interface CollabSessionOptions {
   /** 传输由调用方注入：浏览器里写 WebSocket.send，测试里写一个收集器。 */
   send: (frame: ClientFrame) => void;
-  newOpId?: () => string;
 }
 
 /**
@@ -46,15 +43,11 @@ export interface CollabSessionOptions {
  */
 export class CollabSession {
   private readonly send: (frame: ClientFrame) => void;
-  private readonly makeOpId: () => string;
   private readonly listeners = new Set<SessionListener>();
   private seq: number | null = null;
-  private tableId: string | null = null;
-  private readonly pending = new Map<string, OpFrame>();
 
   constructor(options: CollabSessionOptions) {
     this.send = options.send;
-    this.makeOpId = options.newOpId ?? newOpId;
   }
 
   on(listener: SessionListener): () => void {
@@ -66,23 +59,6 @@ export class CollabSession {
 
   get lastSeq(): number | null {
     return this.seq;
-  }
-
-  get table(): string | null {
-    return this.tableId;
-  }
-
-  get pendingCount(): number {
-    return this.pending.size;
-  }
-
-  /** 发一条单元格写入；返回的 id 同时是幂等键。 */
-  sendOp(op: Omit<OpFrame, "type" | "id"> & { id?: string }): string {
-    const id = op.id ?? this.makeOpId();
-    const frame: OpFrame = { ...op, type: "op", id };
-    this.pending.set(id, frame);
-    this.send(frame);
-    return id;
   }
 
   sendTextState(recordId: string, fieldId: string, stateVector?: string): void {
@@ -111,15 +87,12 @@ export class CollabSession {
     switch (frame.type) {
       case "hello":
         this.seq = frame.seq;
-        this.tableId = frame.table_id;
         this.emit({ kind: "hello", frame });
         return;
       case "op_applied":
       case "record_deleted":
       case "record_restored":
         this.acceptRecordOp(frame);
-        if (frame.type === "op_applied" && frame.op_id !== undefined)
-          this.pending.delete(frame.op_id);
         return;
       case "ops":
         for (const op of frame.ops) this.acceptRecordOp(op);
@@ -134,7 +107,6 @@ export class CollabSession {
         this.emit({ kind: "conflict", frame });
         return;
       case "error":
-        if (frame.id !== undefined) this.pending.delete(frame.id);
         this.emit({ kind: "error", frame });
         return;
       case "text_update":

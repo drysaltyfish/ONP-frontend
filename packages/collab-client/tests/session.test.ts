@@ -3,12 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ClientFrame } from "../src/frames";
 import { CollabSession, type SessionEvent } from "../src/session";
 
-function setup(newOpId?: () => string) {
+function setup() {
   const sent: ClientFrame[] = [];
-  const session = new CollabSession({
-    send: (frame) => sent.push(frame),
-    newOpId,
-  });
+  const session = new CollabSession({ send: (frame) => sent.push(frame) });
   const events: SessionEvent[] = [];
   session.on((event) => events.push(event));
   return { session, sent, events };
@@ -24,35 +21,11 @@ const hello = (seq: number) => ({
 });
 
 describe("CollabSession", () => {
-  it("hello 建立序号与表标识", () => {
+  it("hello 建立序号", () => {
     const { session, events } = setup();
     session.handleFrame(hello(12));
     expect(session.lastSeq).toBe(12);
-    expect(session.table).toBe("t1");
     expect(events[0]?.kind).toBe("hello");
-  });
-
-  it("sendOp 分配幂等 id，op_applied 后清除待确认", () => {
-    const { session, sent, events } = setup(() => "op-1");
-    session.handleFrame(hello(0));
-    const id = session.sendOp({ record_id: "r1", field_id: "f1", base_version: 3, value: "x" });
-    expect(id).toBe("op-1");
-    expect(session.pendingCount).toBe(1);
-    expect(sent[0]?.type).toBe("op");
-
-    session.handleFrame({
-      type: "op_applied",
-      seq: 1,
-      record_id: "r1",
-      field_id: "f1",
-      value: "x",
-      version: 4,
-      actor_id: "u1",
-      op_id: "op-1",
-    });
-    expect(session.pendingCount).toBe(0);
-    expect(session.lastSeq).toBe(1);
-    expect(events.some((event) => event.kind === "record_op")).toBe(true);
   });
 
   it("重复序号只报 duplicate，不重复应用", () => {
@@ -121,11 +94,9 @@ describe("CollabSession", () => {
   });
 
   it("冲突与带 id 的错误都能被上层观察", () => {
-    const { session, sent, events } = setup(() => "op-9");
+    const { session, events } = setup();
     session.handleFrame(hello(0));
-    session.sendOp({ record_id: "r1", field_id: "f1", base_version: 1, value: "x" });
     session.handleFrame({ type: "error", code: "validation.invalid", message: "坏了", id: "op-9" });
-    expect(session.pendingCount).toBe(0);
     expect(events.some((event) => event.kind === "error")).toBe(true);
 
     session.handleFrame({
@@ -137,7 +108,6 @@ describe("CollabSession", () => {
       current_value: null,
     });
     expect(events.some((event) => event.kind === "conflict")).toBe(true);
-    expect(sent).toHaveLength(1);
   });
 
   it("resume 带上最后序号；文本帧会推进序号", () => {

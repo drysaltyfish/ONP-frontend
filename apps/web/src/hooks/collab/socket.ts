@@ -1,11 +1,12 @@
 /**
- * `/v1/collab` 的 WebSocket 适配层（票 m2-frontend-18）。
+ * `/v1/collab` 的 WebSocket 适配层（票 m2-frontend-18 / 评审候选 5）。
  *
- * 它只负责「连接怎么活」：建连、hello 之前的排队、断线后的指数退避、握手反复失败时的令牌刷新，
- * 以及把关闭码翻译成可展示的状态。帧的含义、序号与补齐归 `@onp/collab-client` 的 CollabSession，
- * React 状态归 `useCollabConnection`。浏览器 WebSocket 只允许出现在数据访问层（约定第 1 条）。
+ * 它负责「连接怎么活」与「帧怎么排队」：建连、hello 之前的排队、断线后的指数退避、握手反复失败时的令牌刷新、
+ * 出站队列与协议限额（单帧字节、帧率、队列深度），以及把关闭码翻译成可展示的状态。
+ * 帧的含义、序号与补齐归 `@onp/collab-client` 的 CollabSession；React 状态归 `useCollabConnection`。
+ * 浏览器 WebSocket 只允许出现在数据访问层（约定第 1 条）。
  */
-import { encodeClientFrame, type ClientFrame } from "@onp/collab-client";
+import { encodeClientFrame, type ClientFrame, type SendResult } from "@onp/collab-client";
 
 export type CollabSocketStatus =
   | "idle"
@@ -33,7 +34,7 @@ export interface CollabSocketSnapshot {
   reconnectAttempt: number;
   droppedInbound: number;
   droppedOutbound: number;
-  /** 已发往传输但还没到服务端的业务帧（op / text_state / resume）。 */
+  /** 已排队、还没发出去的帧数（未就绪、限额未放行或断线期间）。 */
   buffered: number;
   /** 最近一次收到服务端帧的本地时间；没有收到过时为 null。 */
   lastFrameAt: number | null;
@@ -47,6 +48,27 @@ export interface SocketBackoff {
   random: () => number;
 }
 
+/** 协议限额取 ONP-backend 的 docs/api/collab-protocol.md「背压与限额」的默认值。 */
+export interface SocketLimits {
+  /** 单条消息上限，对应 collab.message_bytes。 */
+  maxFrameBytes: number;
+  /** 每连接出站帧率，对应 collab.inbound_per_second（服务端视角的入站）。 */
+  perSecond: number;
+  /** 令牌桶突发上限，协议为速率的 2 倍。 */
+  burst: number;
+  /** 待发队列上限，对应 collab.queue_messages。 */
+  maxQueued: number;
+}
+
+const DEFAULT_LIMITS: SocketLimits = {
+  maxFrameBytes: 65536,
+  perSecond: 50,
+  burst: 100,
+  maxQueued: 256,
+};
+
+const encoder = new TextEncoder();
+
 export interface CollabSocketOptions {
   tableId: string;
   getToken: () => string | null;
@@ -59,8 +81,8 @@ export interface CollabSocketOptions {
   /** 握手反复失败时显式续一次令牌；返回 false 按会话结束处理。 */
   refreshToken?: () => Promise<boolean>;
   backoff?: Partial<SocketBackoff>;
-  /** 未就绪时最多缓存多少条业务帧；超出丢弃并计数。 */
-  maxBuffered?: number;
+  /** 出站队列与协议限额；缺省取 DEFAULT_LIMITS。 */
+  limits?: Partial<SocketLimits>;
   /** 连上后等 hello 的上限；超时按连接失败重连，避免停在「open 但不可用」。 */
   helloTimeoutMs?: number;
   /** 测试用；缺省取 `window.location.origin`。 */
@@ -74,8 +96,10 @@ const DEFAULT_BACKOFF: SocketBackoff = {
   random: Math.random,
 };
 
-/** 只有业务帧值得排队：presence / cursor 是瞬时状态，断线期间补发没有意义。 */
-const BUFFERABLE = new Set<ClientFrame["type"]>(["op", "text_state", "resume"]);
+/** 只有业务帧值得在未就绪时排队：presence / cursor 是瞬时状态，断线期间补发没有意义。 */
+function isQueueable(type: ClientFrame["type"]): boolean {
+  return type !== "presence" && type !== "cursor";
+}
 
 export function collabSocketUrl(tableId: string, token: string, origin: string): string {
   const secure = origin.startsWith("https:") || origin.startsWith("wss:");
@@ -89,13 +113,16 @@ export function collabSocketUrl(tableId: string, token: string, origin: string):
 export class CollabSocket {
   private readonly options: CollabSocketOptions;
   private readonly backoff: SocketBackoff;
-  private readonly maxBuffered: number;
+  private readonly limits: SocketLimits;
   private readonly helloTimeoutMs: number;
   private readonly origin: string;
   private socket: CollabSocketLike | null = null;
   private statusValue: CollabSocketStatus = "idle";
   private attempt = 0;
-  private bufferedFrames: ClientFrame[] = [];
+  /** 已编码、等待发送或限额放行的帧（FIFO）。 */
+  private queue: string[] = [];
+  private tokens: number;
+  private refillTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private helloTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
@@ -109,7 +136,8 @@ export class CollabSocket {
   constructor(options: CollabSocketOptions) {
     this.options = options;
     this.backoff = { ...DEFAULT_BACKOFF, ...options.backoff };
-    this.maxBuffered = options.maxBuffered ?? 64;
+    this.limits = { ...DEFAULT_LIMITS, ...options.limits };
+    this.tokens = this.limits.burst;
     this.helloTimeoutMs = options.helloTimeoutMs ?? 10_000;
     this.origin = options.origin ?? globalThis.location?.origin ?? "http://localhost";
   }
@@ -124,7 +152,7 @@ export class CollabSocket {
       reconnectAttempt: this.attempt,
       droppedInbound: this.droppedInboundValue,
       droppedOutbound: this.droppedOutboundValue,
-      buffered: this.bufferedFrames.length,
+      buffered: this.queue.length,
       lastFrameAt: this.lastFrameAtValue,
     };
   }
@@ -137,17 +165,20 @@ export class CollabSocket {
     this.connect();
   }
 
-  /** 主动断开：不再重连（卸载、切表、会话结束）。 */
+  /** 主动断开：不再重连（卸载、切表、会话结束），队列一起丢弃。 */
   stop(): void {
     this.stopped = true;
     this.clearTimer(this.reconnectTimer);
     this.reconnectTimer = null;
     this.clearTimer(this.helloTimer);
     this.helloTimer = null;
+    this.clearTimer(this.refillTimer);
+    this.refillTimer = null;
     const socket = this.socket;
     this.socket = null;
     if (socket !== null && socket.readyState < 2) socket.close(1000, "client closed");
-    this.bufferedFrames = [];
+    this.queue = [];
+    this.tokens = this.limits.burst;
     this.setStatus("idle");
   }
 
@@ -160,26 +191,52 @@ export class CollabSocket {
     this.refreshTried = false;
     this.opened = false;
     this.setStatus("ready");
-    this.flush();
+    this.drain();
   }
 
-  send(frame: ClientFrame): void {
+  /**
+   * 发送一帧：连接层回答「收下了 / 排队了 / 拒绝」。
+   * 拒绝是确定的（队列满、超过单帧字节、连接已停止或已被 4403 关闭），调用方据此退回 REST，
+   * 不需要等 8 秒确认超时才知道没发出去。
+   */
+  send(frame: ClientFrame): SendResult {
+    if (this.stopped || this.statusValue === "forbidden") {
+      return { ok: false, reason: "not-ready" };
+    }
     let raw: string;
     try {
       raw = encodeClientFrame(frame);
     } catch {
       this.dropOutbound();
-      return;
+      return { ok: false, reason: "invalid-frame" };
     }
-    if (this.statusValue === "ready" && this.socket !== null) {
-      try {
-        this.socket.send(raw);
-        return;
-      } catch {
-        // 发送失败按未就绪处理：同一帧进缓冲，重连后补发。
-      }
+    const bytes = encoder.encode(raw).length;
+    if (bytes > this.limits.maxFrameBytes) {
+      this.dropOutbound();
+      return {
+        ok: false,
+        reason: "frame-too-large",
+        bytes,
+        maxBytes: this.limits.maxFrameBytes,
+      };
     }
-    this.bufferOrDrop(frame);
+    if (!isQueueable(frame.type) && this.statusValue !== "ready") {
+      this.dropOutbound();
+      return { ok: true };
+    }
+    if (this.queue.length >= this.limits.maxQueued) {
+      this.dropOutbound();
+      return {
+        ok: false,
+        reason: "queue-overflow",
+        depth: this.queue.length,
+        maxQueue: this.limits.maxQueued,
+      };
+    }
+    this.queue.push(raw);
+    this.drain();
+    this.publish();
+    return { ok: true };
   }
 
   private connect(): void {
@@ -242,6 +299,7 @@ export class CollabSocket {
       }
       if (event.code === 4403) {
         // 权限撤销 / 表删除 / 租户挂起：重连只会被再次拒绝，交给调用方降级。
+        this.queue = [];
         this.setStatus("forbidden");
         this.options.onForbidden?.(event.reason || "collab.forbidden");
         return;
@@ -297,33 +355,30 @@ export class CollabSocket {
     return Math.round(base * factor);
   }
 
-  private bufferOrDrop(frame: ClientFrame): void {
-    if (!BUFFERABLE.has(frame.type)) {
-      this.dropOutbound();
-      return;
-    }
-    if (this.bufferedFrames.length >= this.maxBuffered) {
-      this.dropOutbound();
-      return;
-    }
-    this.bufferedFrames.push(frame);
-    this.publish();
-  }
-
-  private flush(): void {
+  /** 队列的唯一出口：就绪且令牌足够才发；发不出去就留在队列里等下一次窗口。 */
+  private drain(): void {
     const socket = this.socket;
     if (socket === null || this.statusValue !== "ready") return;
-    while (this.bufferedFrames.length > 0) {
-      const frame = this.bufferedFrames[0];
-      if (frame === undefined) return;
+    while (this.queue.length > 0 && this.tokens >= 1) {
+      const raw = this.queue[0];
+      if (raw === undefined) return;
       try {
-        socket.send(encodeClientFrame(frame));
-        this.bufferedFrames.shift();
+        socket.send(raw);
       } catch {
-        break;
+        // 发送失败按未就绪处理：帧留在队列里，重连后补发。
+        return;
       }
+      this.queue.shift();
+      this.tokens -= 1;
     }
-    this.publish();
+    if (this.queue.length > 0 && this.refillTimer === null) {
+      this.refillTimer = setTimeout(() => {
+        this.refillTimer = null;
+        // 按协议的每连接帧率补充，不一次回满：积压时也不会在一个窗口里把服务端打穿。
+        this.tokens = Math.min(this.limits.burst, this.tokens + this.limits.perSecond);
+        this.drain();
+      }, 1_000);
+    }
   }
 
   private closeSocket(socket: CollabSocketLike, code: number, reason: string): void {

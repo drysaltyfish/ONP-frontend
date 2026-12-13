@@ -104,7 +104,6 @@ describe("登录到记录分页的纵向切片", () => {
     expect(slice.result.current.apps.apps[0]?.name).toBe("应用一");
     expect(slice.result.current.tables.tables[0]?.name).toBe("表一");
     expect(slice.result.current.records.records[0]?.data?.title).toBe("第一条");
-    expect(slice.result.current.records.nextCursor).toBe("cursor-2");
     expect(slice.result.current.records.hasNext).toBe(true);
 
     const firstPage = calls.find((call) => call.path.startsWith("/tables/tbl-1/records"));

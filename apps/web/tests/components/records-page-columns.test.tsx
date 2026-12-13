@@ -45,9 +45,7 @@ vi.mock("@/hooks/useRecords", () => ({
   useRecords: () => ({
     records: [{ id: "rec-1", values: { name: "项目一", budget: "100", owner: "张三" } }],
     total: 1,
-    nextCursor: undefined,
     hasNext: false,
-    position: { kind: "offset", offset: 0 },
     loading: false,
     error: null,
     reload: () => {},
@@ -55,9 +53,9 @@ vi.mock("@/hooks/useRecords", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCollabCellWrite", async () => {
-  const { collabCellWriteMock } = await import("../helpers/collabMocks");
-  return collabCellWriteMock();
+vi.mock("@/hooks/useCellWrite", async () => {
+  const { cellWriteMock } = await import("../helpers/collabMocks");
+  return cellWriteMock();
 });
 
 vi.mock("@/hooks/useRecordMutations", () => ({
@@ -130,7 +128,6 @@ vi.mock("@/hooks/useViews", async () => {
         mutationError: null,
         configConflict: null,
         configError,
-        configFeedbackSeq: 0,
       };
       return control.noView ? { ...base, views: [], gridViews: [], current: null } : base;
     },

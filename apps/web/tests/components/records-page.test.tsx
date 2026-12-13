@@ -27,9 +27,9 @@ vi.mock("@/hooks/useRecords", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCollabCellWrite", async () => {
-  const { collabCellWriteMock } = await import("../helpers/collabMocks");
-  return collabCellWriteMock();
+vi.mock("@/hooks/useCellWrite", async () => {
+  const { cellWriteMock } = await import("../helpers/collabMocks");
+  return cellWriteMock();
 });
 
 // 本票（m2-frontend-04）的记录写入：这批用例只验证列宽与视口高度接线，写入给空实现。
