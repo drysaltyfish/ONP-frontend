@@ -14,3 +14,19 @@ export function recordTitle(record: CellViewRecord, primaryField: CellViewField 
     .get(primaryField.type)
     .render(record.values[primaryField.id] ?? null, primaryField);
 }
+
+/**
+ * 记录标题的文本投影：与 recordTitle 用同一种注册表投影，供 aria-label、title 这类
+ * 只接受字符串的位置使用——把渲染节点交给 String() 会得到 [object Object]。
+ * 主字段值为空时退回记录 id，与渲染投影的「-」占位区分：文本位置需要可辨识的标识。
+ */
+export function recordTitleText(
+  record: CellViewRecord,
+  primaryField: CellViewField | null,
+): string {
+  if (primaryField === null) return record.id;
+  const text = fieldRegistry
+    .get(primaryField.type)
+    .toText(record.values[primaryField.id] ?? null, primaryField);
+  return text === "" ? record.id : text;
+}

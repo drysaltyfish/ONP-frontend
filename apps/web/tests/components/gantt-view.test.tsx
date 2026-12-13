@@ -74,6 +74,13 @@ describe("时间轴与条", () => {
     expect(screen.getByText("2026年3月")).toBeInTheDocument();
     expect(screen.getByText("2026年4月")).toBeInTheDocument();
   });
+
+  it("条的 aria-label 用主字段的文本投影，不把渲染节点串成 [object Object]", () => {
+    render(<GanttView {...props()} />);
+
+    expect(screen.getByRole("img", { name: "项目一 2026-02-03 → 2026-02-10" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /\[object Object\]/ })).toBeNull();
+  });
 });
 
 describe("月/周缩放", () => {
