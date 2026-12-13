@@ -58,6 +58,8 @@ export interface ViewFieldPatch {
 export interface ViewConfigPatch {
   filter?: Filter;
   sort?: SortKey[];
+  /** 分组维度（字段 ID，最多 2 个）；空数组清空本节（票 17 的分组入口）。 */
+  group?: string[];
   fields?: ViewFieldPatch[];
 }
 

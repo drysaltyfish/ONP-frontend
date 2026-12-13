@@ -12,6 +12,8 @@ import {
 import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { createFieldsOf } from "@/features/records/createRecordForm";
 import { GroupedRecords } from "@/features/records/GroupedRecords";
+import type { GroupConfigProps } from "@/features/records/GroupConfigBar";
+import { groupFieldCandidates, groupFromConfig } from "@/features/records/groupConfig";
 import { RecordsView } from "@/features/records/RecordsView";
 import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { useColumnWrite } from "@/features/records/useColumnWrite";
@@ -317,6 +319,30 @@ export function RecordsPage() {
           onApplySort: applySort,
         };
 
+  // 分组入口（票 17 补 W2 界面缺口）：候选按后端可枚举白名单，写回 config.group 小节。
+  const groupCandidates = useMemo(() => groupFieldCandidates(fields.fields), [fields.fields]);
+  const groupValue = useMemo(
+    () => groupFromConfig(viewConfig?.group, groupCandidates),
+    [viewConfig?.group, groupCandidates],
+  );
+  const applyGroup = useCallback(
+    (group: string[]) => {
+      if (currentViewId === null) return;
+      // 只带 group 小节：空数组是「清空本节」，与后端整节替换的语义一致。
+      void updateViewConfig(currentViewId, { group });
+    },
+    [currentViewId, updateViewConfig],
+  );
+  const groupPanel: GroupConfigProps | null =
+    currentViewId === null
+      ? null
+      : {
+          fields: groupCandidates,
+          group: groupValue,
+          busy: views.mutating,
+          onApply: applyGroup,
+        };
+
   const viewPanel: ViewBarProps = {
     // 选择器列出全部视图：未实现渲染器的类型也要能选进来（页面显示空态并允许切回）。
     views: views.views.map((view) => ({ id: view.id, name: view.name ?? view.id })),
@@ -428,6 +454,7 @@ export function RecordsPage() {
         gridKey={gridKey}
         views={viewPanel}
         query={queryPanel}
+        group={groupPanel}
         queryRevision={(currentViewId ?? "none") + ":" + queryShape}
         density={density}
         viewUnsupported={viewUnsupported}
