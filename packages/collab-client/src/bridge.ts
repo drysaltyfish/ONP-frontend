@@ -304,6 +304,11 @@ export class CollabBridge {
     return created;
   }
 
+  /** 已打开的单元格文档；远端帧不得为没在编辑的格新建文档（约定第 13 条第 3 款）。 */
+  textDocument(recordId: string, fieldId: string): CellTextDoc | undefined {
+    return this.docs.get(recordId + ":" + fieldId);
+  }
+
   /**
    * 释放一个单元格的文本文档：编辑会话结束时调用，之后同键会得到一份新的空文档。
    * 返回是否真的释放了存在的文档；重复释放是安全的空操作。
@@ -390,17 +395,20 @@ export class CollabBridge {
 
   private translate(event: SessionEvent): void {
     switch (event.kind) {
-      case "hello":
+      case "hello": {
+        const resumeFrom = this.resumeFromValue;
         this.emit({
           kind: "hello",
           seq: event.frame.seq,
           heartbeatSeconds: event.frame.heartbeat_seconds,
           sessionId: event.frame.session_id,
-          resumeFrom: this.resumeFromValue,
+          resumeFrom,
         });
         this.resumeFromValue = null;
-        this.setStatus("ready");
+        // 有缺口时先停在补齐态：ops 收完才回到 ready，期间的写入由调用方退回 REST。
+        this.setStatus(resumeFrom === null ? "ready" : "catching-up");
         return;
+      }
       case "duplicate":
         // 重放：序号已经应用过，不产生第二次影响。
         return;
@@ -477,15 +485,17 @@ export class CollabBridge {
       this.emit({ kind: "acknowledged", opId: frame.op_id });
     }
     if (frame.text_update !== undefined) {
-      const doc = this.textCell(frame.record_id, frame.field_id);
-      doc.applyUpdate(frame.text_update);
-      this.emit({
-        kind: "text",
-        recordId: frame.record_id,
-        fieldId: frame.field_id,
-        value: doc.value,
-        replaced: false,
-      });
+      const doc = this.textDocument(frame.record_id, frame.field_id);
+      if (doc !== undefined) {
+        doc.applyUpdate(frame.text_update);
+        this.emit({
+          kind: "text",
+          recordId: frame.record_id,
+          fieldId: frame.field_id,
+          value: doc.value,
+          replaced: false,
+        });
+      }
     }
     this.emit({
       kind: "cell",
@@ -502,7 +512,8 @@ export class CollabBridge {
   }
 
   private translateText(frame: TextUpdateFrame | TextSnapshotFrame): void {
-    const doc = this.textCell(frame.record_id, frame.field_id);
+    const doc = this.textDocument(frame.record_id, frame.field_id);
+    if (doc === undefined) return;
     const replaced = frame.type === "text_snapshot";
     if (replaced) doc.replaceWithSnapshot(frame.update);
     else doc.applyUpdate(frame.update);

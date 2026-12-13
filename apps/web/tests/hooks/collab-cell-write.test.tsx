@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CellTextDoc } from "@onp/collab-client";
 
 import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
@@ -347,5 +347,31 @@ describe("单元格写入走协同", () => {
     await act(async () => {
       await next;
     });
+  });
+
+  it("确认超时按失败结算并重取当前页", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { result, sockets } = setup();
+      await waitFor(() => expect(sockets).toHaveLength(1));
+      act(() => sockets[0]?.open());
+      act(() => sockets[0]?.message(hello()));
+
+      let outcome: Promise<CellCommitResult> | null = null;
+      act(() => {
+        outcome = result.current.write.writeCell("rec-1", 3, "title", "改后");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(8_000);
+      });
+      let value: CellCommitResult | null = null;
+      await act(async () => {
+        value = await outcome;
+      });
+      expect(value).toMatchObject({ ok: false });
+      expect(result.current.write.error).toBe("协同确认超时，已重新载入当前页");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
