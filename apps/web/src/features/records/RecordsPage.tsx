@@ -10,14 +10,12 @@ import {
   withColumnWidth,
 } from "@/features/records/columnConfig";
 import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
-import { CalendarRecords } from "@/features/records/CalendarRecords";
 import { createFieldsOf } from "@/features/records/createRecordForm";
 import { GroupedRecords } from "@/features/records/GroupedRecords";
-import { GanttRecords } from "@/features/records/GanttRecords";
-import { KanbanRecords } from "@/features/records/KanbanRecords";
 import { RecordsView } from "@/features/records/RecordsView";
 import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { useColumnWrite } from "@/features/records/useColumnWrite";
+import { ViewRecords } from "@/features/records/ViewRecords";
 import { ViewWarnings } from "@/features/records/ViewWarnings";
 import { implementedViewTypes, viewTypeOf } from "@/features/records/viewTypes";
 import type { ViewBarProps } from "@/features/records/ViewBar";
@@ -69,23 +67,13 @@ export function RecordsPage() {
   const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;
   const viewConfig = views.current?.config;
-  // 渲染分派（票 m2-frontend-12 / 13 / 14 / 15）：表格、看板、日历与甘特的渲染器都已就位。
-  // 列表里出现别的客户端建的、还不认识的类型时同样给空态，页面不崩。
-  const implementedCurrent =
-    views.current === null || (viewTypeOf(views.current.type ?? "")?.implemented ?? false);
-  const kanbanView =
-    views.current !== null && views.current.type === "kanban" && implementedCurrent
-      ? views.current
-      : null;
-  const calendarView =
-    views.current !== null && views.current.type === "calendar" && implementedCurrent
-      ? views.current
-      : null;
-  const ganttView =
-    views.current !== null && views.current.type === "gantt" && implementedCurrent
-      ? views.current
-      : null;
-  const viewUnsupported = views.current !== null && !implementedCurrent;
+  // 渲染分派（票 m2-frontend-12 / 13 / 14 / 15）：渲染器随视图类型注册项登记，页面只查注册表。
+  // 列表里出现别的客户端建的、还不认识的类型时给空态，页面不崩。
+  const currentView = views.current;
+  const viewRegistration = currentView === null ? null : viewTypeOf(currentView.type ?? "");
+  const viewRenderer = viewRegistration?.renderer ?? null;
+  const viewUnsupported =
+    currentView !== null && (viewRegistration === null || !viewRegistration.implemented);
   // 表格视图带 config.group 时走分组渲染器（票 m2-frontend-16）：分组用共享表头的只读表格，
   // 不进网格内核，因此页面把这份数据交给 GroupedRecords，并停掉平铺取数。
   const groupedView = views.current !== null && isGroupedView(views.current);
@@ -108,14 +96,9 @@ export function RecordsPage() {
   // 视图列表到位前先不取记录：取数入口还没定，先按表格取一次会白跑同一页。
   const records = useRecords(tableId, {
     viewId: currentViewId,
-    // 看板、日历与甘特走自己的分页取数（offset 追加）：同一次切换里两边都不该白跑第一页。
+    // 看板、日历与甘特走统一的视图容器取数（offset 追加）：同一次切换里两边都不该白跑第一页。
     // 分组视图也走自己的取数（offset 单页），页面这层同步停掉。
-    enabled:
-      !views.loading &&
-      kanbanView === null &&
-      calendarView === null &&
-      ganttView === null &&
-      !groupedView,
+    enabled: !views.loading && viewRenderer === null && !groupedView,
     configRevision: queryShape,
   });
   const write = useCellWrite(tableId);
@@ -385,61 +368,21 @@ export function RecordsPage() {
     [model.versions, writeCell],
   );
 
-  // 看板、日历与甘特有自己的取数（按 offset 追加）与渲染器：网格、粘贴、列宽都不参与，视图入口仍保留。
-  if (calendarView !== null) {
+  // 注册表登记了专属渲染器的类型（看板 / 日历 / 甘特）：统一容器取数，渲染器只负责展示。
+  // 网格、粘贴、列宽都不参与，视图入口仍保留；新增类型只扩注册表，不改这里。
+  if (currentView !== null && viewRenderer !== null) {
     return (
       <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
-        <CalendarRecords
+        <ViewRecords
           tableId={tableId}
-          viewId={calendarView.id}
-          config={calendarView.config}
+          viewId={currentView.id}
+          config={currentView.config}
           queryShape={queryShape}
           fields={fields.fields}
           fieldsLoading={fields.loading}
           fieldsError={fields.error?.message ?? null}
           views={viewPanel}
-          onRetry={() => {
-            fields.reload();
-            views.reload();
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (kanbanView !== null) {
-    return (
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
-        <KanbanRecords
-          tableId={tableId}
-          viewId={kanbanView.id}
-          config={kanbanView.config}
-          queryShape={queryShape}
-          fields={fields.fields}
-          fieldsLoading={fields.loading}
-          fieldsError={fields.error?.message ?? null}
-          views={viewPanel}
-          onRetry={() => {
-            fields.reload();
-            views.reload();
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (ganttView !== null) {
-    return (
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
-        <GanttRecords
-          tableId={tableId}
-          viewId={ganttView.id}
-          config={ganttView.config}
-          queryShape={queryShape}
-          fields={fields.fields}
-          fieldsLoading={fields.loading}
-          fieldsError={fields.error?.message ?? null}
-          views={viewPanel}
+          renderer={viewRenderer}
           onRetry={() => {
             fields.reload();
             views.reload();

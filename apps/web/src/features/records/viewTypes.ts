@@ -1,12 +1,22 @@
 /**
  * 视图类型注册表（票 m2-frontend-12）：视图类型的唯一分派点。
  *
- * 每类声明标签、渲染器是否就位、创建时需要的配置项（选哪些字段、必填与否）、默认配置与创建请求体；
+ * 每类声明标签、渲染器、创建时需要的配置项（选哪些字段、必填与否）、默认配置与创建请求体；
  * ViewBar、创建对话框与 RecordsPage 都查这一份，不写第二份类型分支。
- * 看板（票 13）、日历（票 14）与甘特（票 15）都已把 implemented 置 true 并在渲染分派处接入自己的渲染器。
+ * 看板（票 13）、日历（票 14）与甘特（票 15）的渲染器随注册项登记，记录页只按注册表分派；
+ * 表格视图的主渲染器需要写入、列宽与选区，由记录页直接承担，注册项里记 null。
  * 视图配置仍是服务端的唯一权威（docs/adr/0011）：这里只产出「创建请求」的配置小节，不保存已建视图的配置。
  */
+import type { ComponentType } from "react";
+
+import type { CalendarConfig } from "@/features/records/calendar";
+import { CalendarView } from "@/features/records/CalendarView";
+import type { GanttConfig } from "@/features/records/gantt";
+import { GanttView } from "@/features/records/GanttView";
+import type { KanbanConfig } from "@/features/records/kanban";
+import { KanbanView } from "@/features/records/KanbanView";
 import { validationFieldEntriesOf } from "@/grid/write";
+import type { CellViewField, CellViewRecord } from "@/grid/types";
 import type { Field, ViewCreateRequest } from "@/lib/contract";
 
 /** 注册的四类视图；表单视图（form）属后端 M3 的公开提交，不在本里程碑。 */
@@ -49,11 +59,42 @@ export interface ViewConfigFieldError {
   message: string;
 }
 
+/** 专属渲染器消费的配置子集：三类视图的配置键各不相同，取数容器不解释它们。 */
+export type ViewRenderConfig = KanbanConfig & CalendarConfig & GanttConfig;
+
+/** 渲染器从容器拿到的数据：取数、分页与三态同一份，视图只取自己需要的字段。 */
+export interface ViewRendererProps {
+  /** 表级字段（已转单元格视图模型）。 */
+  fields: CellViewField[];
+  /** 已加载页的记录。 */
+  records: CellViewRecord[];
+  /** 主字段 id：标题投影；没有主字段时退回记录 id。 */
+  primaryFieldId: string | null;
+  /** 当前视图配置：各类型只读自己那几项。 */
+  config: ViewRenderConfig | null;
+  /** 服务端分组摘要被截断：只用于降级提示。 */
+  groupsTruncated: boolean;
+  /** 服务端记录总数：缺省时界面不假装知道总数。 */
+  total: number | undefined;
+  loading: boolean;
+  error: string | null;
+  hasNext: boolean;
+  /** 下一页在飞：加载更多据此禁用，避免重复请求。 */
+  pending: boolean;
+  onNextPage: () => void;
+  onRetry: () => void;
+}
+
 export interface ViewTypeRegistration {
   readonly type: ViewType;
   readonly label: string;
   /** 渲染器是否就位；创建候选只列 true 的类型（票 13–15 逐张打开）。 */
   readonly implemented: boolean;
+  /**
+   * 该类型的专属渲染器；null 表示表格视图——它由记录页的主渲染器承担，
+   * 因为它还要列宽、写入与选区，不是「按视图取数 + 展示」能拼出来的。
+   */
+  readonly renderer: ComponentType<ViewRendererProps> | null;
   readonly configFields: readonly ViewConfigFieldSpec[];
   /** 每次调用返回一份新草稿：表单各自持有，不共享可变数组。 */
   readonly defaultConfig: () => ViewConfigDraft;
@@ -66,6 +107,7 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
     type: "grid",
     label: "表格",
     implemented: true,
+    renderer: null,
     // 表格没有类型专属配置：不传 config 就是交给服务端默认值。
     configFields: [],
     defaultConfig: () => ({}),
@@ -74,8 +116,9 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
   {
     type: "kanban",
     label: "看板",
-    // 渲染器由票 13 启用：RecordsPage 分派到 KanbanView，创建候选随之打开。
+    // 渲染器由票 13 启用：记录页按注册项分派到看板，创建候选随之打开。
     implemented: true,
+    renderer: KanbanView,
     configFields: [
       {
         key: "group",
@@ -95,8 +138,9 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
   {
     type: "calendar",
     label: "日历",
-    // 渲染器由票 14 启用：RecordsPage 分派到 CalendarView，创建候选随之打开。
+    // 渲染器由票 14 启用：记录页按注册项分派到日历，创建候选随之打开。
     implemented: true,
+    renderer: CalendarView,
     configFields: [{ key: "date_field", label: "日期字段", required: true, candidates: ["date"] }],
     defaultConfig: () => ({ date_field: "" }),
     createBody: (name, config) => ({
@@ -108,8 +152,9 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
   {
     type: "gantt",
     label: "甘特",
-    // 渲染器由票 15 启用：RecordsPage 分派到 GanttView，创建候选随之打开。
+    // 渲染器由票 15 启用：记录页按注册项分派到甘特，创建候选随之打开。
     implemented: true,
+    renderer: GanttView,
     configFields: [
       // 起止是两个不同的日期字段：后端对「相同字段」与「非日期」都返回 422。
       { key: "start_field", label: "开始日期", required: true, candidates: ["date"] },
@@ -136,6 +181,14 @@ export const viewTypes: readonly ViewTypeRegistration[] = REGISTRATIONS;
 /** 按服务端返回的类型字符串取注册；表单与未来类型返回 null。 */
 export function viewTypeOf(type: string): ViewTypeRegistration | null {
   return REGISTRATIONS.find((registration) => registration.type === type) ?? null;
+}
+
+/**
+ * 当前视图的专属渲染器：表格与未注册类型都返回 null，记录页据此走主表格或「尚未启用」空态。
+ * 渲染分派只查这一份注册表，新增视图类型不改记录页。
+ */
+export function viewRendererOf(type: string): ComponentType<ViewRendererProps> | null {
+  return viewTypeOf(type)?.renderer ?? null;
 }
 
 /** 创建对话框里可选的类型：渲染器未就位的类型先不给建（票 13–15 打开）。 */
