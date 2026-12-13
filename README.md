@@ -78,6 +78,18 @@ PoC 页面：`pnpm dev` 后打开 `http://127.0.0.1:5173/poc/grid`——10000 �
 
 开工前先读 `AGENTS.md`、`docs/agents/frontend-conventions.md` 与 `docs/agents/issue-tracker.md`。
 
+### 本地调试：一键起前后端（不用 docker）
+
+调试阶段不跑容器：`pnpm dev:all` 按 `.env.local` 确认/拉起本机 PostgreSQL、起后端（`go run ./cmd/onp`）、起前端 Vite，Ctrl+C 一起收。
+
+```bash
+pnpm dev:all
+```
+
+首次运行会生成 `.env.local`（已被 `.gitignore` 忽略，含随机密钥）并退出，先看一眼再跑第二次。后端按 `ONP_BACKEND_DIR`（默认 `../ONP-backend`）定位；库按 `DATABASE_URL` 的 host/port 探活，没起时用 `ONP_PG_DATA`（默认 `../.local-pg`）的数据目录拉起，二进制从 `ONP_PG_BIN` 或该目录的 `postmaster.opts` 推断。
+
+只想起前端仍是 `pnpm dev`；后端仓库自己的 compose 仍用于非调试场景。
+
 ## 配置
 
 运行期配置见 [.env.example](.env.example)：`API_UPSTREAM`（后端地址，含协同 WS）与 `WEB_PORT`（本机映射端口，默认 8088）。构建产物不含任何环境值；契约来源身份记录在仓库根的 `contract.lock`（见 `docs/adr/0002`）。
