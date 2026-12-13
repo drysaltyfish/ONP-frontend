@@ -38,7 +38,7 @@ W3 开工前先补一份协同分期 ADR（或重写 0007），写清「为什�
 ## Consequences
 
 - 「界面做完了」有了可验收的形状：每波都有一份走查清单，人工项标注「待人工」，不声称已验证。
-- 视图配置的读写集中在 `hooks/useViews.ts`，列模型只有 `features/records/columnConfig.ts` 一份；新增视图类型只需扩配置映射与渲染分支，不新增状态层。
++ 视图配置的读写集中在 `hooks/useViews.ts`；`config.fields` 语义的唯一实现在 `grid/adapters/view-model.ts`，`features/records/columnConfig.ts` 只做条目级变换；新增视图类型只需扩视图类型注册表与渲染器，不新增状态层。
 - 组件的固定成本落在 W1：字段注册表与值模型在 W1 定型，W2/W3 只加消费方；代价是 W1 的票比「先做可见功能」更长。
 - 契约覆盖账本按实际消费点标注（W1 收口时为 26/168），`x-milestone` 的「可用」子集等 operationId 与契约门禁一起补。
 
