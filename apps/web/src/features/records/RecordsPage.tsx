@@ -18,7 +18,7 @@ import { KanbanRecords } from "@/features/records/KanbanRecords";
 import { RecordsView } from "@/features/records/RecordsView";
 import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { useColumnWrite } from "@/features/records/useColumnWrite";
-import { viewTypeOf } from "@/features/records/viewTypes";
+import { implementedViewTypes, viewTypeOf } from "@/features/records/viewTypes";
 import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
 import { toViewModel } from "@/grid/adapters/dto";
@@ -62,7 +62,8 @@ export function RecordsPage() {
   const { tableId = "" } = useParams();
   const narrow = useNarrowScreen();
   const fields = useFields(tableId);
-  const views = useViews(tableId);
+  // 默认入口：表格优先；列表里没有表格视图时回落到已实现渲染器的类型（票 m2-frontend-17）。
+  const views = useViews(tableId, { implementedTypes: implementedViewTypes() });
   // 写配置的回调在 hook 里是稳定引用，单独取出后 useCallback 的依赖才不会被整个 views 对象带走。
   const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;

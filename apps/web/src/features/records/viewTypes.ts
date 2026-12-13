@@ -144,6 +144,18 @@ export function creatableViewTypes(): readonly ViewTypeRegistration[] {
 }
 
 /**
+ * 已实现渲染器的类型（按注册顺序，表格在前）：记录页把它交给 useViews 作默认视图回落的候选集。
+ * 「哪些类型能当默认入口」只由这一份注册表回答，页面与 hook 都不另写一份类型清单（票 m2-frontend-17）。
+ */
+const IMPLEMENTED_TYPES: readonly string[] = REGISTRATIONS.filter(
+  (registration) => registration.implemented,
+).map((registration) => registration.type);
+
+export function implementedViewTypes(): readonly string[] {
+  return IMPLEMENTED_TYPES;
+}
+
+/**
  * 页面字段列表 → 配置候选：缺 id 或名称的条目无法成为配置值，直接跳过。
  * 字段列表来自表级字段接口，而不是当前视图的列，配置可以选到当前视图隐藏的字段。
  */
