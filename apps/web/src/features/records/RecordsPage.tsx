@@ -10,6 +10,7 @@ import {
   withColumnWidth,
 } from "@/features/records/columnConfig";
 import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
+import { CalendarRecords } from "@/features/records/CalendarRecords";
 import { createFieldsOf } from "@/features/records/createRecordForm";
 import { KanbanRecords } from "@/features/records/KanbanRecords";
 import { RecordsView } from "@/features/records/RecordsView";
@@ -63,12 +64,16 @@ export function RecordsPage() {
   const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;
   const viewConfig = views.current?.config;
-  // 渲染分派（票 m2-frontend-12 / 13）：表格与看板的渲染器就位；日历 / 甘特由票 14–15 打开。
+  // 渲染分派（票 m2-frontend-12 / 13 / 14）：表格、看板与日历的渲染器就位；甘特由票 15 打开。
   // 列表里出现别的客户端建的、还不认识的类型时同样给空态，页面不崩。
   const implementedCurrent =
     views.current === null || (viewTypeOf(views.current.type ?? "")?.implemented ?? false);
   const kanbanView =
     views.current !== null && views.current.type === "kanban" && implementedCurrent
+      ? views.current
+      : null;
+  const calendarView =
+    views.current !== null && views.current.type === "calendar" && implementedCurrent
       ? views.current
       : null;
   const viewUnsupported = views.current !== null && !implementedCurrent;
@@ -93,8 +98,8 @@ export function RecordsPage() {
   // 视图列表到位前先不取记录：取数入口还没定，先按表格取一次会白跑同一页。
   const records = useRecords(tableId, {
     viewId: currentViewId,
-    // 看板走自己的分页取数（offset 追加）：同一次切换里两边都不该白跑第一页。
-    enabled: !views.loading && kanbanView === null,
+    // 看板与日历走自己的分页取数（offset 追加）：同一次切换里两边都不该白跑第一页。
+    enabled: !views.loading && kanbanView === null && calendarView === null,
     configRevision: queryShape,
   });
   const write = useCellWrite(tableId);
@@ -364,7 +369,28 @@ export function RecordsPage() {
     [model.versions, writeCell],
   );
 
-  // 看板有自己的取数（按 offset 追加）与渲染器：网格、粘贴、列宽都不参与，视图入口仍保留。
+  // 看板与日历有自己的取数（按 offset 追加）与渲染器：网格、粘贴、列宽都不参与，视图入口仍保留。
+  if (calendarView !== null) {
+    return (
+      <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
+        <CalendarRecords
+          tableId={tableId}
+          viewId={calendarView.id}
+          config={calendarView.config}
+          queryShape={queryShape}
+          fields={fields.fields}
+          fieldsLoading={fields.loading}
+          fieldsError={fields.error?.message ?? null}
+          views={viewPanel}
+          onRetry={() => {
+            fields.reload();
+            views.reload();
+          }}
+        />
+      </div>
+    );
+  }
+
   if (kanbanView !== null) {
     return (
       <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">

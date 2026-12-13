@@ -58,7 +58,7 @@ describe("创建视图的类型与配置", () => {
       within(typeSelect())
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["表格", "看板"]);
+    ).toEqual(["表格", "看板", "日历"]);
     expect(screen.queryByRole("combobox", { name: "分组字段" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "日期字段" })).toBeNull();
   });
