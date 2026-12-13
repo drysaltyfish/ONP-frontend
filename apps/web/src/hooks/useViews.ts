@@ -197,6 +197,7 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
   // 版本落后或乱序时不做合并，直接拉一次视图快照（协议「补齐语义：快照一致」）。
   useEffect(() => {
     if (subscribeCollab === undefined) return;
+    const currentViewId = current?.id ?? null;
     return subscribeCollab((effect) => {
       if (effect.kind === "view-stale") {
         void queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
@@ -221,6 +222,11 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
         setConfigFeedbackSeq((current) => current + 1);
         return;
       }
+      // 只对当前打开的视图生效：其它视图的缓存标记失效，下次打开时按快照重取。
+      if (effect.viewId !== currentViewId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
+        return;
+      }
       // 帧的版本不比本地新就忽略：乱序由桥的 view-stale 处理，这里不再回退。
       if (effect.version <= (local.version ?? -1)) return;
       queryClient.setQueryData<ViewsResponse>(key, {
@@ -238,7 +244,7 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
         setConfigFeedbackSeq((current) => current + 1);
       }
     });
-  }, [queryClient, subscribeCollab, tableId]);
+  }, [current?.id, queryClient, subscribeCollab, tableId]);
 
   // 重连（断开后再次就绪）时用视图快照覆盖本地：服务端不重放视图帧。
   useEffect(() => {

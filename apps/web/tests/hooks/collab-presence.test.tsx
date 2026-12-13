@@ -18,7 +18,7 @@ function hello(): string {
   });
 }
 
-function setup(selfId: string | null = null) {
+function setup() {
   const sockets: FakeSocket[] = [];
   const view = renderHook(
     () => {
@@ -30,7 +30,7 @@ function setup(selfId: string | null = null) {
         },
         origin: "http://localhost:5173",
       });
-      const presence = useCollabPresence(collab, selfId);
+      const presence = useCollabPresence(collab);
       return { collab, presence };
     },
     { initialProps: {} },
@@ -53,8 +53,8 @@ afterEach(() => {
 });
 
 describe("在线状态与光标", () => {
-  it("presence 帧变成成员列表，自己的光标不进本地状态", async () => {
-    const { result, sockets } = setup("u-2");
+  it("presence 帧变成成员列表，光标按用户保留最新一格", async () => {
+    const { result, sockets } = setup();
     await ready(sockets);
 
     act(() =>
@@ -69,7 +69,10 @@ describe("在线状态与光标", () => {
         }),
       ),
     );
-    expect(result.current.presence.users).toEqual([{ userId: "u-1", state: "active" }]);
+    expect(result.current.presence.users).toEqual([
+      { userId: "u-1", state: "active" },
+      { userId: "u-2", state: "active" },
+    ]);
 
     act(() =>
       sockets[0]?.message(
@@ -82,7 +85,7 @@ describe("在线状态与光标", () => {
         }),
       ),
     );
-    expect(result.current.presence.cursors.size).toBe(0);
+    expect(result.current.presence.cursors.size).toBe(1);
 
     act(() =>
       sockets[0]?.message(
@@ -96,6 +99,7 @@ describe("在线状态与光标", () => {
       ),
     );
     expect(result.current.presence.cursors.get("rec-1:f-1")).toEqual([
+      { userId: "u-2", recordId: "rec-1", fieldId: "f-1" },
       { userId: "u-1", recordId: "rec-1", fieldId: "f-1" },
     ]);
 
@@ -111,8 +115,12 @@ describe("在线状态与光标", () => {
         }),
       ),
     );
-    expect(result.current.presence.cursors.has("rec-1:f-1")).toBe(false);
-    expect(result.current.presence.cursors.has("rec-2:f-1")).toBe(true);
+    expect(result.current.presence.cursors.get("rec-1:f-1")).toEqual([
+      { userId: "u-2", recordId: "rec-1", fieldId: "f-1" },
+    ]);
+    expect(result.current.presence.cursors.get("rec-2:f-1")).toEqual([
+      { userId: "u-1", recordId: "rec-2", fieldId: "f-1" },
+    ]);
   });
 
   it("发送光标按 100ms 节流，同格连点只发一次", async () => {
