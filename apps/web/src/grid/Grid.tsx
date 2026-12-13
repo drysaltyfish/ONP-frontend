@@ -44,6 +44,7 @@ import {
   type EditStep,
 } from "./session";
 import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
+import { useTextEditSession } from "./useTextEditSession";
 import { SERVER_FIELD_READ_ONLY_REASON } from "./write";
 
 const OVERSCAN = 8;
@@ -179,8 +180,6 @@ export function Grid({
   ref,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const editingTextCell = useRef<{ recordId: string; fieldId: string } | null>(null);
-  const endEditRef = useRef(onEditEnd);
   // 内部虚拟器要拿滚动容器，调用方要拿焦点落点：两个引用都指向同一个元素。
   const setScrollNode = useCallback(
     (node: HTMLDivElement | null) => {
@@ -585,32 +584,16 @@ export function Grid({
 
   // 文本单元格的编辑会话：进入编辑时建文档，提交成功或被取消后销毁（约定第 13 条第 3 款）。
   const editingText = session.phase === "editing" || session.phase === "submitting";
-  useEffect(() => {
-    const next =
-      editingText &&
+  useTextEditSession(
+    editingText &&
       session.field?.type === "text" &&
       session.recordId !== null &&
       session.fieldId !== null
-        ? { recordId: session.recordId, fieldId: session.fieldId }
-        : null;
-    const previous = editingTextCell.current;
-    if (previous?.recordId === next?.recordId && previous?.fieldId === next?.fieldId) return;
-    editingTextCell.current = next;
-    if (previous !== null) onEditEnd?.(previous.recordId, previous.fieldId);
-    if (next !== null) onEditBegin?.(next.recordId, next.fieldId);
-  }, [editingText, onEditBegin, onEditEnd, session.field, session.fieldId, session.recordId]);
-
-  // 编辑中卸载（切表、切视图）也要结束文本会话：桥只在连接关闭时统一销毁文档。
-  useEffect(() => {
-    endEditRef.current = onEditEnd;
-  }, [onEditEnd]);
-  useEffect(() => {
-    const sessionRef = editingTextCell;
-    return () => {
-      const current = sessionRef.current;
-      if (current !== null) endEditRef.current?.(current.recordId, current.fieldId);
-    };
-  }, []);
+      ? { recordId: session.recordId, fieldId: session.fieldId }
+      : null,
+    onEditBegin,
+    onEditEnd,
+  );
 
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
