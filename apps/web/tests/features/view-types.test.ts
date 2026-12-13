@@ -6,9 +6,13 @@ import {
   creatableViewTypes,
   validateViewConfig,
   viewFieldCandidates,
+  viewRendererOf,
   viewTypeOf,
   viewTypes,
 } from "@/features/records/viewTypes";
+import { CalendarView } from "@/features/records/CalendarView";
+import { GanttView } from "@/features/records/GanttView";
+import { KanbanView } from "@/features/records/KanbanView";
 import type { Field } from "@/lib/contract";
 
 /** 一张表里会出现的字段：分组要单选，日历与甘特要日期，文本与多选不能当这两类配置。 */
@@ -52,6 +56,17 @@ describe("视图类型注册表", () => {
       "calendar",
       "gantt",
     ]);
+  });
+
+  it("渲染器随注册项给出：看板 / 日历 / 甘特登记专用组件，表格与未知类型不登记", () => {
+    // 记录页只按注册表分派：新增视图类型时扩这里，不改页面。
+    expect(viewRendererOf("kanban")).toBe(KanbanView);
+    expect(viewRendererOf("calendar")).toBe(CalendarView);
+    expect(viewRendererOf("gantt")).toBe(GanttView);
+    // 表格由记录页的主渲染器承担（列宽、写入与选区），注册项里不登记。
+    expect(viewRendererOf("grid")).toBeNull();
+    expect(viewRendererOf("timeline")).toBeNull();
+    expect(viewRendererOf("form")).toBeNull();
   });
 
   it("默认配置是每类自己的空草稿，且不共用同一个对象", () => {
