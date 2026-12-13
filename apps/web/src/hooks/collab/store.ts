@@ -2,8 +2,8 @@
  * 协同连接的外部状态容器（票 m2-frontend-18）。
  *
  * 连接与桥的生命周期属于「外部系统」，不进 React 的 state/ref：`useSyncExternalStore` 读快照，
- * 快照只在连接状态、丢弃计数或心跳变化时更新。这样 effect 里不需要 setState，
- * StrictMode 的一次卸载/重挂也不会把桥销毁在半路。
+ * 快照只在连接状态、丢弃计数或心跳变化时更新。effect 只负责 start/stop；
+ * StrictMode 的卸载/重挂会停掉旧运行时、再建一套新的桥与 socket。
  */
 import {
   CollabBridge,
@@ -36,6 +36,8 @@ export interface CollabConnectionSnapshot {
   ready: boolean;
   /** hello 声明的服务端心跳间隔；只做展示，前端不按它主动探活。 */
   heartbeatSeconds: number | null;
+  /** 4403 关闭原因（perm.revoked / table.deleted / tenant.suspended）；null 表示没有。 */
+  forbiddenReason: string | null;
   /** 桥的同步状态：catching-up / gap 时写入退回 REST，界面标「同步中」。 */
   sync: BridgeStatus | "idle";
   reconnectAttempt: number;
@@ -50,6 +52,7 @@ export const IDLE_COLLAB_SNAPSHOT: CollabConnectionSnapshot = {
   status: "idle",
   ready: false,
   heartbeatSeconds: null,
+  forbiddenReason: null,
   sync: "idle",
   reconnectAttempt: 0,
   droppedInbound: 0,
@@ -73,6 +76,7 @@ export class CollabConnectionStore {
   private runtime: Runtime | null = null;
   private runtimeUnsubscribe: (() => void) | null = null;
   private heartbeatSeconds: number | null = null;
+  private forbiddenReason: string | null = null;
   private sync: BridgeStatus | "idle" = "idle";
   private snapshot: CollabConnectionSnapshot = IDLE_COLLAB_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
@@ -108,6 +112,8 @@ export class CollabConnectionStore {
         this.heartbeatSeconds = effect.heartbeatSeconds;
         // 重连时先补齐再放行新写入：resume 帧排在 socket 的待发队列前面。
         if (effect.resumeFrom !== null) bridge.resume(effect.resumeFrom);
+        // 有缺口时桥停在 catching-up，socket 仍需放行 resume 并发送缓冲帧。
+        socket?.notifyReady();
         this.publish();
       }
     });
@@ -119,6 +125,10 @@ export class CollabConnectionStore {
         bridge.receive(raw);
       },
       onStatus: () => this.publish(),
+      onForbidden: (reason) => {
+        this.forbiddenReason = reason;
+        this.publish();
+      },
       refreshToken: refreshAccessToken,
       ...(this.options.origin === undefined ? {} : { origin: this.options.origin }),
       ...(this.options.backoff === undefined ? {} : { backoff: this.options.backoff }),
@@ -126,6 +136,7 @@ export class CollabConnectionStore {
     this.runtime = { bridge, socket };
     this.runtimeUnsubscribe = unsubscribeBridge;
     this.heartbeatSeconds = null;
+    this.forbiddenReason = null;
     this.sync = "idle";
     socket.start();
     this.publish();
@@ -140,6 +151,7 @@ export class CollabConnectionStore {
     runtime?.socket.stop();
     runtime?.bridge.dispose();
     this.heartbeatSeconds = null;
+    this.forbiddenReason = null;
     this.sync = "idle";
     this.publish();
   }
@@ -171,6 +183,7 @@ export class CollabConnectionStore {
             status: socket.status,
             ready: socket.status === "ready",
             heartbeatSeconds: this.heartbeatSeconds,
+            forbiddenReason: this.forbiddenReason,
             sync: this.sync,
             reconnectAttempt: socket.snapshot().reconnectAttempt,
             droppedInbound: socket.snapshot().droppedInbound,
@@ -189,6 +202,7 @@ function sameSnapshot(left: CollabConnectionSnapshot, right: CollabConnectionSna
     left.status === right.status &&
     left.ready === right.ready &&
     left.heartbeatSeconds === right.heartbeatSeconds &&
+    left.forbiddenReason === right.forbiddenReason &&
     left.sync === right.sync &&
     left.reconnectAttempt === right.reconnectAttempt &&
     left.droppedInbound === right.droppedInbound &&

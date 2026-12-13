@@ -48,6 +48,13 @@ import { useViews } from "@/hooks/useViews";
 import { parsePasteMatrix, planPaste } from "@/lib/paste";
 import { isGroupedView, viewQueryRevision } from "@/lib/viewQuery";
 
+/** 4403 的关闭原因：协同端点不再重连，界面要说清是权限还是表没了。 */
+const COLLAB_FORBIDDEN_TEXT: Record<string, string> = {
+  "perm.revoked": "表权限已被撤销",
+  "table.deleted": "表已被删除",
+  "tenant.suspended": "租户已挂起",
+};
+
 /**
  * 本地列宽的乐观层：字段 id → 像素，按网格（视图 id，没有视图时是表 id）打标。
  * 服务端视图配置里的 width 才是权威（票 m2-frontend-08）；这里只负责拖动过程中的即时反馈，
@@ -115,9 +122,8 @@ export function RecordsPage() {
   const write = useCollabCellWrite(tableId, collab);
   const presence = useCollabPresence(collab);
   const cursorUsers = useCallback(
-    (recordId: string, fieldId: string) =>
-      presence.cursors.get(recordId + ":" + fieldId)?.map((cursor) => cursor.userId),
-    [presence.cursors],
+    (recordId: string, fieldId: string) => presence.userIdsByCell.get(recordId + ":" + fieldId),
+    [presence.userIdsByCell],
   );
   const { writeCell } = write;
   // 批量粘贴（票 m2-frontend-05）：解析与映射在纯函数里算，这里只把计划交给写入 hook。
@@ -469,7 +475,11 @@ export function RecordsPage() {
           {write.notice}
         </Notice>
       )}
-      {collab.sync === "catching-up" || collab.sync === "gap" ? (
+      {collab.forbiddenReason !== null ? (
+        <Notice tone="destructive" title="协同已断开">
+          {COLLAB_FORBIDDEN_TEXT[collab.forbiddenReason] ?? collab.forbiddenReason}
+        </Notice>
+      ) : collab.sync === "catching-up" || collab.sync === "gap" ? (
         <Notice tone="info" title="同步中">
           补齐完成前修改按普通保存提交
         </Notice>
