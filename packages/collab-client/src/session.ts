@@ -91,6 +91,15 @@ export class CollabSession {
     this.send(frame);
   }
 
+  /** 光标是瞬时状态：服务端按连接与单元格节流，不落库、不进序号。 */
+  sendCursor(recordId: string, fieldId: string, offset = 0): void {
+    this.send({ type: "cursor", record_id: recordId, field_id: fieldId, offset });
+  }
+
+  sendPresence(state: "active" | "away"): void {
+    this.send({ type: "presence", state });
+  }
+
   /** 断线补齐：从最后收到的序号继续；协议要求窗口内增量，窗口外转快照。 */
   resume(since: number = this.seq ?? 0): void {
     this.seq = since;
