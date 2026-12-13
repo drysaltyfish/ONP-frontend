@@ -47,7 +47,7 @@ ONP-backend 的对应前端：React + TypeScript 的维枢表格界面，网格�
 ```bash
 pnpm install
 pnpm dev        # http://127.0.0.1:5173，/v1 与 /v1/collab 代理到后端 127.0.0.1:8080
-pnpm gate       # lint + test + build，合并前必须全绿
+pnpm gate       # lint + test + build + 契约校验与覆盖账本，合并前必须全绿
 ```
 
 确认脚手架正常：
@@ -91,7 +91,7 @@ PoC 页面：`pnpm dev` 后打开 `http://127.0.0.1:5173/poc/grid`——10000 �
 | 表格 | 自研网格（DOM 虚拟化 + TanStack Virtual 滚动；不接 TanStack Table） |
 | 协同 | Yjs（仅长文本单元格；通道在第三波 W3） |
 | 构建 | Vite + pnpm workspace |
-| 质量 | oxlint + oxfmt + `tsc --noEmit` + Vitest + 四个守门脚本 |
+| 质量 | oxlint + oxfmt + `tsc --noEmit` + Vitest + 五个守门脚本（文档、数据访问、分层、视觉 token、依赖技能） |
 | 交付 | Docker Compose（静态资源 + 反向代理） |
 
 ```text
@@ -106,7 +106,7 @@ apps/web/src/
 packages/
   api-types/     由后端 OpenAPI 生成的类型（只由 pnpm contract:sync 改写）
   collab-client/ 协同帧、会话状态机、Yjs 文档装配、入站限速与 provider（未接 WebSocket 适配与 UI）
-scripts/         守门脚本（文档、数据访问、分层、视觉 token）与契约工具
+scripts/         守门脚本（文档、数据访问、分层、视觉 token、依赖技能）与契约工具
 docs/            工程约定、ADR、后端缺口
 nginx/           反代模板（容器启动时注入 API_UPSTREAM）
 ```
