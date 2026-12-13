@@ -41,7 +41,9 @@ export function useAggregate(tableId: string, options: AggregateOptions): Aggreg
   const transport = useTransport();
   const { groupBy, field, filter } = options;
   const ready = (options.enabled ?? true) && field !== null && groupBy.length > 0;
-  const filterKey = filter === undefined ? "" : JSON.stringify(filter);
+  // 清空筛选时后端存的是 {}：空对象没有筛选语义，带上去可能 422，按无筛选处理。
+  const hasFilter = filter !== undefined && Object.keys(filter).length > 0;
+  const filterKey = hasFilter ? JSON.stringify(filter) : "";
 
   const query = useQuery({
     queryKey:
@@ -54,7 +56,7 @@ export function useAggregate(tableId: string, options: AggregateOptions): Aggreg
         {
           method: "POST",
           body: JSON.stringify({
-            ...(filter === undefined ? {} : { filter }),
+            ...(hasFilter ? { filter } : {}),
             group_by: [...groupBy],
             metrics: [{ fn: "sum", field }],
           }),
