@@ -1,6 +1,6 @@
 # 前端工程约定
 
-本文件是长期约定：写代码、拆模块、评审、派单都以它为准。它与 `AGENTS.md` 的 12 条摘要一一对应——摘要是索引，细节在这里。
+本文件是长期约定：写代码、拆模块、评审、派单都以它为准。它与 `AGENTS.md` 的摘要一一对应——摘要是索引，细节在这里。全文 0–14 共 15 节：1–12 是主条，13 是网格与 Yjs 的追加约束，14 是明确还没决定的事。
 
 ## 来源与适配
 
@@ -125,7 +125,8 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 
 规则：
 
-- 格式：`type(scope): 一行中文说明`；`type` 取 `feat` / `fix` / `refactor` / `docs` / `chore` / `test`，`scope` 为模块名（`table`、`collab`、`hooks`…），跨模块不带 scope。
+- 格式：`type(scope): 一行中文说明`；`type` 取 `feat` / `fix` / `refactor` / `docs` / `chore` / `test` / `ci`，`scope` 为模块名（`grid`、`collab`、`hooks`、`contract`…），跨模块不带 scope。
+- 批量合入用 `merge: <范围>`：一条提交把已评审的一批提交并回当前分支，消息写明是哪一批；不 squash、不改写被合并的提交，合入者不替别人改历史。
 - 一个逻辑单元一个提交；不把重构与行为变更塞进同一条；不写 body 列表。
 - 不 push 到集成分支；不替别人 squash。
 - 提交后工作树干净，不「顺手」把该提交的文件加进 `.gitignore`。
@@ -138,7 +139,7 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 
 规则：
 
-- lint = `oxlint` + `oxfmt --check` + `tsc --noEmit`；格式化 = `oxfmt`。**不引入** ESLint / Prettier / Biome。
+- lint = `oxlint` + `oxfmt --check` + `tsc --noEmit` + 五个守门脚本（文档、数据访问、分层、视觉 token、依赖技能）；格式化 = `oxfmt`。**不引入** ESLint / Prettier / Biome。
 - 参数只定义一处：CI 的 verify job 只调用 `pnpm gate`（它串起 lint / test / build / contract:check / contract:coverage），不把 flag 或脚本名复制进 workflow；`scripts/ci-parity.test.mjs` 守这条。
 - 版本钉住：`packageManager` 固定 pnpm，Node 版本只在 CI 与 Dockerfile 各写一处并保持字面一致。
 - CI 在每个分支的 push 与 PR 上跑，不只跑 main。
@@ -184,8 +185,9 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 - 版本钉住，lockfile 入库；带 postinstall 的依赖必须在 workspace 配置里显式放行，并说明为什么需要它。
 - 不在同一提交里既升级依赖又改行为。
 - 协同相关库（`yjs` 与 `packages/collab-client` 依赖的编解码库）升级前先读 `docs/pitfalls.md` 与 ONP-backend 的 `docs/crdt.md`。
+- 依赖自带的 agent skills 一律不批准：新增带 `skills/` 的依赖要说明为什么需要它，并在 `pnpm-workspace.yaml` 的 `permissions.<pkg>.skills: false` 显式拒绝。批准等于把第三方写的提示词放进每个会话的上下文（见 AGENTS.md 的环境事实）。
 
-强制机制（人工）：评审看三问；CI 用 `pnpm install --frozen-lockfile` 保证 lockfile 一致。
+强制机制（人工 + 已强制）：评审看三问；CI 用 `pnpm install --frozen-lockfile` 保证 lockfile 一致；`pnpm skills:check`（并入 `pnpm lint`）核对每一个带 `skills/` 的依赖都有显式拒绝。
 
 ## 12. 文档体系
 
