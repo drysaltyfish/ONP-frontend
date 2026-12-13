@@ -32,3 +32,8 @@
 17. **`text_snapshot` 是替换，`text_update` 是合并**：把快照当增量应用会叠出一份重复文本；服务端只在补齐全量时发快照（票 m2-frontend-22）。
 18. **高频协同帧不要逐帧 setState**：`presence` / `cursor` 每秒最多十条，逐帧 setState 会让记录页跟着重渲染。做法是 `useSyncExternalStore` + 外部 store（连接、presence），页面对快照做稳定比较（票 m2-frontend-18/21）。
 19. **服务端 presence 聚合包含自己，光标只发给其它订阅者**：成员列表出现自己是正常的；不要用「过滤自己」当作光标去重的实现，自己光标的缺席来自服务端投递范围（票 m2-frontend-21）。
+
+## 代理工具
+
+20. **Windows 上 `apply_patch` 偶发 `ReplaceFileW EIO (1175)`**：同一路径刚被读写时替换失败，重试一次即成功。不要把它当代码错误，也不要退回 `write` 覆盖（会绕过补丁的整包校验）；间隔后重试或把大补丁拆小。工具层若支持，应对 `EIO` 自动重试一次。
+21. **回合开始时的 Timeline 计划可能是调用前的快照**：工具返回的 `progress` 才是当前值；不要因为系统快照显示 pending 就重复写一遍已完成的任务，先 `timeline_read` 或看最近一次 `timeline_tasks` 的回执。
