@@ -82,7 +82,7 @@ export function parseCalendarDate(value: unknown): string | null {
 
 /**
  * 配置指向的日期字段。字段被删除或配置缺失时返回 undefined，
- * 渲染方给「未配置日期字段」空态，不改用别的日期字段猜一个。
+ * 渲染方按「未配置日期字段」空态处理，配置指向是分桶维度的唯一依据。
  */
 export function calendarDateField(
   fields: readonly CellViewField[],

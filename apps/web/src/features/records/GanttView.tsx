@@ -82,7 +82,7 @@ export function GanttView({
   if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
 
   const dateFields = ganttDateFields(fields, config);
-  // 没有起止字段就没有时间轴的语义：给空态，不改用别的日期字段猜一个。
+  // 没有起止字段就没有时间轴的语义：给空态。
   if (dateFields === null) {
     return <EmptyState title="甘特视图未配置起止日期字段" actions={[]} />;
   }

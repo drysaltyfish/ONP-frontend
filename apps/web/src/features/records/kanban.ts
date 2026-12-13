@@ -31,7 +31,7 @@ const CARD_FIELD_LIMIT = 3;
 
 /**
  * 分组字段：看板只认 config.group 的第一个维度（后端要求看板恰 1 个可枚举字段）。
- * 字段被删除或配置缺失时返回 undefined，渲染方给空态而不是猜一个字段。
+ * 字段被删除或配置缺失时返回 undefined，渲染方按「未配置」空态处理。
  */
 export function kanbanGroupField(
   fields: readonly CellViewField[],
