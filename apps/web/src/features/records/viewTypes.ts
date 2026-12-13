@@ -73,8 +73,8 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
   {
     type: "kanban",
     label: "看板",
-    // 渲染器由票 13 启用：在此之前只建元数据与配置，不预埋半成品组件。
-    implemented: false,
+    // 渲染器由票 13 启用：RecordsPage 分派到 KanbanView，创建候选随之打开。
+    implemented: true,
     configFields: [
       { key: "group", label: "分组字段", required: true, candidates: "single_select" },
     ],

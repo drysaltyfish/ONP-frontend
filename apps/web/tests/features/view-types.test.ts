@@ -25,7 +25,7 @@ describe("视图类型注册表", () => {
   it("四类视图各有标签、实现标记与专属配置项，表单视图不在注册表里", () => {
     expect(viewTypes.map((view) => [view.type, view.label, view.implemented])).toEqual([
       ["grid", "表格", true],
-      ["kanban", "看板", false],
+      ["kanban", "看板", true],
       ["calendar", "日历", false],
       ["gantt", "甘特", false],
     ]);
@@ -40,8 +40,8 @@ describe("视图类型注册表", () => {
     ]);
   });
 
-  it("创建候选只列已实现的类型", () => {
-    expect(creatableViewTypes().map((view) => view.type)).toEqual(["grid"]);
+  it("创建候选只列已实现的类型：看板随票 m2-frontend-13 打开", () => {
+    expect(creatableViewTypes().map((view) => view.type)).toEqual(["grid", "kanban"]);
   });
 
   it("默认配置是每类自己的空草稿，且不共用同一个对象", () => {
