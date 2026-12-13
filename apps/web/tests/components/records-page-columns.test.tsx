@@ -45,9 +45,7 @@ vi.mock("@/hooks/useRecords", () => ({
   useRecords: () => ({
     records: [{ id: "rec-1", values: { name: "项目一", budget: "100", owner: "张三" } }],
     total: 1,
-    nextCursor: undefined,
     hasNext: false,
-    position: { kind: "offset", offset: 0 },
     loading: false,
     error: null,
     reload: () => {},
