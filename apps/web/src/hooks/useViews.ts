@@ -4,7 +4,9 @@
  * 视图配置是服务端的唯一权威（spec「视图是配置的唯一权威」）：这里只读列表、记住当前视图，
  * 并给出「按类型创建 / 复制 / 重命名 / 删除」几条写入；类型与配置由 features/records/viewTypes 的注册表构造，
  * 数据层只负责把请求发出去与在成功后切到新视图。
- * 默认视图取服务端列表里第一个表格视图（建表时自动创建的「表格」），不新增 is_default 概念。
+ * 默认视图优先取服务端列表里第一个表格视图（建表时自动创建的「表格」）；没有表格视图时，
+ * 回落到列表里第一个渲染器已就位的视图（看板 / 日历 / 甘特，候选集由页面按类型注册表传入），
+ * 不新增 is_default 概念（票 m2-frontend-17 修票 12 的回落风险）。
  *
  * 视图列表的查询键与记录取数的键统一在 lib/queryKeys.ts（票 m2-frontend-08 收编票 06 的偏离）；
  * 视图失效不碰 records 前缀，invalidateRecords 的范围也不因视图段变化而改变。
@@ -25,8 +27,19 @@ type ViewRecord = paths["/views/{view_id}"]["get"]["responses"][200]["content"][
 
 type View = ViewRecord & { id: string };
 
-/** 默认视图的类型：注册表里唯一已实现的渲染器（票 12 只接表格）。 */
+/** 表格类型：默认视图的第一优先；它缺席时再由调用方给候选类型。 */
 const GRID_TYPE = "grid";
+
+/** 没有候选类型时只按表格回落：不认渲染能力的调用方不会把未知类型当默认入口。 */
+const DEFAULT_TYPES: readonly string[] = [GRID_TYPE];
+
+export interface ViewsOptions {
+  /**
+   * 可以充当默认入口的类型，由页面按视图类型注册表传入（`implementedViewTypes()`）。
+   * 只在列表里没有表格视图时使用，按列表顺序取第一个，不按类型优先级猜。
+   */
+  implementedTypes?: readonly string[];
+}
 
 /**
  * config.fields 的一条（与契约 ViewConfig.fields 对齐）：字段 id、显隐、列宽。
@@ -72,7 +85,7 @@ export interface ViewsState {
   views: View[];
   /** 表格视图：只用于默认视图的回落，不参与按类型的渲染分派。 */
   gridViews: View[];
-  /** 当前视图：按 id 取（含 type）；没有选择时回落到第一个表格视图。 */
+  /** 当前视图：按 id 取（含 type）；没有选择时回落到表格视图，没有表格时回落到已实现类型。 */
   current: View | null;
   loading: boolean;
   error: ApiError | null;
@@ -111,9 +124,10 @@ export interface ViewsState {
  */
 export type ViewMutationResult = { ok: true } | { ok: false; error: ApiError };
 
-export function useViews(tableId: string): ViewsState {
+export function useViews(tableId: string, options: ViewsOptions = {}): ViewsState {
   const transport = useTransport();
   const queryClient = useQueryClient();
+  const implementedTypes = options.implementedTypes ?? DEFAULT_TYPES;
   const [selection, setSelection] = useState<{ tableId: string; viewId: string } | null>(null);
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -147,9 +161,11 @@ export function useViews(tableId: string): ViewsState {
       const picked = views.find((view) => view.id === selection.viewId);
       if (picked !== undefined) return picked;
     }
-    // 默认仍取第一个表格视图：未启用渲染器的类型不改变默认入口（docs/adr/0011）。
-    return gridViews[0] ?? null;
-  }, [gridViews, selection, tableId, views]);
+    // 表格视图优先（建表时的默认视图）；没有时回落到第一个渲染器已就位的视图。
+    const grid = gridViews[0];
+    if (grid !== undefined) return grid;
+    return views.find((view) => implementedTypes.includes(view.type ?? "")) ?? null;
+  }, [gridViews, implementedTypes, selection, tableId, views]);
 
   const select = useCallback(
     (viewId: string) => {
