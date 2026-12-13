@@ -81,6 +81,7 @@ describe("协同桥的黄金样例", () => {
 
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(singleOp!)).toEqual([
+      { kind: "acknowledged", opId: "c1" },
       CELL("a\nb", 7, "c1", "a", false, {
         conflict_count: 1,
         conflicts: [{ paragraph: 1, base: "x", client: "y", server: "z" }],
@@ -130,6 +131,7 @@ describe("协同桥的黄金样例", () => {
     expect(step(fill!)).toEqual([
       CELL("b", 8, undefined, "a"),
       CELL("c", 9, undefined, "b"),
+      { kind: "acknowledged", opId: "c9" },
       CELL("d", 10, "c9", "c"),
       { kind: "status", status: "ready" },
     ]);
@@ -189,7 +191,11 @@ describe("协同桥的黄金样例", () => {
       },
       { kind: "status", status: "conflict" },
     ]);
-    expect(step(later!)).toEqual([CELL("c", 9, "c2", "b"), { kind: "status", status: "ready" }]);
+    expect(step(later!)).toEqual([
+      { kind: "acknowledged", opId: "c2" },
+      CELL("c", 9, "c2", "b"),
+      { kind: "status", status: "ready" },
+    ]);
     expect(step(error!)).toEqual([
       { kind: "error", code: "validation.invalid", message: "unknown frame type" },
       { kind: "status", status: "error" },

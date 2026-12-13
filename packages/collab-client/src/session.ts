@@ -49,8 +49,6 @@ export class CollabSession {
   private readonly makeOpId: () => string;
   private readonly listeners = new Set<SessionListener>();
   private seq: number | null = null;
-  private tableId: string | null = null;
-  private readonly pending = new Map<string, OpFrame>();
 
   constructor(options: CollabSessionOptions) {
     this.send = options.send;
@@ -68,20 +66,10 @@ export class CollabSession {
     return this.seq;
   }
 
-  get table(): string | null {
-    return this.tableId;
-  }
-
-  get pendingCount(): number {
-    return this.pending.size;
-  }
-
-  /** 发一条单元格写入；返回的 id 同时是幂等键。 */
+  /** 发一条单元格写入；返回的 id 同时是幂等键。待确认账本归调用方（写入通道）。 */
   sendOp(op: Omit<OpFrame, "type" | "id"> & { id?: string }): string {
     const id = op.id ?? this.makeOpId();
-    const frame: OpFrame = { ...op, type: "op", id };
-    this.pending.set(id, frame);
-    this.send(frame);
+    this.send({ ...op, type: "op", id });
     return id;
   }
 
@@ -111,15 +99,12 @@ export class CollabSession {
     switch (frame.type) {
       case "hello":
         this.seq = frame.seq;
-        this.tableId = frame.table_id;
         this.emit({ kind: "hello", frame });
         return;
       case "op_applied":
       case "record_deleted":
       case "record_restored":
         this.acceptRecordOp(frame);
-        if (frame.type === "op_applied" && frame.op_id !== undefined)
-          this.pending.delete(frame.op_id);
         return;
       case "ops":
         for (const op of frame.ops) this.acceptRecordOp(op);
@@ -134,7 +119,6 @@ export class CollabSession {
         this.emit({ kind: "conflict", frame });
         return;
       case "error":
-        if (frame.id !== undefined) this.pending.delete(frame.id);
         this.emit({ kind: "error", frame });
         return;
       case "text_update":

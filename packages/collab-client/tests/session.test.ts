@@ -24,20 +24,18 @@ const hello = (seq: number) => ({
 });
 
 describe("CollabSession", () => {
-  it("hello 建立序号与表标识", () => {
+  it("hello 建立序号", () => {
     const { session, events } = setup();
     session.handleFrame(hello(12));
     expect(session.lastSeq).toBe(12);
-    expect(session.table).toBe("t1");
     expect(events[0]?.kind).toBe("hello");
   });
 
-  it("sendOp 分配幂等 id，op_applied 后清除待确认", () => {
+  it("sendOp 分配幂等 id，op_applied 推进序号", () => {
     const { session, sent, events } = setup(() => "op-1");
     session.handleFrame(hello(0));
     const id = session.sendOp({ record_id: "r1", field_id: "f1", base_version: 3, value: "x" });
     expect(id).toBe("op-1");
-    expect(session.pendingCount).toBe(1);
     expect(sent[0]?.type).toBe("op");
 
     session.handleFrame({
@@ -50,7 +48,6 @@ describe("CollabSession", () => {
       actor_id: "u1",
       op_id: "op-1",
     });
-    expect(session.pendingCount).toBe(0);
     expect(session.lastSeq).toBe(1);
     expect(events.some((event) => event.kind === "record_op")).toBe(true);
   });
@@ -125,7 +122,6 @@ describe("CollabSession", () => {
     session.handleFrame(hello(0));
     session.sendOp({ record_id: "r1", field_id: "f1", base_version: 1, value: "x" });
     session.handleFrame({ type: "error", code: "validation.invalid", message: "坏了", id: "op-9" });
-    expect(session.pendingCount).toBe(0);
     expect(events.some((event) => event.kind === "error")).toBe(true);
 
     session.handleFrame({

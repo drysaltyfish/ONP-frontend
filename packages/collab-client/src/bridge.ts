@@ -40,13 +40,9 @@ export interface EditingIntent {
   textUpdate?: string;
 }
 
-/** 待确认操作：已写出、服务端尚未确认的那一条意图。 */
+/** 已收下的操作：只给调用方幂等键；待确认账本归调用方（写入通道）。 */
 export interface PendingOperation {
   readonly opId: string;
-  readonly recordId: string;
-  readonly fieldId: string;
-  readonly value: unknown;
-  readonly baseVersion: number;
 }
 
 /** 提交被桥拒绝的原因；两种都同时产生一条 limit 事件，不静默丢弃。 */
@@ -120,7 +116,6 @@ export type BridgeEffect =
 export interface BridgeState {
   readonly status: BridgeStatus;
   readonly lastSeq: number | null;
-  readonly pending: readonly PendingOperation[];
 }
 
 /** 协议限额取 ONP-backend 的 docs/api/collab-protocol.md「背压与限额」的默认值。 */
@@ -169,7 +164,6 @@ export class CollabBridge {
   private readonly limits: BridgeLimits;
   private readonly makeOpId: () => string;
   private readonly listeners = new Set<(effect: BridgeEffect) => void>();
-  private readonly pendingOps = new Map<string, PendingOperation>();
   private readonly docs = new Map<string, CellTextDoc>();
   private readonly viewVersions = new Map<string, number>();
   private readonly viewConfigs = new Map<string, Record<string, unknown> | null>();
@@ -190,20 +184,11 @@ export class CollabBridge {
   }
 
   get state(): BridgeState {
-    return {
-      status: this.statusValue,
-      lastSeq: this.session.lastSeq,
-      pending: [...this.pendingOps.values()],
-    };
+    return { status: this.statusValue, lastSeq: this.session.lastSeq };
   }
 
   get status(): BridgeStatus {
     return this.statusValue;
-  }
-
-  /** 待确认操作，按提交顺序。 */
-  get pending(): readonly PendingOperation[] {
-    return [...this.pendingOps.values()];
   }
 
   on(listener: (effect: BridgeEffect) => void): () => void {
@@ -250,14 +235,7 @@ export class CollabBridge {
       return { accepted: false, reason: "queue-overflow" };
     }
 
-    const pending: PendingOperation = {
-      opId,
-      recordId: intent.recordId,
-      fieldId: intent.fieldId,
-      value: intent.value,
-      baseVersion: intent.baseVersion,
-    };
-    this.pendingOps.set(opId, pending);
+    const pending: PendingOperation = { opId };
     this.session.sendOp({
       id: opId,
       record_id: intent.recordId,
@@ -328,11 +306,6 @@ export class CollabBridge {
     return { version, config: this.viewConfigs.get(viewId) ?? null };
   }
 
-  /** 放弃等待某条 op 的确认（确认超时）：只清本地待确认表，不撤销服务端可能已生效的写入。 */
-  abandon(opId: string): boolean {
-    return this.pendingOps.delete(opId);
-  }
-
   /** 入站：把一条服务端帧翻译成本地影响列表；状态变化也在这条返回里。 */
   receive(raw: string | ServerFrame): BridgeEffect[] {
     const frame = typeof raw === "string" ? parseServerFrame(raw) : raw;
@@ -366,7 +339,6 @@ export class CollabBridge {
     for (const doc of this.docs.values()) doc.destroy();
     this.docs.clear();
     this.listeners.clear();
-    this.pendingOps.clear();
   }
 
   /** 出站统一在这里排队：令牌桶 + 队列，超限都可观察。 */
@@ -480,8 +452,7 @@ export class CollabBridge {
       });
       return;
     }
-    if (frame.op_id !== undefined && this.pendingOps.has(frame.op_id)) {
-      this.pendingOps.delete(frame.op_id);
+    if (frame.op_id !== undefined) {
       this.emit({ kind: "acknowledged", opId: frame.op_id });
     }
     if (frame.text_update !== undefined) {
@@ -539,12 +510,6 @@ export class CollabBridge {
   }
 
   private translateConflict(frame: ConflictFrame): void {
-    // 冲突帧不带 op_id，只能按 (record, field) 结算本地待确认操作。
-    for (const [opId, op] of this.pendingOps) {
-      if (op.recordId === frame.record_id && op.fieldId === frame.field_id) {
-        this.pendingOps.delete(opId);
-      }
-    }
     this.emit({
       kind: "conflict",
       recordId: frame.record_id,
@@ -557,16 +522,11 @@ export class CollabBridge {
   }
 
   private translateError(frame: ErrorFrame): void {
-    let opId: string | undefined;
-    if (frame.id !== undefined && this.pendingOps.has(frame.id)) {
-      this.pendingOps.delete(frame.id);
-      opId = frame.id;
-    }
     this.emit({
       kind: "error",
       code: frame.code,
       message: frame.message,
-      ...(opId === undefined ? {} : { opId }),
+      ...(frame.id === undefined ? {} : { opId: frame.id }),
     });
     this.setStatus("error");
   }

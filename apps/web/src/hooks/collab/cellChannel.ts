@@ -45,7 +45,6 @@ export interface CellTextDraft {
 /** 协同提交的窄端口：只声明写入通道用到的五件事，不把整个桥交给通道。 */
 export interface CellSubmitter {
   submit(intent: EditingIntent): SubmitResult;
-  abandon(opId: string): boolean;
   textCell(recordId: string, fieldId: string): CellTextDraft;
   requestText(recordId: string, fieldId: string): void;
   releaseText(recordId: string, fieldId: string): boolean;
@@ -176,7 +175,6 @@ export class CellCommitChannel {
         if (!this.pending.has(opId)) return;
         this.pending.delete(opId);
         this.ownOps.delete(opId);
-        submitter.abandon(opId);
         void this.invalidate();
         const reason = "协同确认超时，已重新载入当前页";
         this.feedback("timeout", reason);
