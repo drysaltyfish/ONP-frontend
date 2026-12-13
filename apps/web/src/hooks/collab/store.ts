@@ -114,9 +114,8 @@ export class CollabConnectionStore {
     let socket: CollabSocket | null = null;
     const bridge = new CollabBridge({
       transport: {
-        send: (frame: ClientFrame) => {
-          socket?.send(frame);
-        },
+        send: (frame: ClientFrame) =>
+          socket === null ? { ok: false, reason: "not-ready" } : socket.send(frame),
       },
     });
     const unsubscribeBridge = bridge.on((effect) => {

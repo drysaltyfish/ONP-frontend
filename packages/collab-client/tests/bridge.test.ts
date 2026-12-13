@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { CollabBridge, type BridgeEffect } from "../src/bridge";
 import { CellTextDoc } from "../src/doc";
@@ -8,7 +8,14 @@ import { createMockServer } from "./mock-server";
 /** 新接缝：调用方只提交意图、只消费本地影响，不认识帧。 */
 function openBridge() {
   const server = createMockServer();
-  const bridge = new CollabBridge({ transport: { send: (frame) => server.handle(frame) } });
+  const bridge = new CollabBridge({
+    transport: {
+      send: (frame) => {
+        server.handle(frame);
+        return { ok: true };
+      },
+    },
+  });
   server.attach((raw) => bridge.receive(raw));
   const effects: BridgeEffect[] = [];
   bridge.on((effect) => effects.push(effect));
@@ -91,7 +98,12 @@ describe("协同桥的提交侧", () => {
   it("编辑意图变成待确认操作，服务端确认后结算", () => {
     const sent: ClientFrame[] = [];
     const bridge = new CollabBridge({
-      transport: { send: (frame) => sent.push(frame) },
+      transport: {
+        send: (frame) => {
+          sent.push(frame);
+          return { ok: true };
+        },
+      },
       newOpId: () => "c1",
     });
 
@@ -128,7 +140,10 @@ describe("协同桥的提交侧", () => {
   });
 
   it("带 id 的错误把 opId 交给上层", () => {
-    const bridge = new CollabBridge({ transport: { send: () => {} }, newOpId: () => "c3" });
+    const bridge = new CollabBridge({
+      transport: { send: () => ({ ok: true }) },
+      newOpId: () => "c3",
+    });
     bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "b", baseVersion: 2 });
 
     const effects = bridge.receive({
@@ -146,7 +161,10 @@ describe("协同桥的提交侧", () => {
   });
 
   it("冲突翻译成按单元格的影响，状态停在 conflict", () => {
-    const bridge = new CollabBridge({ transport: { send: () => {} }, newOpId: () => "c4" });
+    const bridge = new CollabBridge({
+      transport: { send: () => ({ ok: true }) },
+      newOpId: () => "c4",
+    });
     bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "mine", baseVersion: 2 });
 
     bridge.receive({
@@ -163,7 +181,7 @@ describe("协同桥的提交侧", () => {
 
 describe("协同桥的文本单元格", () => {
   it("按单元格释放文档，释放后重新取到的是空文档", () => {
-    const bridge = new CollabBridge({ transport: { send: () => {} } });
+    const bridge = new CollabBridge({ transport: { send: () => ({ ok: true }) } });
     const doc = bridge.textCell(RECORD_ID, FIELD_ID);
     doc.insert("草稿");
 
@@ -178,7 +196,7 @@ describe("协同桥的文本单元格", () => {
   });
 
   it("释放只影响这一格，其它格子的文档还在", () => {
-    const bridge = new CollabBridge({ transport: { send: () => {} } });
+    const bridge = new CollabBridge({ transport: { send: () => ({ ok: true }) } });
     const title = bridge.textCell(RECORD_ID, FIELD_ID);
     const note = bridge.textCell(RECORD_ID, "note");
     title.insert("标题");
@@ -191,7 +209,7 @@ describe("协同桥的文本单元格", () => {
   });
 
   it("释放后入站文本帧不重建文档：文档只跟编辑会话", () => {
-    const bridge = new CollabBridge({ transport: { send: () => {} } });
+    const bridge = new CollabBridge({ transport: { send: () => ({ ok: true }) } });
     bridge.textCell(RECORD_ID, FIELD_ID).insert("旧草稿");
     bridge.releaseText(RECORD_ID, FIELD_ID);
 
@@ -215,9 +233,13 @@ describe("协同桥的文本单元格", () => {
   });
 });
 
-describe("协同桥的限额可观察", () => {
-  it("单帧超过 message_bytes 时拒绝并留下事件", () => {
-    const bridge = new CollabBridge({ transport: { send: () => {} } });
+describe("协同桥的限额翻译", () => {
+  it("连接层拒绝单帧过大时，桥把拒绝与限额事件一起交出去", () => {
+    const bridge = new CollabBridge({
+      transport: {
+        send: () => ({ ok: false, reason: "frame-too-large", bytes: 70000, maxBytes: 65536 }),
+      },
+    });
     const effects: BridgeEffect[] = [];
     bridge.on((effect) => effects.push(effect));
 
@@ -232,63 +254,31 @@ describe("协同桥的限额可观察", () => {
     expect(effects[0]).toMatchObject({ kind: "limit", limit: "frame-bytes", maxBytes: 65536 });
   });
 
-  it("待发队列满时拒绝提交而不是静默丢帧", () => {
-    const sent: ClientFrame[] = [];
+  it("连接层队列满时，桥拒绝提交而不是静默丢帧", () => {
     const bridge = new CollabBridge({
-      transport: { send: (frame) => sent.push(frame) },
-      limits: { perSecond: 1, burst: 1, queueMessages: 1 },
+      transport: {
+        send: () => ({ ok: false, reason: "queue-overflow", depth: 1, maxQueue: 1 }),
+      },
     });
     const effects: BridgeEffect[] = [];
     bridge.on((effect) => effects.push(effect));
 
-    const first = bridge.submit({
-      recordId: RECORD_ID,
-      fieldId: FIELD_ID,
-      value: "a",
-      baseVersion: 1,
-    });
-    expect(first.accepted).toBe(true);
-    expect(sent).toHaveLength(1);
-
-    // 令牌用尽，第二帧排在队列里：限速可观察。
-    const second = bridge.submit({
-      recordId: RECORD_ID,
-      fieldId: FIELD_ID,
-      value: "b",
-      baseVersion: 2,
-    });
-    expect(second.accepted).toBe(true);
-    expect(sent).toHaveLength(1);
-    expect(effects.at(-1)).toEqual({ kind: "limit", limit: "rate", deferred: 1 });
-
-    // 队列已满，第三帧被拒：配额可观察。
-    const third = bridge.submit({
+    const result = bridge.submit({
       recordId: RECORD_ID,
       fieldId: FIELD_ID,
       value: "c",
       baseVersion: 3,
     });
-    expect(third).toEqual({ accepted: false, reason: "queue-overflow" });
+    expect(result).toEqual({ accepted: false, reason: "queue-overflow" });
     expect(effects.at(-1)).toEqual({ kind: "limit", limit: "queue", depth: 1, maxQueue: 1 });
   });
 
-  it("令牌补充后排队帧继续发出", () => {
-    vi.useFakeTimers();
-    try {
-      const sent: ClientFrame[] = [];
-      const bridge = new CollabBridge({
-        transport: { send: (frame) => sent.push(frame) },
-        limits: { perSecond: 1, burst: 1 },
-      });
-      bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "a", baseVersion: 1 });
-      bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "b", baseVersion: 2 });
-      expect(sent).toHaveLength(1);
-
-      vi.advanceTimersByTime(1000);
-      expect(sent).toHaveLength(2);
-      expect(sent[1]).toMatchObject({ type: "op", value: "b" });
-    } finally {
-      vi.useRealTimers();
-    }
+  it("连接层未就绪时，桥把 not-ready 交给调用方退回 REST", () => {
+    const bridge = new CollabBridge({
+      transport: { send: () => ({ ok: false, reason: "not-ready" }) },
+    });
+    expect(
+      bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "a", baseVersion: 1 }),
+    ).toEqual({ accepted: false, reason: "not-ready" });
   });
 });

@@ -6,7 +6,7 @@
 
 - [ADR-0007](0007-collaboration-phasing.md) 不接协同的理由是「可写性还没有下发（G1），接协同会放大 403 回滚问题」。后端已按 ADR-0017 下发 `can_write` 与 `fields_writable`，这个前提消失。
 - 但协同不是最短板：W1 之前界面建不了表，W2 之前没有第二个视图可以同步。先交付「可用」与「多视图」，协同才有可演示的对象。
-- 协议已固定在 `ONP-backend/docs/api/collab-protocol.md`（单实例广播、单帧 64 KiB、入站 50 帧/秒、序号与快照）。`packages/collab-client` 已有帧、会话状态机、Yjs 文档装配与入站限速；缺的是连接生命周期与 UI 接线。
+- 协议已固定在 `ONP-backend/docs/api/collab-protocol.md`（单实例广播、单帧 64 KiB、入站 50 帧/秒、序号与快照）。`packages/collab-client` 已有帧、会话状态机与 Yjs 文档装配；出站队列与限额归连接适配层（评审后从桥里搬过去）；缺的是连接生命周期与 UI 接线。
 
 ## 决策
 
