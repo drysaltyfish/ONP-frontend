@@ -14,7 +14,6 @@ function props(overrides: Partial<ResourceListProps> = {}): ResourceListProps {
     emptyTitle: "没有应用",
     emptyActionLabel: "新建应用",
     onEmptyAction: () => {},
-    emptyHint: null,
     ...overrides,
   };
 }
@@ -56,14 +55,15 @@ describe("ResourceList", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("空态入口把事件交给页面，提示按调用方传的文案渲染", () => {
+  it("空态入口把事件交给页面，空态本身不写说明句", () => {
     const onEmptyAction = vi.fn<() => void>();
-    renderList({ onEmptyAction, emptyHint: "新建应用尚未接入后端" });
+    renderList({ onEmptyAction });
 
     fireEvent.click(screen.getByRole("button", { name: "新建应用" }));
 
     expect(onEmptyAction).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent("新建应用尚未接入后端");
+    // 约定第 3 条：空态只有标题与入口；提示位已随占位文案一起删掉。
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("每项按 id 生成链接，名称缺失时退回 id", () => {
@@ -82,5 +82,22 @@ describe("ResourceList", () => {
     renderList({ items: [{ id: "app-1", name: "应用一" }] });
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.getByRole("link", { name: "应用一" })).toBeInTheDocument();
+  });
+
+  it("有数据时在列表上方给新建入口，动作交给页面", () => {
+    const onSelect = vi.fn<() => void>();
+    renderList({
+      items: [{ id: "app-1", name: "应用一" }],
+      action: { label: "新建应用", onSelect },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "新建应用" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("空态只有空态自己的入口，列表入口不重复出现", () => {
+    renderList({ action: { label: "新建应用", onSelect: () => {} } });
+
+    expect(screen.getAllByRole("button", { name: "新建应用" })).toHaveLength(1);
   });
 });

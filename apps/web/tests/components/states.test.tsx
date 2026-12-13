@@ -31,15 +31,9 @@ describe("EmptyState", () => {
   });
 
   it("提示只在传入时显示，空态本身不发请求", () => {
-    render(
-      <EmptyState
-        title="没有记录"
-        actions={[{ label: "导入", onSelect: () => {} }]}
-        hint="导入尚未接入后端"
-      />,
-    );
+    render(<EmptyState title="没有记录" actions={[]} hint="只读视图无法新建" />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("导入尚未接入后端");
+    expect(screen.getByRole("status")).toHaveTextContent("只读视图无法新建");
   });
 });
 

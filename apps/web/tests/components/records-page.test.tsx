@@ -38,6 +38,33 @@ vi.mock("@/hooks/useCellWrite", () => ({
   }),
 }));
 
+// 本票（m2-frontend-04）的记录写入：这批用例只验证列宽与视口高度接线，写入给空实现。
+vi.mock("@/hooks/useRecordMutations", () => ({
+  useRecordMutations: () => ({
+    createRecord: async () => ({ ok: true, recordId: "rec-new" }),
+    deleteRecord: async () => ({ ok: true }),
+    readOnlyReason: null,
+    pending: false,
+  }),
+}));
+
+vi.mock("@/hooks/useViews", () => ({
+  useViews: () => ({
+    views: [],
+    gridViews: [],
+    current: null,
+    loading: false,
+    error: null,
+    reload: () => {},
+    select: () => {},
+    createGridView: async () => false,
+    renameView: async () => false,
+    deleteView: async () => false,
+    mutating: false,
+    mutationError: null,
+  }),
+}));
+
 function renderAt(path: string) {
   const router = createMemoryRouter(
     [{ path: "/apps/:appId/tables/:tableId", element: <RecordsPage /> }],
@@ -51,6 +78,15 @@ function renderAt(path: string) {
 function firstHandle(): HTMLElement {
   return screen.getAllByRole("separator")[0]!;
 }
+
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
 
 describe("记录页的列宽接线", () => {
   it("换表时同名字段回到默认刻度，不串上一张表的宽度", async () => {

@@ -2,14 +2,10 @@ import { useId, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
 import { Notice } from "@/components/common/Notice";
+import { CONTROL_CLASS } from "@/components/common/controlClass";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/useSession";
-
-// 输入框没有生成物可用（components/ui 只生成了 label / button 等），
-// 这里用 token 类写原生 input，避免手改生成目录（约定第 10 条）。
-const inputClass =
-  "h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors duration-fast focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
 
 /**
  * 登录页：外壳之外的一张卡片（用户故事 1）。
@@ -53,7 +49,7 @@ export function LoginPage() {
               autoComplete="username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              className={inputClass}
+              className={CONTROL_CLASS}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -65,7 +61,7 @@ export function LoginPage() {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className={inputClass}
+              className={CONTROL_CLASS}
             />
           </div>
           <Button type="submit" disabled={loading}>

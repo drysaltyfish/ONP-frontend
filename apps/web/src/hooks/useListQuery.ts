@@ -15,12 +15,26 @@ export interface ListQueryState<T> {
   reload: () => void;
 }
 
-export function useListQuery<T>(queryKey: QueryKey, path: string): ListQueryState<T> {
+export interface ListQueryOptions {
+  /**
+   * 前置数据还没到位时先不发请求（例如先等视图列表决定取数入口）。
+   * 关闭期间 loading 报 false：调用方的前置加载态已经表达了「还在等」。
+   */
+  enabled?: boolean;
+}
+
+export function useListQuery<T>(
+  queryKey: QueryKey,
+  path: string,
+  options: ListQueryOptions = {},
+): ListQueryState<T> {
   const transport = useTransport();
+  const enabled = options.enabled ?? true;
   const query = useQuery({
     queryKey,
     queryFn: () => transport<T>(path),
     retry: false,
+    enabled,
   });
 
   const reload = useCallback(() => {
@@ -29,7 +43,7 @@ export function useListQuery<T>(queryKey: QueryKey, path: string): ListQueryStat
 
   return {
     data: query.data,
-    loading: query.isPending,
+    loading: enabled && query.isPending,
     error: query.error === null ? null : asApiError(query.error),
     reload,
   };

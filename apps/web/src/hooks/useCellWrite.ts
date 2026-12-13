@@ -16,6 +16,7 @@ import {
   subscribeReadOnlyReasons,
 } from "@/hooks/readOnlyCache";
 import type { CellCommitResult } from "@/grid/types";
+import { cellCommitFailureOf } from "@/grid/write";
 import { asApiError } from "@/lib/api";
 import type { RecordWrite } from "@/lib/contract";
 import { invalidateRecords } from "@/lib/queryKeys";
@@ -29,7 +30,7 @@ export interface CellWriteState {
     recordId: string,
     version: number | undefined,
     fieldId: string,
-    value: string,
+    value: unknown,
   ) => Promise<CellCommitResult>;
   conflict: string | null;
   readOnlyReason: string | null;
@@ -46,7 +47,7 @@ export function useCellWrite(tableId: string): CellWriteState {
   const [error, setError] = useState<string | null>(null);
   const [feedbackSeq, setFeedbackSeq] = useState(0);
   const [pending, setPending] = useState(false);
-  // 降级记在本页会话里而不是组件 state：换表回来、换路由再回来都不该为同一张表再吃一次 403，
+  // 降级记在本页会话里，组件 state 不持有它：换表回来、换路由再回来都不该为同一张表再吃一次 403，
   // 而一张表的 403 也不能漂到别的表上（hooks/readOnlyCache.ts）。
   const readOnlyReason = useSyncExternalStore(
     subscribeReadOnlyReasons,
@@ -61,7 +62,7 @@ export function useCellWrite(tableId: string): CellWriteState {
       recordId: string,
       version: number | undefined,
       fieldId: string,
-      value: string,
+      value: unknown,
     ): Promise<CellCommitResult> => {
       if (readOnlyReason !== null) return { ok: false, reason: readOnlyReason };
       if (version === undefined) {
@@ -102,7 +103,9 @@ export function useCellWrite(tableId: string): CellWriteState {
         setError(apiError.message);
         setFeedbackSeq((current) => current + 1);
         await invalidateRecords(queryClient, tableId);
-        return { ok: false, reason: apiError.message };
+        // 422 的 details.fields[] 与 field.readonly 在这里翻成网格接缝的逐字段信息
+        // （422 validation.invalid → fieldErrors；field.readonly → readOnlyFields）。
+        return cellCommitFailureOf(apiError);
       } finally {
         setPending(false);
       }

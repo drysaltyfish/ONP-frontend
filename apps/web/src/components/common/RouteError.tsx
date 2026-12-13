@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 /**
  * 路由级错误边界：渲染期抛错时给出可读的原因与一个确定的出口，
- * 而不是默认的「Unexpected Application Error」堆栈页（约定第 3 条：错误提示必须保留）。
+ * 取代默认的「Unexpected Application Error」堆栈页（约定第 3 条：错误提示必须保留）。
  */
 export function messageOf(error: unknown): string {
   if (error instanceof Error && error.message !== "") return error.message;

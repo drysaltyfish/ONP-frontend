@@ -81,6 +81,33 @@ vi.mock("@/hooks/useCellWrite", () => ({
   }),
 }));
 
+// 记录的新建/删除写入（票 m2-frontend-04）同样换成替身：外壳用例不碰记录写路径。
+vi.mock("@/hooks/useRecordMutations", () => ({
+  useRecordMutations: () => ({
+    createRecord: async () => ({ ok: true, recordId: "rec-new" }),
+    deleteRecord: async () => ({ ok: true }),
+    readOnlyReason: null,
+    pending: false,
+  }),
+}));
+
+vi.mock("@/hooks/useViews", () => ({
+  useViews: () => ({
+    views: [],
+    gridViews: [],
+    current: null,
+    loading: false,
+    error: null,
+    reload: () => {},
+    select: () => {},
+    createGridView: async () => false,
+    renameView: async () => false,
+    deleteView: async () => false,
+    mutating: false,
+    mutationError: null,
+  }),
+}));
+
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
@@ -121,6 +148,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
   session.authenticated = true;
 });
+
+// 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
 
 describe("应用外壳", () => {
   it("未登录直接访问主界面会回到登录页", async () => {

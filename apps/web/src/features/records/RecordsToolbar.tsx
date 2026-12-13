@@ -1,6 +1,8 @@
 // 只读状态行要能被键盘聚焦：带延迟的 tooltip 是这条状态的唯一展开说明，
 // 而 `role=status`（`<output>`）本身不是可交互元素，规则表里没有「可聚焦的状态活区」这一档。
 // oxlint-disable jsx-a11y/no-noninteractive-tabindex
+import type { ReactNode } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -18,6 +20,12 @@ export interface RecordsToolbarProps {
   readOnlyReason: string | null;
   hasNext: boolean;
   onNextPage: () => void;
+  /** 新建记录的主操作（票 m2-frontend-04）：空表的入口在空态里，非空表才给工具栏入口。 */
+  onCreateRecord?: () => void;
+  /** 整表已降级只读时禁用新建入口；按钮状态只是提示，服务端仍是边界。 */
+  createDisabled?: boolean;
+  /** 工具栏左侧的额外入口（记录页放视图切换与筛选排序）：工具栏只管位置，不解释它的语义。 */
+  leading?: ReactNode;
 }
 
 /**
@@ -45,7 +53,7 @@ export function ReadOnlyStatus({ id, reason }: { id: string; reason: string }) {
 }
 
 /**
- * 记录页工具栏：右侧分页与主操作位。
+ * 记录页工具栏：左侧是视图入口，右侧分页与主操作位。
  * 一次性写入事件不在这里（走 Toast）；常驻状态只有「整表为什么只读」这一行。
  */
 export function RecordsToolbar({
@@ -53,15 +61,24 @@ export function RecordsToolbar({
   readOnlyReason,
   hasNext,
   onNextPage,
+  onCreateRecord,
+  createDisabled = false,
+  leading = null,
 }: RecordsToolbarProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {leading}
       {readOnlyReason === null ? null : <ReadOnlyStatus id={statusId} reason={readOnlyReason} />}
       <div
         role="toolbar"
         aria-label="记录工具栏"
         className="ml-auto flex flex-wrap items-center gap-2"
       >
+        {onCreateRecord === undefined ? null : (
+          <Button size="sm" disabled={createDisabled} onClick={onCreateRecord}>
+            新建记录
+          </Button>
+        )}
         <Button variant="outline" size="sm" disabled={!hasNext} onClick={onNextPage}>
           下一页
         </Button>
