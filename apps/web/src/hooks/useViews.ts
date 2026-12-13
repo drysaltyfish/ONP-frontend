@@ -1,10 +1,12 @@
 /**
- * 表格视图：列表、当前视图与最简维护入口（票 m2-frontend-06）。
+ * 视图列表、当前视图与维护入口（票 m2-frontend-06 / 12）。
  *
  * 视图配置是服务端的唯一权威（spec「视图是配置的唯一权威」）：这里只读列表、记住当前视图，
- * 并给出「新建表格视图 / 重命名 / 删除」三条最简写入；配置内容由服务端默认值生成，
- * 五种视图类型的创建留给 W2（票 12），所以这里只建 grid。
- * 默认视图取服务端列表里第一个表格视图（建表时自动创建的「表格」），不新增 is_default 概念。
+ * 并给出「按类型创建 / 复制 / 重命名 / 删除」几条写入；类型与配置由 features/records/viewTypes 的注册表构造，
+ * 数据层只负责把请求发出去与在成功后切到新视图。
+ * 默认视图优先取服务端列表里第一个表格视图（建表时自动创建的「表格」）；没有表格视图时，
+ * 回落到列表里第一个渲染器已就位的视图（看板 / 日历 / 甘特，候选集由页面按类型注册表传入），
+ * 不新增 is_default 概念（票 m2-frontend-17 修票 12 的回落风险）。
  *
  * 视图列表的查询键与记录取数的键统一在 lib/queryKeys.ts（票 m2-frontend-08 收编票 06 的偏离）；
  * 视图失效不碰 records 前缀，invalidateRecords 的范围也不因视图段变化而改变。
@@ -16,17 +18,28 @@ import type { paths } from "@onp/api-types";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
-import type { Filter, SortKey } from "@/lib/contract";
+import type { Filter, SortKey, ViewCreateRequest } from "@/lib/contract";
 import { invalidateRecords, queryKeys } from "@/lib/queryKeys";
 
 type ViewsResponse =
   paths["/tables/{table_id}/views"]["get"]["responses"][200]["content"]["application/json"];
 type ViewRecord = paths["/views/{view_id}"]["get"]["responses"][200]["content"]["application/json"];
 
-type GridView = ViewRecord & { id: string };
+type View = ViewRecord & { id: string };
 
-/** 本票只做表格视图；其它类型在 W2 才可呈现，列表里存在但不参与默认与选择。 */
+/** 表格类型：默认视图的第一优先；它缺席时再由调用方给候选类型。 */
 const GRID_TYPE = "grid";
+
+/** 没有候选类型时只按表格回落：不认渲染能力的调用方不会把未知类型当默认入口。 */
+const DEFAULT_TYPES: readonly string[] = [GRID_TYPE];
+
+export interface ViewsOptions {
+  /**
+   * 可以充当默认入口的类型，由页面按视图类型注册表传入（`implementedViewTypes()`）。
+   * 只在列表里没有表格视图时使用，按列表顺序取第一个，不按类型优先级猜。
+   */
+  implementedTypes?: readonly string[];
+}
 
 /**
  * config.fields 的一条（与契约 ViewConfig.fields 对齐）：字段 id、显隐、列宽。
@@ -45,6 +58,8 @@ export interface ViewFieldPatch {
 export interface ViewConfigPatch {
   filter?: Filter;
   sort?: SortKey[];
+  /** 分组维度（字段 ID，最多 2 个）；空数组清空本节（票 17 的分组入口）。 */
+  group?: string[];
   fields?: ViewFieldPatch[];
 }
 
@@ -68,14 +83,20 @@ function withConfigPatch(view: ViewRecord, patch: ViewConfigPatch): ViewRecord {
 }
 
 export interface ViewsState {
-  views: ViewRecord[];
-  gridViews: GridView[];
-  current: GridView | null;
+  /** 全部视图（含尚未启用渲染器的类型）；工具栏的列表与选择器都用它。 */
+  views: View[];
+  /** 表格视图：只用于默认视图的回落，不参与按类型的渲染分派。 */
+  gridViews: View[];
+  /** 当前视图：按 id 取（含 type）；没有选择时回落到表格视图，没有表格时回落到已实现类型。 */
+  current: View | null;
   loading: boolean;
   error: ApiError | null;
   reload: () => void;
   select: (viewId: string) => void;
-  createGridView: (name: string) => Promise<boolean>;
+  /** 按注册表构造的请求体创建视图；成功返回 true，失败把完整原因交回表单。 */
+  createView: (body: ViewCreateRequest) => Promise<ViewMutationResult>;
+  /** 复制视图并在成功后切到副本（票 12）。 */
+  duplicateView: (viewId: string) => Promise<boolean>;
   renameView: (viewId: string, name: string) => Promise<boolean>;
   deleteView: (viewId: string) => Promise<boolean>;
   /**
@@ -99,9 +120,16 @@ export interface ViewsState {
   configFeedbackSeq: number;
 }
 
-export function useViews(tableId: string): ViewsState {
+/**
+ * 创建视图的结果：422 的 details 要落到表单里的具体配置项，所以失败带回完整 ApiError。
+ * 这类失败由创建表单显示，不写进工具栏的 mutationError（同一个原因不出现两次）。
+ */
+export type ViewMutationResult = { ok: true } | { ok: false; error: ApiError };
+
+export function useViews(tableId: string, options: ViewsOptions = {}): ViewsState {
   const transport = useTransport();
   const queryClient = useQueryClient();
+  const implementedTypes = options.implementedTypes ?? DEFAULT_TYPES;
   const [selection, setSelection] = useState<{ tableId: string; viewId: string } | null>(null);
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -113,7 +141,11 @@ export function useViews(tableId: string): ViewsState {
     queryKeys.views(tableId),
     "/tables/" + encodeURIComponent(tableId) + "/views",
   );
-  const views = useMemo(() => query.data?.items ?? [], [query.data]);
+  // 列表里缺 id 的条目无法被选择，也无法成为当前视图；过滤掉而不是在下游逐个判空。
+  const views = useMemo(
+    () => (query.data?.items ?? []).filter((view): view is View => view.id !== undefined),
+    [query.data],
+  );
 
   // 重试入口只重取列表，但上一次维护失败的原因要跟着清掉：同一行同时是重试按钮与错误提示，
   // 留着旧原因会让人以为重试又失败了一次。
@@ -122,20 +154,20 @@ export function useViews(tableId: string): ViewsState {
     query.reload();
   };
 
-  const gridViews = useMemo(
-    () =>
-      views.filter((view): view is GridView => view.type === GRID_TYPE && view.id !== undefined),
-    [views],
-  );
+  const gridViews = useMemo(() => views.filter((view) => view.type === GRID_TYPE), [views]);
 
   // 选择按表打标：换表后上一张表的选择不能当成本表的当前视图。
   const current = useMemo(() => {
     if (selection !== null && selection.tableId === tableId) {
-      const picked = gridViews.find((view) => view.id === selection.viewId);
+      // 按 id 在所有视图里取：看板 / 日历 / 甘特也要能被选中（渲染分派在页面）。
+      const picked = views.find((view) => view.id === selection.viewId);
       if (picked !== undefined) return picked;
     }
-    return gridViews[0] ?? null;
-  }, [gridViews, selection, tableId]);
+    // 表格视图优先（建表时的默认视图）；没有时回落到第一个渲染器已就位的视图。
+    const grid = gridViews[0];
+    if (grid !== undefined) return grid;
+    return views.find((view) => implementedTypes.includes(view.type ?? "")) ?? null;
+  }, [gridViews, implementedTypes, selection, tableId, views]);
 
   const select = useCallback(
     (viewId: string) => {
@@ -144,7 +176,7 @@ export function useViews(tableId: string): ViewsState {
     [tableId],
   );
 
-  /** 三条写入共用同一条收尾：失败收敛成可显示原因，当前视图保持不变。 */
+  /** 维护写入（复制 / 重命名 / 删除）共用同一条收尾：失败收敛成可显示原因，当前视图保持不变。 */
   const runMutation = useCallback(async (task: () => Promise<void>): Promise<boolean> => {
     setMutating(true);
     setMutationError(null);
@@ -159,16 +191,39 @@ export function useViews(tableId: string): ViewsState {
     }
   }, []);
 
-  const createGridView = useCallback(
-    (name: string) =>
-      runMutation(async () => {
+  const createView = useCallback(
+    async (body: ViewCreateRequest): Promise<ViewMutationResult> => {
+      setMutating(true);
+      setMutationError(null);
+      try {
         const created = await transport<ViewRecord>(
           "/tables/" + encodeURIComponent(tableId) + "/views",
-          { method: "POST", body: JSON.stringify({ name, type: GRID_TYPE }) },
+          { method: "POST", body: JSON.stringify(body) },
         );
         await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
         // 新建后直接切过去：用户刚起的视图应该是接下来编辑的那一个。
-        if (created.id !== undefined) setSelection({ tableId, viewId: created.id });
+        if (created?.id !== undefined) setSelection({ tableId, viewId: created.id });
+        return { ok: true };
+      } catch (rawError) {
+        // 失败原因交给创建表单（含 422 的逐项原因）；工具栏不再重复显示同一条。
+        return { ok: false, error: asApiError(rawError) };
+      } finally {
+        setMutating(false);
+      }
+    },
+    [queryClient, tableId, transport],
+  );
+
+  const duplicateView = useCallback(
+    (viewId: string) =>
+      runMutation(async () => {
+        const copy = await transport<ViewRecord>(
+          "/views/" + encodeURIComponent(viewId) + "/duplicate",
+          { method: "POST" },
+        );
+        await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
+        // 复制后切到副本：用户点「复制」就是为了接着改它。
+        if (copy?.id !== undefined) setSelection({ tableId, viewId: copy.id });
       }),
     [queryClient, runMutation, tableId, transport],
   );
@@ -295,7 +350,8 @@ export function useViews(tableId: string): ViewsState {
     error: query.error,
     reload,
     select,
-    createGridView,
+    createView,
+    duplicateView,
     renameView,
     deleteView,
     updateViewConfig,
