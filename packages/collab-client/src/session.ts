@@ -3,7 +3,6 @@ import type {
   ConflictFrame,
   ErrorFrame,
   HelloFrame,
-  OpFrame,
   PresenceServerFrame,
   RecordOpFrame,
   ServerFrame,
@@ -15,7 +14,6 @@ import type {
   ViewDeletedFrame,
   ViewOpFrame,
 } from "./frames";
-import { newOpId } from "./ids";
 import { parseServerFrame } from "./protocol";
 
 export type SessionEvent =
@@ -37,7 +35,6 @@ export type SessionListener = (event: SessionEvent) => void;
 export interface CollabSessionOptions {
   /** 传输由调用方注入：浏览器里写 WebSocket.send，测试里写一个收集器。 */
   send: (frame: ClientFrame) => void;
-  newOpId?: () => string;
 }
 
 /**
@@ -46,13 +43,11 @@ export interface CollabSessionOptions {
  */
 export class CollabSession {
   private readonly send: (frame: ClientFrame) => void;
-  private readonly makeOpId: () => string;
   private readonly listeners = new Set<SessionListener>();
   private seq: number | null = null;
 
   constructor(options: CollabSessionOptions) {
     this.send = options.send;
-    this.makeOpId = options.newOpId ?? newOpId;
   }
 
   on(listener: SessionListener): () => void {
@@ -64,13 +59,6 @@ export class CollabSession {
 
   get lastSeq(): number | null {
     return this.seq;
-  }
-
-  /** 发一条单元格写入；返回的 id 同时是幂等键。待确认账本归调用方（写入通道）。 */
-  sendOp(op: Omit<OpFrame, "type" | "id"> & { id?: string }): string {
-    const id = op.id ?? this.makeOpId();
-    this.send({ ...op, type: "op", id });
-    return id;
   }
 
   sendTextState(recordId: string, fieldId: string, stateVector?: string): void {

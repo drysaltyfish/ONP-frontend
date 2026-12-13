@@ -15,15 +15,15 @@ import type {
   ViewOpFrame,
 } from "./frames";
 import { newOpId } from "./ids";
-import { encodeClientFrame, parseServerFrame } from "./protocol";
+import { parseServerFrame } from "./protocol";
 import { CollabSession, type SessionEvent } from "./session";
 
 /**
  * 协同桥：接缝在「编辑意图 → 待确认操作」与「服务端帧 → 本地影响」两侧，
  * 不在帧上（architecture spec「桥的接口」）。它不碰 React、不建连接、不做重连。
  *
- * 与连接适配层（apps/web 的 hooks/collab）的分工：适配层负责收帧、发帧与重连，
- * 桥是调用方直接消费的角色；会话状态机与出站队列都归桥自己驱动。
+ * 与连接适配层（apps/web 的 hooks/collab）的分工：适配层负责收帧、发帧、出站队列与限额、重连，
+ * 桥是调用方直接消费的角色；会话状态机与帧翻译归桥自己驱动。
  */
 
 /** 会话状态：连接、补齐、就绪、空洞、冲突、错误各有状态（spec 的「会话状态显式化」）。 */
@@ -45,8 +45,26 @@ export interface PendingOperation {
   readonly opId: string;
 }
 
-/** 提交被桥拒绝的原因；两种都同时产生一条 limit 事件，不静默丢弃。 */
-export type SubmitFailure = "frame-too-large" | "queue-overflow";
+/** 连接层拒绝一帧的原因：提交侧据此退回 REST，不静默丢弃。 */
+export type SendFailure = "frame-too-large" | "queue-overflow" | "not-ready" | "invalid-frame";
+
+export type SubmitFailure = SendFailure;
+
+/** 连接层的发送结果：队列与限额归连接层，桥只转交并翻译。 */
+export type SendResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: SendFailure;
+      readonly bytes?: number;
+      readonly maxBytes?: number;
+      readonly depth?: number;
+      readonly maxQueue?: number;
+    };
+
+export interface ClientTransport {
+  send(frame: ClientFrame): SendResult;
+}
 
 export type SubmitResult =
   | { readonly accepted: true; readonly pending: PendingOperation }
@@ -109,7 +127,6 @@ export type BridgeEffect =
   | { kind: "presence"; users: { userId: string; state: "active" | "away" }[]; at: string }
   | { kind: "cursor"; userId: string; recordId: string; fieldId: string; offset: number }
   | { kind: "limit"; limit: "frame-bytes"; bytes: number; maxBytes: number }
-  | { kind: "limit"; limit: "rate"; deferred: number }
   | { kind: "limit"; limit: "queue"; depth: number; maxQueue: number };
 
 /** 桥对外暴露的只读状态；渲染层与测试都从这里读，不反射内部字段。 */
@@ -118,29 +135,9 @@ export interface BridgeState {
   readonly lastSeq: number | null;
 }
 
-/** 协议限额取 ONP-backend 的 docs/api/collab-protocol.md「背压与限额」的默认值。 */
-export interface BridgeLimits {
-  /** 单条消息上限，对应 collab.message_bytes。 */
-  maxFrameBytes: number;
-  /** 每连接出站帧率，对应 collab.inbound_per_second（服务端视角的入站）。 */
-  perSecond: number;
-  /** 令牌桶突发上限，协议为速率的 2 倍。 */
-  burst: number;
-  /** 待发队列上限，对应 collab.queue_messages。 */
-  queueMessages: number;
-}
-
-export const PROTOCOL_LIMITS: BridgeLimits = {
-  maxFrameBytes: 65536,
-  perSecond: 50,
-  burst: 100,
-  queueMessages: 256,
-};
-
 export interface CollabBridgeOptions {
-  /** 传输由调用方注入：浏览器写 WebSocket.send，测试写内存对端；桥不建连接。 */
-  transport: { send(frame: ClientFrame): void };
-  limits?: Partial<BridgeLimits>;
+  /** 传输由调用方注入：连接层拥有队列与限额，桥只转交并读发送结果。 */
+  transport: ClientTransport;
   /** 幂等键的生成器；测试用它固定 op_id。 */
   newOpId?: () => string;
 }
@@ -151,35 +148,26 @@ export interface ViewState {
   readonly config: Record<string, unknown> | null;
 }
 
-const encoder = new TextEncoder();
-
-/** 帧按 UTF-8 字节计长，与协议的消息字节限额同一口径。 */
-function byteLength(text: string): number {
-  return encoder.encode(text).length;
-}
-
 export class CollabBridge {
   readonly session: CollabSession;
-  private readonly transport: { send(frame: ClientFrame): void };
-  private readonly limits: BridgeLimits;
+  private readonly transport: ClientTransport;
   private readonly makeOpId: () => string;
   private readonly listeners = new Set<(effect: BridgeEffect) => void>();
   private readonly docs = new Map<string, CellTextDoc>();
   private readonly viewVersions = new Map<string, number>();
   private readonly viewConfigs = new Map<string, Record<string, unknown> | null>();
-  private outbox: ClientFrame[] = [];
-  private tokens: number;
-  private refillTimer: ReturnType<typeof setTimeout> | null = null;
   private statusValue: BridgeStatus = "connecting";
   private collecting: BridgeEffect[] | null = null;
   private resumeFromValue: number | null = null;
 
   constructor(options: CollabBridgeOptions) {
     this.transport = options.transport;
-    this.limits = { ...PROTOCOL_LIMITS, ...options.limits };
-    this.tokens = this.limits.burst;
     this.makeOpId = options.newOpId ?? newOpId;
-    this.session = new CollabSession({ send: (frame) => this.pushFrame(frame) });
+    this.session = new CollabSession({
+      send: (frame) => {
+        this.transport.send(frame);
+      },
+    });
     this.session.on((event) => this.translate(event));
   }
 
@@ -215,36 +203,26 @@ export class CollabBridge {
     // 降级路径：同时带 value 时，服务端在 Yjs 文档不可用时仍能段落级合并（协议文档「降级」）。
     if (intent.textUpdate !== undefined) frame.text_update = intent.textUpdate;
 
-    const bytes = byteLength(encodeClientFrame(frame));
-    if (bytes > this.limits.maxFrameBytes) {
-      this.emit({
-        kind: "limit",
-        limit: "frame-bytes",
-        bytes,
-        maxBytes: this.limits.maxFrameBytes,
-      });
-      return { accepted: false, reason: "frame-too-large" };
+    const sent = this.transport.send(frame);
+    if (!sent.ok) {
+      if (sent.reason === "frame-too-large") {
+        this.emit({
+          kind: "limit",
+          limit: "frame-bytes",
+          bytes: sent.bytes ?? 0,
+          maxBytes: sent.maxBytes ?? 0,
+        });
+      } else if (sent.reason === "queue-overflow") {
+        this.emit({
+          kind: "limit",
+          limit: "queue",
+          depth: sent.depth ?? 0,
+          maxQueue: sent.maxQueue ?? 0,
+        });
+      }
+      return { accepted: false, reason: sent.reason };
     }
-    if (this.outbox.length >= this.limits.queueMessages) {
-      this.emit({
-        kind: "limit",
-        limit: "queue",
-        depth: this.outbox.length,
-        maxQueue: this.limits.queueMessages,
-      });
-      return { accepted: false, reason: "queue-overflow" };
-    }
-
     const pending: PendingOperation = { opId };
-    this.session.sendOp({
-      id: opId,
-      record_id: intent.recordId,
-      field_id: intent.fieldId,
-      base_version: intent.baseVersion,
-      ...(intent.textUpdate === undefined
-        ? { value: intent.value }
-        : { value: intent.value, text_update: intent.textUpdate }),
-    });
     return { accepted: true, pending };
   }
 
@@ -333,36 +311,9 @@ export class CollabBridge {
   }
 
   dispose(): void {
-    if (this.refillTimer !== null) clearTimeout(this.refillTimer);
-    this.refillTimer = null;
-    this.outbox = [];
     for (const doc of this.docs.values()) doc.destroy();
     this.docs.clear();
     this.listeners.clear();
-  }
-
-  /** 出站统一在这里排队：令牌桶 + 队列，超限都可观察。 */
-  private pushFrame(frame: ClientFrame): void {
-    this.outbox.push(frame);
-    this.drain();
-    if (this.outbox.length > 0) {
-      this.emit({ kind: "limit", limit: "rate", deferred: this.outbox.length });
-    }
-  }
-
-  private drain(): void {
-    while (this.outbox.length > 0 && this.tokens >= 1) {
-      this.tokens -= 1;
-      const frame = this.outbox.shift();
-      if (frame !== undefined) this.transport.send(frame);
-    }
-    if (this.outbox.length > 0 && this.refillTimer === null) {
-      this.refillTimer = setTimeout(() => {
-        this.tokens = this.limits.burst;
-        this.refillTimer = null;
-        this.drain();
-      }, 1000);
-    }
   }
 
   private translate(event: SessionEvent): void {

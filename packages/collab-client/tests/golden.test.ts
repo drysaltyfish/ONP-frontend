@@ -20,7 +20,14 @@ import {
  */
 function open() {
   const sent: ClientFrame[] = [];
-  const bridge = new CollabBridge({ transport: { send: (frame) => sent.push(frame) } });
+  const bridge = new CollabBridge({
+    transport: {
+      send: (frame) => {
+        sent.push(frame);
+        return { ok: true };
+      },
+    },
+  });
   const effects: BridgeEffect[] = [];
   bridge.on((effect) => effects.push(effect));
   const step = (frame: string) => bridge.receive(frame);
