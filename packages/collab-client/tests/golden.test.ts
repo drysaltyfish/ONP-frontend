@@ -43,6 +43,14 @@ const CELL = (value: string, version: number, opId?: string): BridgeEffect => ({
   ...(opId === undefined ? {} : { opId }),
 });
 
+/** 握手帧的两条影响：hello（心跳）先于 ready，渲染层两者都要能看见。 */
+const HELLO: BridgeEffect = {
+  kind: "hello",
+  seq: 12,
+  heartbeatSeconds: 20,
+  sessionId: "01JGZ7Z9K4QW3T5B8N2M6P1RZG",
+};
+
 describe("协同桥的黄金样例", () => {
   it("场景清单覆盖握手、单条、分块、空洞、快照、冲突、错误、视图与在线状态", () => {
     expect(GOLDEN_SCENARIOS.map((scenario) => scenario.name)).toEqual([
@@ -60,7 +68,7 @@ describe("协同桥的黄金样例", () => {
     const [handshake, singleOp, duplicate] = scenario(0).frames;
     const { bridge, step } = open();
 
-    expect(step(handshake!)).toEqual([{ kind: "status", status: "ready" }]);
+    expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(singleOp!)).toEqual([CELL("a\nb", 7, "c1")]);
     expect(bridge.state.lastSeq).toBe(13);
 
@@ -73,7 +81,7 @@ describe("协同桥的黄金样例", () => {
     const [handshake, chunkOne, chunkTwo] = scenario(1).frames;
     const { bridge, step } = open();
 
-    expect(step(handshake!)).toEqual([{ kind: "status", status: "ready" }]);
+    expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(chunkOne!)).toEqual([
       CELL("b", 8),
       { kind: "record-deleted", recordId: OTHER_RECORD_ID, version: 2, actorId: ACTOR_ID },
@@ -92,7 +100,7 @@ describe("协同桥的黄金样例", () => {
     const [handshake, ahead, fill] = scenario(2).frames;
     const { bridge, sent, step } = open();
 
-    expect(step(handshake!)).toEqual([{ kind: "status", status: "ready" }]);
+    expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(ahead!)).toEqual([
       { kind: "gap", from: 13 },
       { kind: "status", status: "gap" },
@@ -116,7 +124,7 @@ describe("协同桥的黄金样例", () => {
     const [handshake, required, chunkOne, chunkTwo] = scenario(3).frames;
     const { bridge, step } = open();
 
-    expect(step(handshake!)).toEqual([{ kind: "status", status: "ready" }]);
+    expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(required!)).toEqual([
       { kind: "snapshot-required", since: 12, oldestSeq: 40 },
       { kind: "status", status: "catching-up" },
@@ -153,7 +161,7 @@ describe("协同桥的黄金样例", () => {
     const [handshake, conflict, later, error] = scenario(4).frames;
     const { bridge, step } = open();
 
-    expect(step(handshake!)).toEqual([{ kind: "status", status: "ready" }]);
+    expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(conflict!)).toEqual([
       {
         kind: "conflict",
@@ -177,7 +185,7 @@ describe("协同桥的黄金样例", () => {
     const [handshake, first, second, deletion] = scenario(5).frames;
     const { bridge, step } = open();
 
-    expect(step(handshake!)).toEqual([{ kind: "status", status: "ready" }]);
+    expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(first!)).toEqual([
       {
         kind: "view",

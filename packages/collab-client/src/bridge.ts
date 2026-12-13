@@ -59,6 +59,7 @@ export type SubmitResult =
  * 状态变化也是影响：它不是隐式副作用。
  */
 export type BridgeEffect =
+  | { kind: "hello"; seq: number; heartbeatSeconds: number; sessionId: string }
   | { kind: "status"; status: BridgeStatus }
   | { kind: "acknowledged"; opId: string }
   | {
@@ -355,6 +356,12 @@ export class CollabBridge {
   private translate(event: SessionEvent): void {
     switch (event.kind) {
       case "hello":
+        this.emit({
+          kind: "hello",
+          seq: event.frame.seq,
+          heartbeatSeconds: event.frame.heartbeat_seconds,
+          sessionId: event.frame.session_id,
+        });
         this.setStatus("ready");
         return;
       case "duplicate":
