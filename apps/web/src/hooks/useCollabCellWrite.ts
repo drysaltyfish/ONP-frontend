@@ -28,6 +28,11 @@ export interface CollabCellWriteState extends CellWriteState {
   /** realtime = 提交走协同并等待确认；rest = 退回 PATCH + version。 */
   mode: "realtime" | "rest";
   collabStatus: CollabConnectionState["status"];
+  /** 长文本合并降级的常驻说明；成功提交或换格后清空。 */
+  notice: string | null;
+  /** 编辑会话开始/结束：文本单元格在这段时间里持有 Y.Doc（票 m2-frontend-22）。 */
+  beginText: (recordId: string, fieldId: string) => void;
+  endText: (recordId: string, fieldId: string) => void;
 }
 
 export function useCollabCellWrite(
@@ -39,9 +44,11 @@ export function useCollabCellWrite(
   const [conflict, setConflict] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedbackSeq, setFeedbackSeq] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const pending = useRef(new Map<string, PendingWrite>());
   // 自己发出的 op id：只有自己的确认才知道「覆盖了别人」；远端帧的 op id 不该走这个判断。
   const ownOps = useRef(new Set<string>());
+  const textReady = useRef(new Set<string>());
   const { subscribe, ready, bridge, sync } = connection;
   // 补齐期间也走 REST：新写入与补回来的旧帧谁先谁后，不该由客户端猜。
   const realtime = ready && sync === "ready";
@@ -63,7 +70,12 @@ export function useCollabCellWrite(
             effect.value,
             effect.version,
           );
+          const isOwn = effect.opId !== undefined && ownOps.current.has(effect.opId);
+          if (isOwn && effect.mergeReport?.degraded === true) {
+            setNotice(effect.mergeReport.degraded_reason ?? "服务端无法使用字符级合并");
+          }
           if (
+            isOwn &&
             effect.opId !== undefined &&
             ownOps.current.delete(effect.opId) &&
             effect.overwritten === true
@@ -71,6 +83,12 @@ export function useCollabCellWrite(
             setConflict("已覆盖他人同时提交的修改");
             setFeedbackSeq((current) => current + 1);
           }
+          return;
+        }
+        case "text": {
+          // 文本帧的 value 是服务端渲染后的投影：先对齐缓存，编辑中的草稿仍归编辑器。
+          textReady.current.add(effect.recordId + ":" + effect.fieldId);
+          applyCellToPages(queryClient, tableId, effect.recordId, effect.fieldId, effect.value);
           return;
         }
         case "acknowledged": {
@@ -158,7 +176,23 @@ export function useCollabCellWrite(
       if (!realtime || bridge === null || version === undefined) {
         return rest.writeCell(recordId, version, fieldId, value);
       }
-      const submitted = bridge.submit({ recordId, fieldId, value, baseVersion: version });
+      // 文本单元格：把草稿并进本会话的 Y.Doc，带增量走字符级合并。
+      let textUpdate: string | undefined;
+      const textKey = recordId + ":" + fieldId;
+      if (typeof value === "string" && textReady.current.has(textKey)) {
+        const doc = bridge.textCell(recordId, fieldId);
+        const vector = doc.stateVector();
+        doc.replaceText(value);
+        const encoded = doc.updateSince(vector);
+        if (encoded !== "") textUpdate = encoded;
+      }
+      const submitted = bridge.submit({
+        recordId,
+        fieldId,
+        value,
+        baseVersion: version,
+        ...(textUpdate === undefined ? {} : { textUpdate }),
+      });
       if (!submitted.accepted) {
         // 单帧过大或待发队列已满：协同这条路走不通，退回 REST，不让这次编辑丢掉。
         return rest.writeCell(recordId, version, fieldId, value);
@@ -166,6 +200,7 @@ export function useCollabCellWrite(
       const opId = submitted.pending.opId;
       setConflict(null);
       setError(null);
+      setNotice(null);
       // 本地先显示草稿；服务端值在 op_applied / conflict 到达时覆盖。
       applyCellToPages(queryClient, tableId, recordId, fieldId, value, undefined, false);
       ownOps.current.add(opId);
@@ -186,6 +221,24 @@ export function useCollabCellWrite(
     [bridge, queryClient, realtime, report, rest, tableId],
   );
 
+  const beginText = useCallback(
+    (recordId: string, fieldId: string) => {
+      if (!realtime || bridge === null) return;
+      // 打开文档并向服务端要一次文本状态：带空状态向量时服务端回增量或快照。
+      bridge.textCell(recordId, fieldId);
+      bridge.requestText(recordId, fieldId);
+    },
+    [bridge, realtime],
+  );
+
+  const endText = useCallback(
+    (recordId: string, fieldId: string) => {
+      textReady.current.delete(recordId + ":" + fieldId);
+      bridge?.releaseText(recordId, fieldId);
+    },
+    [bridge],
+  );
+
   return {
     ...rest,
     writeCell,
@@ -194,5 +247,8 @@ export function useCollabCellWrite(
     feedbackSeq: rest.feedbackSeq + feedbackSeq,
     mode: realtime ? "realtime" : "rest",
     collabStatus: connection.status,
+    notice,
+    beginText,
+    endText,
   };
 }

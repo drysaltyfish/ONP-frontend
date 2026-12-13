@@ -464,6 +464,11 @@ export function RecordsPage() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
       <ViewWarnings warnings={records.warnings} />
+      {write.notice === null || write.notice === undefined ? null : (
+        <Notice tone="info" title="文本合并已降级">
+          {write.notice}
+        </Notice>
+      )}
       {collab.sync === "catching-up" || collab.sync === "gap" ? (
         <Notice tone="info" title="同步中">
           补齐完成前修改按普通保存提交
@@ -515,6 +520,8 @@ export function RecordsPage() {
         presence={<CollabPresence users={presence.users} />}
         remoteCursors={cursorUsers}
         onCellCursor={presence.sendCursor}
+        onEditBegin={write.beginText}
+        onEditEnd={write.endText}
       />
     </div>
   );

@@ -99,6 +99,9 @@ export interface RecordsViewProps {
   remoteCursors?: GridProps["remoteCursors"];
   /** 选中格变化：页面据此节流上报自己的光标。 */
   onCellCursor?: GridProps["onCellCursor"];
+  /** 文本编辑会话的起止：页面据此持有/释放 Y.Doc（票 m2-frontend-22）。 */
+  onEditBegin?: GridProps["onEditBegin"];
+  onEditEnd?: GridProps["onEditEnd"];
 }
 
 /** 弹层正在处理的单元格；returnFocusTo 记下打开前的焦点落点。 */
@@ -203,6 +206,8 @@ export function RecordsView({
   presence = null,
   remoteCursors,
   onCellCursor,
+  onEditBegin,
+  onEditEnd,
 }: RecordsViewProps) {
   useWriteFeedback(feedbackSeq, conflict, writeError, readOnlyReason);
   useColumnFeedback(columnFeedback);
@@ -364,6 +369,8 @@ export function RecordsView({
             onPaste={onPaste}
             remoteCursors={narrow ? undefined : remoteCursors}
             onCellCursor={onCellCursor}
+            onEditBegin={onEditBegin}
+            onEditEnd={onEditEnd}
           />
         </div>
         {createFooter}
