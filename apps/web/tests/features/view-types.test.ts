@@ -33,6 +33,11 @@ describe("视图类型注册表", () => {
     expect(viewTypeOf("kanban")?.configFields.map((field) => [field.key, field.required])).toEqual([
       ["group", true],
     ]);
+    // 后端看板分组接受单选与多选两种存储值，创建候选要与之对齐。
+    expect(viewTypeOf("kanban")?.configFields[0]?.candidates).toEqual([
+      "single_select",
+      "multi_select",
+    ]);
     expect(viewTypeOf("calendar")?.configFields.map((field) => field.key)).toEqual(["date_field"]);
     expect(viewTypeOf("gantt")?.configFields.map((field) => field.key)).toEqual([
       "start_field",
@@ -59,14 +64,14 @@ describe("视图类型注册表", () => {
 });
 
 describe("配置字段候选", () => {
-  it("看板分组只给单选字段", () => {
-    expect(candidateFieldsOf("single_select", FIELDS).map((field) => field.id)).toEqual([
-      "f-status",
-    ]);
+  it("看板分组给单选与多选字段", () => {
+    expect(
+      candidateFieldsOf(["single_select", "multi_select"], FIELDS).map((field) => field.id),
+    ).toEqual(["f-status", "f-tags"]);
   });
 
   it("日历与甘特只给日期字段", () => {
-    expect(candidateFieldsOf("date", FIELDS).map((field) => field.id)).toEqual([
+    expect(candidateFieldsOf(["date"], FIELDS).map((field) => field.id)).toEqual([
       "f-due",
       "f-start",
       "f-end",

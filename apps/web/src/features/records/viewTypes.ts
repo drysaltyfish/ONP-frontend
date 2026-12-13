@@ -15,15 +15,16 @@ export type ViewType = "grid" | "kanban" | "calendar" | "gantt";
 /** 类型专属配置的键，与契约 ViewConfig 的对应小节同名（config.group、config.date_field…）。 */
 export type ViewConfigFieldKey = "group" | "date_field" | "start_field" | "end_field";
 
-/** 配置项能选哪类字段：看板分组要可枚举的单选，日历与甘特要日期。 */
-export type ViewConfigCandidateKind = "single_select" | "date";
+/** 配置项能选哪类字段：看板分组要可枚举的单选 / 多选，日历与甘特要日期。 */
+export type ViewConfigCandidateKind = "single_select" | "multi_select" | "date";
 
 export interface ViewConfigFieldSpec {
   readonly key: ViewConfigFieldKey;
   /** 表单项名；服务端 422 落到这一项时，原因显示在它下面。 */
   readonly label: string;
   readonly required: boolean;
-  readonly candidates: ViewConfigCandidateKind;
+  /** 可选的字段类型：一个配置项可以接受多种类型（看板分组单选与多选都行）。 */
+  readonly candidates: readonly ViewConfigCandidateKind[];
   /** 必须与另一项取不同字段：甘特的结束日期不能等于开始日期。 */
   readonly distinctFrom?: ViewConfigFieldKey;
 }
@@ -76,7 +77,13 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
     // 渲染器由票 13 启用：RecordsPage 分派到 KanbanView，创建候选随之打开。
     implemented: true,
     configFields: [
-      { key: "group", label: "分组字段", required: true, candidates: "single_select" },
+      {
+        key: "group",
+        label: "分组字段",
+        required: true,
+        // 后端看板的分组维度接受 single_select 与 multi_select（docs/views.md「类型矩阵」）。
+        candidates: ["single_select", "multi_select"],
+      },
     ],
     defaultConfig: () => ({ group: [] }),
     createBody: (name, config) => ({
@@ -89,7 +96,7 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
     type: "calendar",
     label: "日历",
     implemented: false,
-    configFields: [{ key: "date_field", label: "日期字段", required: true, candidates: "date" }],
+    configFields: [{ key: "date_field", label: "日期字段", required: true, candidates: ["date"] }],
     defaultConfig: () => ({ date_field: "" }),
     createBody: (name, config) => ({
       name,
@@ -103,12 +110,12 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
     implemented: false,
     configFields: [
       // 起止是两个不同的日期字段：后端对「相同字段」与「非日期」都返回 422。
-      { key: "start_field", label: "开始日期", required: true, candidates: "date" },
+      { key: "start_field", label: "开始日期", required: true, candidates: ["date"] },
       {
         key: "end_field",
         label: "结束日期",
         required: true,
-        candidates: "date",
+        candidates: ["date"],
         distinctFrom: "start_field",
       },
     ],
@@ -147,12 +154,12 @@ export function viewFieldCandidates(fields: readonly Field[]): ViewFieldCandidat
   return candidates;
 }
 
-/** 某一类配置项的候选：单选给 single_select，日历与甘特给 date。 */
+/** 某个配置项的候选：只看字段类型是否落在声明的那几种里（顺序沿用字段列表）。 */
 export function candidateFieldsOf(
-  kind: ViewConfigCandidateKind,
+  kinds: readonly ViewConfigCandidateKind[],
   fields: readonly Field[],
 ): ViewFieldCandidate[] {
-  return viewFieldCandidates(fields).filter((field) => field.type === kind);
+  return viewFieldCandidates(fields).filter((field) => kinds.some((kind) => kind === field.type));
 }
 
 /** 草稿里某个配置键的当前值；分组是一个元素的数组，取首项。 */
