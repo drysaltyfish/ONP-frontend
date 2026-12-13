@@ -3,7 +3,7 @@ import * as Y from "yjs";
 import { fromBase64, toBase64 } from "../src/base64";
 import type { ClientFrame, RecordOpFrame, ServerFrame } from "../src/frames";
 
-/** 内存版服务端：只实现 provider 契约测试需要的那几条帧。 */
+/** 内存版服务端：只实现桥的契约测试需要的那几条帧。 */
 export interface MockServer {
   readonly received: ClientFrame[];
   readonly history: RecordOpFrame[];
