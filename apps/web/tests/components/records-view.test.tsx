@@ -53,6 +53,8 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     feedbackSeq: 0,
     // 本票之前没有筛选/排序面板：这批用例不覆盖它，面板入口给 null 即可。
     query: null,
+    // 分组入口属于票 17 补的 W2 缺口：这批用例不覆盖它。
+    group: null,
     queryRevision: "tbl-1",
     ...overrides,
   };

@@ -1,11 +1,14 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordsPage } from "@/features/records/RecordsPage";
 
 /** 表格取数的服务端降级说明：按用例改写，验证四类视图共用的 warnings 通道（票 m2-frontend-17）。 */
 const feed = vi.hoisted(() => ({ warnings: [] as string[] }));
+
+/** 视图配置写回：分组入口（票 17 补 W2 缺口）断言的是 PATCH 补丁的形状。 */
+const configCalls = vi.hoisted(() => [] as { viewId: string; patch: unknown }[]);
 
 // 记录页的视图接线：字段与记录来自 hooks，视图列表换成可切换的替身，
 // 断言的是「config 决定列与行高」以及「切换视图重挂网格」（票 m2-frontend-06）。
@@ -106,8 +109,11 @@ vi.mock("@/hooks/useViews", async () => {
         duplicateView: async () => false,
         renameView: async () => false,
         deleteView: async () => false,
-        // 票 m2-frontend-08 的列配置写回：这批用例只关心列与密度的映射，写回给空实现。
-        updateViewConfig: async () => false,
+        // 票 m2-frontend-08 的列配置写回；分组用例断言 patch 形状，其余用例只关心列与密度。
+        updateViewConfig: async (viewId: string, patch: unknown) => {
+          configCalls.push({ viewId, patch });
+          return false;
+        },
         mutating: false,
         mutationError: null,
         configConflict: null,
@@ -162,6 +168,10 @@ vi.mock("@/hooks/usePasteWrite", () => ({
 }));
 
 describe("记录页按视图配置渲染", () => {
+  beforeEach(() => {
+    configCalls.length = 0;
+  });
+
   it("config.fields 决定列：hidden 的字段不出列，width 覆盖默认，row_height 决定密度", () => {
     renderPage();
 
@@ -252,5 +262,21 @@ describe("记录页按视图配置渲染", () => {
       switchTo("v1");
     });
     expect(recordsFeed.enabled.at(-1)).toBe(true);
+  });
+
+  it("表格工具栏的分组入口写回 config.group 小节", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "分组" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "添加分组" }));
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "分组字段 1" }), {
+      target: { value: "name" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "应用" }));
+
+    await waitFor(() => {
+      expect(configCalls).toHaveLength(1);
+    });
+    expect(configCalls[0]).toEqual({ viewId: "v1", patch: { group: ["name"] } });
   });
 });
