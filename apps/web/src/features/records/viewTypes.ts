@@ -3,7 +3,7 @@
  *
  * 每类声明标签、渲染器是否就位、创建时需要的配置项（选哪些字段、必填与否）、默认配置与创建请求体；
  * ViewBar、创建对话框与 RecordsPage 都查这一份，不写第二份类型分支。
- * 看板（票 13）与日历（票 14）已把 implemented 置 true 并在渲染分派处接入自己的渲染器；甘特留给票 15。
+ * 看板（票 13）、日历（票 14）与甘特（票 15）都已把 implemented 置 true 并在渲染分派处接入自己的渲染器。
  * 视图配置仍是服务端的唯一权威（docs/adr/0011）：这里只产出「创建请求」的配置小节，不保存已建视图的配置。
  */
 import { validationFieldEntriesOf } from "@/grid/write";
@@ -108,7 +108,8 @@ const REGISTRATIONS: readonly ViewTypeRegistration[] = [
   {
     type: "gantt",
     label: "甘特",
-    implemented: false,
+    // 渲染器由票 15 启用：RecordsPage 分派到 GanttView，创建候选随之打开。
+    implemented: true,
     configFields: [
       // 起止是两个不同的日期字段：后端对「相同字段」与「非日期」都返回 422。
       { key: "start_field", label: "开始日期", required: true, candidates: ["date"] },
