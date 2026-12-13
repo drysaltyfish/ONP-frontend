@@ -5,22 +5,16 @@
  * 返回值是网格接缝上的 CellCommitResult（grid/types.ts），失败原因回给编辑会话，草稿不丢。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState } from "react";
 import type { paths } from "@onp/api-types";
 
 import { useTransport } from "@/hooks/transport";
-import {
-  clearReadOnlyReasons,
-  readOnlyReasonOf,
-  rememberReadOnly,
-  subscribeReadOnlyReasons,
-} from "@/hooks/readOnlyCache";
+import { useReadOnlyGate } from "@/hooks/useReadOnlyGate";
 import type { CellCommitResult } from "@/grid/types";
 import { cellCommitFailureOf } from "@/grid/write";
 import { asApiError } from "@/lib/api";
 import type { RecordWrite } from "@/lib/contract";
 import { invalidateRecords } from "@/lib/queryKeys";
-import { onSessionEnded } from "@/lib/session";
 
 type RecordResponse =
   paths["/tables/{table_id}/records/{record_id}"]["patch"]["responses"][200]["content"]["application/json"];
@@ -48,14 +42,8 @@ export function useCellWrite(tableId: string): CellWriteState {
   const [feedbackSeq, setFeedbackSeq] = useState(0);
   const [pending, setPending] = useState(false);
   // 降级记在本页会话里，组件 state 不持有它：换表回来、换路由再回来都不该为同一张表再吃一次 403，
-  // 而一张表的 403 也不能漂到别的表上（hooks/readOnlyCache.ts）。
-  const readOnlyReason = useSyncExternalStore(
-    subscribeReadOnlyReasons,
-    useCallback(() => readOnlyReasonOf(tableId), [tableId]),
-  );
-
-  // 会话结束后换的是身份：上一个身份的降级不能继续压在这张表上。
-  useEffect(() => onSessionEnded(clearReadOnlyReasons), []);
+  // 而一张表的 403 也不能漂到别的表上（hooks/useReadOnlyGate.ts）。
+  const { reason: readOnlyReason, remember } = useReadOnlyGate(tableId);
 
   const writeCell = useCallback(
     async (
@@ -94,7 +82,7 @@ export function useCellWrite(tableId: string): CellWriteState {
         if (apiError.status === 403) {
           // 降级同样是一次性事件：用户需要看到「这张表已转为只读」，
           // 常驻的工具栏状态行只说明原因、不宣告后果（约定第 3 条）。
-          rememberReadOnly(tableId, apiError.message);
+          remember(apiError.message);
           setFeedbackSeq((current) => current + 1);
           await invalidateRecords(queryClient, tableId);
           return { ok: false, reason: apiError.message };
@@ -110,7 +98,7 @@ export function useCellWrite(tableId: string): CellWriteState {
         setPending(false);
       }
     },
-    [queryClient, readOnlyReason, tableId, transport],
+    [queryClient, readOnlyReason, remember, tableId, transport],
   );
 
   return { writeCell, conflict, readOnlyReason, error, feedbackSeq, pending };
