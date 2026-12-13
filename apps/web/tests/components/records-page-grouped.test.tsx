@@ -56,16 +56,10 @@ vi.mock("@/hooks/useAggregate", () => ({
   useAggregate: () => ({ buckets: [], truncated: false, loading: false, error: null }),
 }));
 
-vi.mock("@/hooks/useCellWrite", () => ({
-  useCellWrite: () => ({
-    writeCell: async () => ({ ok: true }),
-    conflict: null,
-    readOnlyReason: null,
-    error: null,
-    feedbackSeq: 0,
-    pending: false,
-  }),
-}));
+vi.mock("@/hooks/useCollabCellWrite", async () => {
+  const { collabCellWriteMock } = await import("../helpers/collabMocks");
+  return collabCellWriteMock();
+});
 
 vi.mock("@/hooks/useRecordMutations", () => ({
   useRecordMutations: () => ({

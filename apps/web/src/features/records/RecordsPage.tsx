@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
+import { Notice } from "@/components/common/Notice";
 import {
   columnPatch,
   hideColumn,
@@ -12,6 +13,7 @@ import {
 import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { createFieldsOf } from "@/features/records/createRecordForm";
 import { GroupedRecords } from "@/features/records/GroupedRecords";
+import { CollabPresence } from "@/features/records/CollabPresence";
 import type { GroupConfigProps } from "@/features/records/GroupConfigBar";
 import { groupFieldCandidates, groupFromConfig } from "@/features/records/groupConfig";
 import { RecordsView } from "@/features/records/RecordsView";
@@ -35,7 +37,9 @@ import type { FilterDraft } from "@/lib/filter";
 import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
 import type { SortKey } from "@/lib/contract";
 import { isSortableField, sortFromConfig } from "@/lib/sort";
-import { useCellWrite } from "@/hooks/useCellWrite";
+import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
+import { useCollabConnection } from "@/hooks/useCollabConnection";
+import { useCollabPresence } from "@/hooks/useCollabPresence";
 import { useFields } from "@/hooks/useFields";
 import { useRecordMutations } from "@/hooks/useRecordMutations";
 import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
@@ -43,6 +47,13 @@ import { useRecords } from "@/hooks/useRecords";
 import { useViews } from "@/hooks/useViews";
 import { parsePasteMatrix, planPaste } from "@/lib/paste";
 import { isGroupedView, viewQueryRevision } from "@/lib/viewQuery";
+
+/** 4403 的关闭原因：协同端点不再重连，界面要说清是权限还是表没了。 */
+const COLLAB_FORBIDDEN_TEXT: Record<string, string> = {
+  "perm.revoked": "表权限已被撤销",
+  "table.deleted": "表已被删除",
+  "tenant.suspended": "租户已挂起",
+};
 
 /**
  * 本地列宽的乐观层：字段 id → 像素，按网格（视图 id，没有视图时是表 id）打标。
@@ -63,8 +74,13 @@ export function RecordsPage() {
   const { tableId = "" } = useParams();
   const narrow = useNarrowScreen();
   const fields = useFields(tableId);
+  // 协同连接只在这里建一次；视图同步、写入、在线状态与光标都复用它。
+  const collab = useCollabConnection(tableId);
   // 默认入口：表格优先；列表里没有表格视图时回落到已实现渲染器的类型（票 m2-frontend-17）。
-  const views = useViews(tableId, { implementedTypes: implementedViewTypes() });
+  const views = useViews(tableId, {
+    implementedTypes: implementedViewTypes(),
+    collab,
+  });
   // 写配置的回调在 hook 里是稳定引用，单独取出后 useCallback 的依赖才不会被整个 views 对象带走。
   const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;
@@ -103,7 +119,12 @@ export function RecordsPage() {
     enabled: !views.loading && viewRenderer === null && !groupedView && !viewUnsupported,
     configRevision: queryShape,
   });
-  const write = useCellWrite(tableId);
+  const write = useCollabCellWrite(tableId, collab);
+  const presence = useCollabPresence(collab);
+  const cursorUsers = useCallback(
+    (recordId: string, fieldId: string) => presence.userIdsByCell.get(recordId + ":" + fieldId),
+    [presence.userIdsByCell],
+  );
   const { writeCell } = write;
   // 批量粘贴（票 m2-frontend-05）：解析与映射在纯函数里算，这里只把计划交给写入 hook。
   const pasteWrite = usePasteWrite(tableId);
@@ -449,6 +470,24 @@ export function RecordsPage() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
       <ViewWarnings warnings={records.warnings} />
+      {write.notice === null || write.notice === undefined ? null : (
+        <Notice tone="info" title="文本合并已降级">
+          {write.notice}
+        </Notice>
+      )}
+      {collab.forbiddenReason !== null ? (
+        <Notice tone="destructive" title="协同已断开">
+          {COLLAB_FORBIDDEN_TEXT[collab.forbiddenReason] ?? collab.forbiddenReason}
+        </Notice>
+      ) : collab.sync === "catching-up" || collab.sync === "gap" ? (
+        <Notice tone="info" title="同步中">
+          补齐完成前修改按普通保存提交
+        </Notice>
+      ) : write.mode === "rest" ? (
+        <Notice tone="info" title="非实时">
+          修改按普通保存提交
+        </Notice>
+      ) : null}
       <RecordsView
         // 换表换视图换网格的 key：本地宽度覆盖与选区随网格归零（Grid 不带表标识）。
         gridKey={gridKey}
@@ -488,6 +527,11 @@ export function RecordsPage() {
         viewportHeight={viewportHeight}
         onColumnResize={onColumnResize}
         gridAreaRef={gridAreaRef}
+        presence={<CollabPresence users={presence.users} />}
+        remoteCursors={cursorUsers}
+        onCellCursor={presence.sendCursor}
+        onEditBegin={write.beginText}
+        onEditEnd={write.endText}
       />
     </div>
   );

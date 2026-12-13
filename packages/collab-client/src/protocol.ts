@@ -40,10 +40,10 @@ function asNumber(object: Record<string, unknown>, name: string): number {
   return value;
 }
 
-function asNullableString(object: Record<string, unknown>, name: string): string | null {
+/** 单元格值是原始 JSON：文本是字符串，数字、布尔、多选数组原样过。 */
+function asJsonValue(object: Record<string, unknown>, name: string): unknown {
   const value = object[name];
-  if (value === null) return null;
-  if (typeof value !== "string") invalid("字段 " + name + " 必须是字符串或 null");
+  if (value === undefined) invalid("字段 " + name + " 缺失");
   return value;
 }
 
@@ -107,12 +107,12 @@ function parseRecordOp(value: unknown): RecordOpFrame {
       seq: asNumber(object, "seq"),
       record_id: asString(object, "record_id"),
       field_id: asString(object, "field_id"),
-      value: asNullableString(object, "value"),
+      value: asJsonValue(object, "value"),
       version: asNumber(object, "version"),
       actor_id: asString(object, "actor_id"),
     };
     const previous = object["previous_value"];
-    if (previous === null || typeof previous === "string") frame.previous_value = previous;
+    if (previous !== undefined) frame.previous_value = previous;
     const overwritten = object["overwritten"];
     if (typeof overwritten === "boolean") frame.overwritten = overwritten;
     const opId = optionalString(object, "op_id");
@@ -159,7 +159,7 @@ function parseConflict(object: Record<string, unknown>): ConflictFrame {
     field_id: asString(object, "field_id"),
     reason,
     current_version: asNumber(object, "current_version"),
-    current_value: asNullableString(object, "current_value"),
+    current_value: object["current_value"],
   };
 }
 

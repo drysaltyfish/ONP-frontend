@@ -1,4 +1,4 @@
-> 后续：本文「协同放到第二里程碑」的前提已被 [ADR-0011](0011-milestone-phasing-and-view-model.md) 取代——第二里程碑先做可用与多视图，协同排第三波；本文其余内容仍是第一里程碑的决策记录。
+> 后续：本文「协同放到第二里程碑」的前提已被 [ADR-0011](0011-milestone-phasing-and-view-model.md) 取代——第二里程碑先做可用与多视图，协同排第三波；W3 的落地范围、降级路径与重开条件见 [ADR-0012](0012-collaboration-wave-and-degradation.md)。本文其余内容仍是第一里程碑的决策记录。
 
 # 协同分期：第一里程碑只做 REST 与乐观锁
 

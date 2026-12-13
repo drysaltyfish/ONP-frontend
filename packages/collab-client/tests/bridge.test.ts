@@ -194,7 +194,7 @@ describe("协同桥的文本单元格", () => {
     expect(bridge.textCell(RECORD_ID, "note").value).toBe("备注");
   });
 
-  it("释放后入站文本帧在新建的空文档上重建", () => {
+  it("释放后入站文本帧不重建文档：文档只跟编辑会话", () => {
     const bridge = new CollabBridge({ transport: { send: () => {} } });
     bridge.textCell(RECORD_ID, FIELD_ID).insert("旧草稿");
     bridge.releaseText(RECORD_ID, FIELD_ID);
@@ -212,8 +212,10 @@ describe("协同桥的文本单元格", () => {
       seq: 12,
       version: 5,
     });
-    expect(effects).toMatchObject([{ kind: "text", recordId: RECORD_ID, fieldId: FIELD_ID }]);
-    expect(bridge.textCell(RECORD_ID, FIELD_ID).value).toBe("服务端值");
+    expect(effects).toEqual([]);
+    expect(bridge.textDocument(RECORD_ID, FIELD_ID)).toBeUndefined();
+    // 没有会话时不会为远端帧建文档；下次打开编辑会话才重新取状态。
+    expect(bridge.textCell(RECORD_ID, FIELD_ID).value).toBe("");
   });
 });
 
