@@ -1,5 +1,5 @@
-// 条的 ARIA 角色由容器承担：bar 是绝对定位的数据图形，<img> 需要 src，二者都用 div 拼装。
-// 今天竖线同理：<hr> 的 UA 边框与外边距要逐条覆盖，反而更难保证一条干净的竖线。
+// 条与今天竖线都用 div 承担 ARIA 角色：条是绝对定位的数据图形（<img> 需要 src），
+// 竖线要一条干净的线段（<hr> 的 UA 边框与外边距要逐条覆盖，反而更容易画歪）。
 /* oxlint-disable jsx-a11y/prefer-tag-over-role */
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
 import { Button } from "@/components/ui/button";
+import { todayKey } from "@/features/records/calendar";
 import {
   GANTT_SCALES,
   GANTT_SCALE_LABELS,
@@ -62,13 +63,6 @@ function recordTitle(record: CellViewRecord, primaryField: CellViewField | null)
     .render(record.values[primaryField.id] ?? null, primaryField);
 }
 
-/** 当前本地日期键（`YYYY-MM-DD`）：与日历的 todayKey 同一口径，取设备本地年月日。 */
-function localTodayKey(): string {
-  const now = new Date();
-  const pad = (value: number) => (value < 10 ? "0" + value : String(value));
-  return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
-}
-
 /**
  * 甘特视图（票 m2-frontend-15）：按 config.start_field 与 config.end_field 画条，只读呈现。
  * 不做拖拽改期、不做依赖箭头、不做关键路径：写回与协同留给 W3。
@@ -91,7 +85,8 @@ export function GanttView({
   today: todayProp,
 }: GanttViewProps) {
   const [scale, setScale] = useState<GanttScale>("month");
-  const today = todayProp ?? localTodayKey();
+  // 今天取设备本地日期，与日历同一个 helper：两处各写一遍会在 UTC 边界上分叉。
+  const today = todayProp ?? todayKey();
 
   if (loading) return <Skeleton variant="table" />;
   if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
