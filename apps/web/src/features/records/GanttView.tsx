@@ -2,8 +2,6 @@
 // 竖线要一条干净的线段（<hr> 的 UA 边框与外边距要逐条覆盖，反而更容易画歪）。
 /* oxlint-disable jsx-a11y/prefer-tag-over-role */
 import { useState } from "react";
-import type { ReactNode } from "react";
-
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
@@ -22,7 +20,7 @@ import {
   ganttTicks,
   ganttTodayOffset,
 } from "@/features/records/gantt";
-import { fieldRegistry } from "@/grid/fields/registry";
+import { recordTitle } from "@/features/records/recordTitle";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 /** 左侧记录列宽：主字段一行放得下四五个汉字，再宽就挤时间轴。 */
@@ -53,14 +51,6 @@ export interface GanttViewProps {
   onRetry: () => void;
   /** 今天的日期键；缺省按设备本地日期，测试注入固定值。 */
   today?: string;
-}
-
-/** 记录标题：主字段的注册表投影；没有主字段时记录 id 是唯一可读标识。 */
-function recordTitle(record: CellViewRecord, primaryField: CellViewField | null): ReactNode {
-  if (primaryField === null) return record.id;
-  return fieldRegistry
-    .get(primaryField.type)
-    .render(record.values[primaryField.id] ?? null, primaryField);
 }
 
 /**
