@@ -301,6 +301,40 @@ describe("视图维护的最简入口", () => {
     queryClient.clear();
   });
 
+  it("创建失败把完整原因交回表单，不写进工具栏错误", async () => {
+    const invalid = new ApiError(422, "validation.invalid", "参数校验失败", "req-1", {
+      fields: [{ field: "config.group", reason: "分组字段必须是单选" }],
+    });
+    const { wrapper, queryClient } = setup(TABLE_VIEWS, invalid);
+    const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.current?.id).toBe("v-grid");
+    });
+
+    let created: ViewMutationResult = { ok: true };
+    await act(async () => {
+      created = await result.current.createView({
+        name: "看板",
+        type: "kanban",
+        config: { group: ["f-status"] },
+      });
+    });
+
+    expect(created).toMatchObject({
+      ok: false,
+      error: {
+        status: 422,
+        details: { fields: [{ field: "config.group", reason: "分组字段必须是单选" }] },
+      },
+    });
+    // 创建失败由表单显示（含逐项原因），工具栏不重复同一条。
+    expect(result.current.mutationError).toBeNull();
+
+    unmount();
+    queryClient.clear();
+  });
+
   it("重命名当前视图后列表跟着更新", async () => {
     const { wrapper, calls, queryClient } = setup();
     const { result, unmount } = renderHook(() => useViews("tbl-1"), { wrapper });

@@ -158,7 +158,7 @@ export function useViews(tableId: string): ViewsState {
     [tableId],
   );
 
-  /** 三条写入共用同一条收尾：失败收敛成可显示原因，当前视图保持不变。 */
+  /** 维护写入（复制 / 重命名 / 删除）共用同一条收尾：失败收敛成可显示原因，当前视图保持不变。 */
   const runMutation = useCallback(async (task: () => Promise<void>): Promise<boolean> => {
     setMutating(true);
     setMutationError(null);
