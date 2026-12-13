@@ -12,18 +12,17 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { paths } from "@onp/api-types";
 
-import { RECORDS_PAGE_SIZE, viewRecordsPath } from "@/hooks/useRecords";
 import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
 import type { RecordRow } from "@/lib/contract";
 import { queryKeys, type RecordsPosition } from "@/lib/queryKeys";
-import { viewWarningText } from "@/lib/viewWarnings";
+import { offsetHasNext, RECORDS_PAGE_SIZE, viewRecordsPath } from "@/lib/recordsQuery";
+import { viewWarningsText } from "@/lib/viewWarnings";
 
 type RecordsResponse =
   paths["/views/{view_id}/records"]["get"]["responses"][200]["content"]["application/json"];
 
 const FIRST_PAGE: RecordsPosition = { kind: "offset", offset: 0 };
-const NO_WARNINGS: NonNullable<RecordsResponse["warnings"]> = [];
 
 export interface RecordsPagesOptions {
   /** 当前视图：分组视图的取数入口；看板没有「表格入口」这一种形态。 */
@@ -92,15 +91,8 @@ export function useRecordsPages(tableId: string, options: RecordsPagesOptions): 
   const lastPosition = positions[positions.length - 1];
   const total = first?.data?.total;
   // 降级说明按 code 翻成中文（与 useRecords 同一条投影）：首页的 warnings 代表这批页的配置状态。
-  const warnings = useMemo(
-    () => (first?.data?.warnings ?? NO_WARNINGS).map((warning) => viewWarningText(warning.code)),
-    [first?.data?.warnings],
-  );
-  const hasNext =
-    enabled &&
-    lastPosition?.kind === "offset" &&
-    total !== undefined &&
-    lastPosition.offset + RECORDS_PAGE_SIZE < total;
+  const warnings = useMemo(() => viewWarningsText(first?.data?.warnings), [first?.data?.warnings]);
+  const hasNext = enabled && lastPosition !== undefined && offsetHasNext(lastPosition, total);
   const pending = enabled && queries.some((query) => query.isFetching);
   const loading = enabled && (first === undefined || first.isPending);
   const failed = queries.find((query) => query.error !== null && query.error !== undefined);

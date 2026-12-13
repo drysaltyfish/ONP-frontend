@@ -18,18 +18,16 @@ import { useListQuery } from "@/hooks/useListQuery";
 import type { ApiError } from "@/lib/api";
 import type { GroupSummary, RecordRow } from "@/lib/contract";
 import { queryKeys, type RecordsPosition } from "@/lib/queryKeys";
-import { viewWarningText } from "@/lib/viewWarnings";
+import { offsetHasNext, RECORDS_PAGE_SIZE, recordsPath, viewRecordsPath } from "@/lib/recordsQuery";
+import { viewWarningsText } from "@/lib/viewWarnings";
 
 // 按视图取数的响应是表格响应的超集（groups / groups_truncated / warnings）；
 // 表格入口不返回这几项，读取时按缺省处理即可。
 type RecordsResponse =
   paths["/views/{view_id}/records"]["get"]["responses"][200]["content"]["application/json"];
 
-export const RECORDS_PAGE_SIZE = 50;
-
 const FIRST_PAGE: RecordsPosition = { kind: "offset", offset: 0 };
 const NO_GROUPS: GroupSummary[] = [];
-const NO_WARNINGS: NonNullable<RecordsResponse["warnings"]> = [];
 
 export interface RecordsOptions {
   /** 当前视图；null 或缺省时走表格入口。 */
@@ -46,25 +44,6 @@ export interface RecordsOptions {
    * 因此不把 next_cursor 当成翻页依据，hasNext 只看 total（票 m2-frontend-16）。
    */
   offsetOnly?: boolean;
-}
-
-function pageQuery(position: RecordsPosition): string {
-  const params = new URLSearchParams({ limit: String(RECORDS_PAGE_SIZE) });
-  if (position.kind === "cursor") params.set("cursor", position.cursor);
-  else params.set("offset", String(position.offset));
-  return params.toString();
-}
-
-function recordsPath(tableId: string, position: RecordsPosition): string {
-  return "/tables/" + encodeURIComponent(tableId) + "/records?" + pageQuery(position);
-}
-
-/**
- * 按视图取数的路径：看板的分页取数（票 m2-frontend-13）复用这一条，
- * 两个 hook 的端点与分页参数只有一份构造，不各拼一次 query string。
- */
-export function viewRecordsPath(viewId: string, position: RecordsPosition): string {
-  return "/views/" + encodeURIComponent(viewId) + "/records?" + pageQuery(position);
 }
 
 /** 分页位置所属的网格与查询形状：任一变化，位置回到第一页。 */
@@ -116,17 +95,10 @@ export function useRecords(tableId: string, options: RecordsOptions = {}): Recor
 
   const total = query.data?.total;
   const nextCursor = query.data?.next_cursor;
-  const nextOffset =
-    position.kind === "offset" && total !== undefined
-      ? position.offset + RECORDS_PAGE_SIZE
-      : undefined;
-  const hasOffsetNext = nextOffset !== undefined && total !== undefined && nextOffset < total;
+  const hasOffsetNext = offsetHasNext(position, total);
   const hasNext = offsetOnly ? hasOffsetNext : nextCursor !== undefined || hasOffsetNext;
-  // 降级说明按 code 翻成中文；译文函数是纯映射，这里只避免每次渲染都新建数组。
-  const warnings = useMemo(
-    () => (query.data?.warnings ?? NO_WARNINGS).map((warning) => viewWarningText(warning.code)),
-    [query.data?.warnings],
-  );
+  // 降级说明按 code 翻成中文；null 是稳定空表，避免每次渲染都新建数组。
+  const warnings = useMemo(() => viewWarningsText(query.data?.warnings), [query.data?.warnings]);
 
   const nextPage = useCallback(() => {
     const page = query.data;
@@ -134,11 +106,7 @@ export function useRecords(tableId: string, options: RecordsOptions = {}): Recor
       setTagged({ scope, revision, position: { kind: "cursor", cursor: page.next_cursor } });
       return;
     }
-    if (
-      position.kind === "offset" &&
-      page?.total !== undefined &&
-      position.offset + RECORDS_PAGE_SIZE < page.total
-    ) {
+    if (position.kind === "offset" && offsetHasNext(position, page?.total)) {
       setTagged({
         scope,
         revision,
