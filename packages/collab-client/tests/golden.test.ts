@@ -33,7 +33,13 @@ function scenario(index: number) {
   return found;
 }
 
-const CELL = (value: string, version: number, opId?: string): BridgeEffect => ({
+const CELL = (
+  value: unknown,
+  version: number,
+  opId?: string,
+  previousValue?: unknown,
+  overwritten = false,
+): BridgeEffect => ({
   kind: "cell",
   recordId: RECORD_ID,
   fieldId: FIELD_ID,
@@ -41,6 +47,8 @@ const CELL = (value: string, version: number, opId?: string): BridgeEffect => ({
   version,
   actorId: ACTOR_ID,
   ...(opId === undefined ? {} : { opId }),
+  overwritten,
+  ...(previousValue === undefined ? {} : { previousValue }),
 });
 
 /** 握手帧的两条影响：hello（心跳）先于 ready，渲染层两者都要能看见。 */
@@ -69,7 +77,7 @@ describe("协同桥的黄金样例", () => {
     const { bridge, step } = open();
 
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
-    expect(step(singleOp!)).toEqual([CELL("a\nb", 7, "c1")]);
+    expect(step(singleOp!)).toEqual([CELL("a\nb", 7, "c1", "a")]);
     expect(bridge.state.lastSeq).toBe(13);
 
     expect(step(duplicate!)).toEqual([]);
@@ -83,7 +91,7 @@ describe("协同桥的黄金样例", () => {
 
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(chunkOne!)).toEqual([
-      CELL("b", 8),
+      CELL("b", 8, undefined, "a", true),
       { kind: "record-deleted", recordId: OTHER_RECORD_ID, version: 2, actorId: ACTOR_ID },
       { kind: "status", status: "catching-up" },
     ]);
@@ -112,9 +120,9 @@ describe("协同桥的黄金样例", () => {
     expect(sent).toEqual([{ type: "resume", since: 12 }]);
 
     expect(step(fill!)).toEqual([
-      CELL("b", 8),
-      CELL("c", 9),
-      CELL("d", 10, "c9"),
+      CELL("b", 8, undefined, "a"),
+      CELL("c", 9, undefined, "b"),
+      CELL("d", 10, "c9", "c"),
       { kind: "status", status: "ready" },
     ]);
     expect(bridge.state.lastSeq).toBe(15);
@@ -173,7 +181,7 @@ describe("协同桥的黄金样例", () => {
       },
       { kind: "status", status: "conflict" },
     ]);
-    expect(step(later!)).toEqual([CELL("c", 9, "c2"), { kind: "status", status: "ready" }]);
+    expect(step(later!)).toEqual([CELL("c", 9, "c2", "b"), { kind: "status", status: "ready" }]);
     expect(step(error!)).toEqual([
       { kind: "error", code: "validation.invalid", message: "unknown frame type" },
       { kind: "status", status: "error" },

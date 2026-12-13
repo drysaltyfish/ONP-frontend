@@ -32,7 +32,8 @@ export type BridgeStatus = "connecting" | "catching-up" | "ready" | "gap" | "con
 export interface EditingIntent {
   recordId: string;
   fieldId: string;
-  value: string;
+  /** 后端接受的原始 JSON 值（文本、数字、布尔、多选数组）。 */
+  value: unknown;
   baseVersion: number;
   /** 长文本单元格的 Yjs 增量（base64）；带它时服务端走字符级 CRDT 合并。 */
   textUpdate?: string;
@@ -43,7 +44,7 @@ export interface PendingOperation {
   readonly opId: string;
   readonly recordId: string;
   readonly fieldId: string;
-  readonly value: string;
+  readonly value: unknown;
   readonly baseVersion: number;
 }
 
@@ -66,10 +67,13 @@ export type BridgeEffect =
       kind: "cell";
       recordId: string;
       fieldId: string;
-      value: string | null;
+      value: unknown;
       version: number;
       actorId: string;
       opId?: string;
+      /** 本次写入覆盖了他人同时提交的值（LWW 的后写胜）。 */
+      overwritten?: boolean;
+      previousValue?: unknown;
     }
   | { kind: "text"; recordId: string; fieldId: string; value: string; replaced: boolean }
   | { kind: "record-deleted"; recordId: string; version: number; actorId: string }
@@ -90,7 +94,7 @@ export type BridgeEffect =
       fieldId: string;
       reason: ConflictFrame["reason"];
       currentVersion: number;
-      currentValue: string | null;
+      currentValue: unknown;
     }
   | { kind: "error"; code: string; message: string; opId?: string }
   | { kind: "view"; viewId: string; version: number; config: Record<string, unknown> | null }
@@ -298,6 +302,11 @@ export class CollabBridge {
     return { version, config: this.viewConfigs.get(viewId) ?? null };
   }
 
+  /** 放弃等待某条 op 的确认（确认超时）：只清本地待确认表，不撤销服务端可能已生效的写入。 */
+  abandon(opId: string): boolean {
+    return this.pendingOps.delete(opId);
+  }
+
   /** 入站：把一条服务端帧翻译成本地影响列表；状态变化也在这条返回里。 */
   receive(raw: string | ServerFrame): BridgeEffect[] {
     const frame = typeof raw === "string" ? parseServerFrame(raw) : raw;
@@ -452,6 +461,8 @@ export class CollabBridge {
       version: frame.version,
       actorId: frame.actor_id,
       ...(frame.op_id === undefined ? {} : { opId: frame.op_id }),
+      ...(frame.overwritten === undefined ? {} : { overwritten: frame.overwritten }),
+      ...(frame.previous_value === undefined ? {} : { previousValue: frame.previous_value }),
     });
   }
 
