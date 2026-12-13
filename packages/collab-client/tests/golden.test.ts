@@ -39,6 +39,7 @@ const CELL = (
   opId?: string,
   previousValue?: unknown,
   overwritten = false,
+  mergeReport?: Extract<BridgeEffect, { kind: "cell" }>["mergeReport"],
 ): BridgeEffect => ({
   kind: "cell",
   recordId: RECORD_ID,
@@ -49,6 +50,7 @@ const CELL = (
   ...(opId === undefined ? {} : { opId }),
   overwritten,
   ...(previousValue === undefined ? {} : { previousValue }),
+  ...(mergeReport === undefined ? {} : { mergeReport }),
 });
 
 /** 握手帧的两条影响：hello（心跳）先于 ready，渲染层两者都要能看见。 */
@@ -78,7 +80,12 @@ describe("协同桥的黄金样例", () => {
     const { bridge, step } = open();
 
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
-    expect(step(singleOp!)).toEqual([CELL("a\nb", 7, "c1", "a")]);
+    expect(step(singleOp!)).toEqual([
+      CELL("a\nb", 7, "c1", "a", false, {
+        conflict_count: 1,
+        conflicts: [{ paragraph: 1, base: "x", client: "y", server: "z" }],
+      }),
+    ]);
     expect(bridge.state.lastSeq).toBe(13);
 
     expect(step(duplicate!)).toEqual([]);

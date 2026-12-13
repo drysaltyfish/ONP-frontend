@@ -3,6 +3,7 @@ import type {
   ClientFrame,
   ConflictFrame,
   ErrorFrame,
+  MergeReport,
   OpFrame,
   PresenceServerFrame,
   RecordOpFrame,
@@ -81,6 +82,8 @@ export type BridgeEffect =
       /** 本次写入覆盖了他人同时提交的值（LWW 的后写胜）。 */
       overwritten?: boolean;
       previousValue?: unknown;
+      /** 文本合并的瞬时结果：降级时带原因，渲染层据此提示。 */
+      mergeReport?: MergeReport;
     }
   | { kind: "text"; recordId: string; fieldId: string; value: string; replaced: boolean }
   | { kind: "record-deleted"; recordId: string; version: number; actorId: string }
@@ -494,6 +497,7 @@ export class CollabBridge {
       ...(frame.op_id === undefined ? {} : { opId: frame.op_id }),
       ...(frame.overwritten === undefined ? {} : { overwritten: frame.overwritten }),
       ...(frame.previous_value === undefined ? {} : { previousValue: frame.previous_value }),
+      ...(frame.merge_report === undefined ? {} : { mergeReport: frame.merge_report }),
     });
   }
 

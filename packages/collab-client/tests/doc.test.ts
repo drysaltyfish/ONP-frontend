@@ -60,4 +60,42 @@ describe("CellTextDoc", () => {
     expect(doc.stateVector().length).toBeGreaterThan(0);
     doc.destroy();
   });
+
+  it("本地草稿只替换变化片段，两个人同时改不同位置不互相覆盖", () => {
+    // 两个客户端共享同一份基线（同一批 item id），各自只改一处。
+    const base = new Y.Doc();
+    base.getText("text").insert(0, "hello world");
+    const baseUpdate = toBase64(Y.encodeStateAsUpdate(base));
+    const baseVector = toBase64(Y.encodeStateVector(base));
+
+    const alice = new CellTextDoc();
+    alice.applyUpdate(baseUpdate);
+    const bob = new CellTextDoc();
+    bob.applyUpdate(baseUpdate);
+
+    alice.replaceText("hello brave world");
+    bob.replaceText("HELLO world");
+
+    const merged = new CellTextDoc();
+    merged.applyUpdate(baseUpdate);
+    merged.applyUpdate(alice.updateSince(baseVector));
+    merged.applyUpdate(bob.updateSince(baseVector));
+
+    expect(merged.value).toContain("brave");
+    expect(merged.value).toContain("HELLO");
+    merged.destroy();
+    alice.destroy();
+    bob.destroy();
+  });
+
+  it("空状态向量取的增量可应用到空文档", () => {
+    const source = new CellTextDoc();
+    source.insert("旧值");
+    const update = source.updateSince("");
+    const target = new CellTextDoc();
+    target.applyUpdate(update);
+    expect(target.value).toBe("旧值");
+    source.destroy();
+    target.destroy();
+  });
 });
