@@ -5,12 +5,18 @@
  * 快照只在连接状态、丢弃计数或心跳变化时更新。这样 effect 里不需要 setState，
  * StrictMode 的一次卸载/重挂也不会把桥销毁在半路。
  */
-import { CollabBridge, type BridgeEffect, type ClientFrame } from "@onp/collab-client";
+import {
+  CollabBridge,
+  type BridgeEffect,
+  type BridgeStatus,
+  type ClientFrame,
+} from "@onp/collab-client";
 
 import {
   CollabSocket,
   type CollabSocketLike,
   type CollabSocketStatus,
+  type SocketBackoff,
 } from "@/hooks/collab/socket";
 import { refreshAccessToken } from "@/lib/api";
 import { getAccessToken } from "@/lib/session";
@@ -20,6 +26,8 @@ export interface CollabConnectionOptions {
   createSocket?: (url: string) => CollabSocketLike;
   /** 测试用；缺省取 `window.location.origin`。 */
   origin?: string;
+  /** 测试用：缩短退避，避免用例等秒级定时器。 */
+  backoff?: Partial<SocketBackoff>;
 }
 
 export interface CollabConnectionSnapshot {
@@ -28,6 +36,8 @@ export interface CollabConnectionSnapshot {
   ready: boolean;
   /** hello 声明的服务端心跳间隔；只做展示，前端不按它主动探活。 */
   heartbeatSeconds: number | null;
+  /** 桥的同步状态：catching-up / gap 时写入退回 REST，界面标「同步中」。 */
+  sync: BridgeStatus | "idle";
   reconnectAttempt: number;
   droppedInbound: number;
   droppedOutbound: number;
@@ -40,6 +50,7 @@ export const IDLE_COLLAB_SNAPSHOT: CollabConnectionSnapshot = {
   status: "idle",
   ready: false,
   heartbeatSeconds: null,
+  sync: "idle",
   reconnectAttempt: 0,
   droppedInbound: 0,
   droppedOutbound: 0,
@@ -62,6 +73,7 @@ export class CollabConnectionStore {
   private runtime: Runtime | null = null;
   private runtimeUnsubscribe: (() => void) | null = null;
   private heartbeatSeconds: number | null = null;
+  private sync: BridgeStatus | "idle" = "idle";
   private snapshot: CollabConnectionSnapshot = IDLE_COLLAB_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
 
@@ -88,8 +100,14 @@ export class CollabConnectionStore {
     const unsubscribeBridge = bridge.on((effect) => {
       // hello 之前的业务帧会被服务端忽略：收到 hello 才放行排队帧。
       if (effect.kind === "status" && effect.status === "ready") socket?.notifyReady();
+      if (effect.kind === "status") {
+        this.sync = effect.status;
+        this.publish();
+      }
       if (effect.kind === "hello") {
         this.heartbeatSeconds = effect.heartbeatSeconds;
+        // 重连时先补齐再放行新写入：resume 帧排在 socket 的待发队列前面。
+        if (effect.resumeFrom !== null) bridge.resume(effect.resumeFrom);
         this.publish();
       }
     });
@@ -103,10 +121,12 @@ export class CollabConnectionStore {
       onStatus: () => this.publish(),
       refreshToken: refreshAccessToken,
       ...(this.options.origin === undefined ? {} : { origin: this.options.origin }),
+      ...(this.options.backoff === undefined ? {} : { backoff: this.options.backoff }),
     });
     this.runtime = { bridge, socket };
     this.runtimeUnsubscribe = unsubscribeBridge;
     this.heartbeatSeconds = null;
+    this.sync = "idle";
     socket.start();
     this.publish();
   }
@@ -120,6 +140,7 @@ export class CollabConnectionStore {
     runtime?.socket.stop();
     runtime?.bridge.dispose();
     this.heartbeatSeconds = null;
+    this.sync = "idle";
     this.publish();
   }
 
@@ -150,6 +171,7 @@ export class CollabConnectionStore {
             status: socket.status,
             ready: socket.status === "ready",
             heartbeatSeconds: this.heartbeatSeconds,
+            sync: this.sync,
             reconnectAttempt: socket.snapshot().reconnectAttempt,
             droppedInbound: socket.snapshot().droppedInbound,
             droppedOutbound: socket.snapshot().droppedOutbound,
@@ -167,6 +189,7 @@ function sameSnapshot(left: CollabConnectionSnapshot, right: CollabConnectionSna
     left.status === right.status &&
     left.ready === right.ready &&
     left.heartbeatSeconds === right.heartbeatSeconds &&
+    left.sync === right.sync &&
     left.reconnectAttempt === right.reconnectAttempt &&
     left.droppedInbound === right.droppedInbound &&
     left.droppedOutbound === right.droppedOutbound &&
