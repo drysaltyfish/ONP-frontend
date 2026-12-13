@@ -32,3 +32,9 @@
 ## 5. 过程文档
 
 - 按 `docs/agents/issue-tracker.md` 的生命周期，实现结束后清空 `.scratch/<feature>/`；只保留已经沉淀到 README、ADR、约定与术语表的内容。
+## 6. 历史
+
+- 里程碑收尾时把 `git log --graph --oneline` 的并行轨道压到 ≤3 列。
+- 步骤：备份 `pre-flatten/<date>` tag 与 `history/pre-flatten-<date>` 分支 → 镜像 clone 演练 → 在 clone 里跑 `ONP-backend/scripts/flatten-history.sh` → 校验 tree 一致、非 merge 提交身份集合无差异、列数 ≤3 → 回写 `main` → 把里程碑与评审批次分支移到新 tip → 写 `docs/retro/<date>-*.md`。
+- 不 squash、不改非 merge 提交的 message / author / date；被消除的同步 merge 与重建的 merge 逐条写进 retro。
+- 压平会改变全部 hash：引用旧 hash 的文档、评审材料与 CI 记录要按备份 ref 同步。
