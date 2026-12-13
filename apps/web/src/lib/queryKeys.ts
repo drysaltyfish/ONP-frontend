@@ -32,6 +32,12 @@ export const queryKeys = {
    */
   viewRecords: (tableId: string, viewId: string, position: RecordsPosition) =>
     ["records", tableId, "view", viewId, ...positionKey(position)] as const,
+  /**
+   * 聚合汇总（票 m2-frontend-16）：仍在 records 前缀下，写入后的前缀失效会一起刷新小计；
+   * 键里带分组维度与求和字段，换字段或换分组即换缓存槽。
+   */
+  aggregate: (tableId: string, groupBy: readonly string[], field: string, filterKey = "") =>
+    ["records", tableId, "aggregate", ...groupBy, field, filterKey] as const,
 };
 
 /** 写入成功、冲突或权限降级后都要重取该表的当前页：失效范围与键在同一处定义。 */

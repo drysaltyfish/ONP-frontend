@@ -19,7 +19,7 @@
 规则：
 
 - 三层：`views/`（路由级页面，只做编排）→ `components/`（纯展示，props 进、事件出，不发请求）→ `hooks/`（**唯一数据源**：请求、加载与错误状态、协同连接生命周期、变更后重载）。
-- 纯函数放 `lib/`；传输层只有 `lib/api.ts` 一个请求入口，统一加前缀、凭据、Bearer 与 401 单次刷新。
+- 纯函数的目录归属按 [ADR-0003](../adr/0003-workspace-and-directory-boundaries.md)：域内私有纯函数留在 `features/<domain>/`（例如记录页的 `kanban.ts`、`calendar.ts`、`gantt.ts`、`grouping.ts`、`recordTitle.ts`），被两个以上 feature 消费、或属于数据访问与传输层的才进 `lib/`。传输层只有 `lib/api.ts` 一个请求入口，统一加前缀、凭据、Bearer 与 401 单次刷新。
 - 组件里禁止：`fetch(`、`new WebSocket(`、`new EventSource(`、`localStorage` / `sessionStorage` / `indexedDB` / `document.cookie`、直接 `import` `yjs` 或协同 provider。
 - 组件可以从 `lib/api` **只**导入 `ApiError`（取 `message` 渲染）。想新增可从组件直接导入的导出，先判断它是不是数据访问——是就放进 hook。
 - 组件允许给 hook 暴露的错误位赋值（预置写回同一个渲染位），但数据层不需要知道 UI 的前置条件。
@@ -82,7 +82,9 @@ React 下怎么落：长句集中放文案模块（如 `lib/labels.ts`），组�
 规则：
 
 - 窄屏（<480px）保留网格：主字段冻结 + 横向滚动，单元格点按 → 底部弹层（编辑、评论、长文本）；筛选/排序/分组/视图切换合并进「视图配置」抽屉；只读原因用点按后的提示条说明，不依赖 hover（见 `docs/adr/0008`）。
-- 表格视图不做浏览器打印，出口是服务端导出（xlsx/csv 异步任务）；记录详情页保留简单 `@media print`。
+- W2 起四类视图共用同一条窄屏口径：看板与日历横向滚动，甘特左侧记录列粘住、时间轴横滚，分组表头 sticky；视图选择与筛选排序在窄屏收进「视图配置」抽屉，入口按钮常驻（见 `docs/adr/0008` 的 W2 增补段）。
+- 表格视图不做浏览器打印，出口是服务端导出（xlsx/csv 异步任务）；记录详情页尚未实现，落地时再决定是否保留 `@media print`。
+- 看板、日历、甘特与分组表格同样不做浏览器打印；四类视图都不为打印保留第二套布局。
 - 窄屏与打印是**验收项**：改布局的票必须在「验收」里写这两项怎么验证。
 
 为什么：文档与表格类产品会在手机与打印场景被真实使用。bunko 的 480px 断点、以及「隐藏浮层必须用 `visibility: hidden` 而不是 `display: none`」（否则浮层测量得到 0×0）都是踩出来的。
