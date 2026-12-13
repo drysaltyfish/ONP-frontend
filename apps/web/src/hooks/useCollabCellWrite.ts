@@ -83,6 +83,8 @@ export function useCollabCellWrite(
             setConflict("已覆盖他人同时提交的修改");
             setFeedbackSeq((current) => current + 1);
           }
+          // 确认已经到达、本帧也应用完：ownOps 的职责到此为止（超时/冲突/错误各自清理）。
+          if (effect.opId !== undefined) ownOps.current.delete(effect.opId);
           return;
         }
         case "text": {

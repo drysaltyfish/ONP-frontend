@@ -180,6 +180,7 @@ export function Grid({
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const editingTextCell = useRef<{ recordId: string; fieldId: string } | null>(null);
+  const endEditRef = useRef(onEditEnd);
   // 内部虚拟器要拿滚动容器，调用方要拿焦点落点：两个引用都指向同一个元素。
   const setScrollNode = useCallback(
     (node: HTMLDivElement | null) => {
@@ -598,6 +599,18 @@ export function Grid({
     if (previous !== null) onEditEnd?.(previous.recordId, previous.fieldId);
     if (next !== null) onEditBegin?.(next.recordId, next.fieldId);
   }, [editingText, onEditBegin, onEditEnd, session.field, session.fieldId, session.recordId]);
+
+  // 编辑中卸载（切表、切视图）也要结束文本会话：桥只在连接关闭时统一销毁文档。
+  useEffect(() => {
+    endEditRef.current = onEditEnd;
+  }, [onEditEnd]);
+  useEffect(() => {
+    const sessionRef = editingTextCell;
+    return () => {
+      const current = sessionRef.current;
+      if (current !== null) endEditRef.current?.(current.recordId, current.fieldId);
+    };
+  }, []);
 
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
