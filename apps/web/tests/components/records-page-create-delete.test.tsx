@@ -64,7 +64,6 @@ vi.mock("@/hooks/useRecords", async () => {
     useRecords: () => ({
       records: useSyncExternalStore(table.subscribe, () => table.state.snapshot),
       total: table.state.snapshot.length,
-      nextCursor: undefined,
       hasNext: false,
       position: { kind: "offset", offset: 0 },
       loading: false,
@@ -94,9 +93,9 @@ vi.mock("@/hooks/useRecordMutations", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCollabCellWrite", async () => {
-  const { collabCellWriteMock } = await import("../helpers/collabMocks");
-  return collabCellWriteMock();
+vi.mock("@/hooks/useCellWrite", async () => {
+  const { cellWriteMock } = await import("../helpers/collabMocks");
+  return cellWriteMock();
 });
 
 vi.mock("@/hooks/useViews", () => ({
@@ -117,7 +116,6 @@ vi.mock("@/hooks/useViews", () => ({
     mutationError: null,
     configConflict: null,
     configError: null,
-    configFeedbackSeq: 0,
   }),
 }));
 

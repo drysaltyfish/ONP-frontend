@@ -60,7 +60,6 @@ vi.mock("@/hooks/useRecords", () => ({
   useRecords: () => ({
     records: [],
     total: 0,
-    nextCursor: undefined,
     hasNext: false,
     position: { kind: "offset", offset: 0 },
     loading: false,
@@ -70,9 +69,9 @@ vi.mock("@/hooks/useRecords", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCollabCellWrite", async () => {
-  const { collabCellWriteMock } = await import("../helpers/collabMocks");
-  return collabCellWriteMock();
+vi.mock("@/hooks/useCellWrite", async () => {
+  const { cellWriteMock } = await import("../helpers/collabMocks");
+  return cellWriteMock();
 });
 
 // 记录的新建/删除写入（票 m2-frontend-04）同样换成替身：外壳用例不碰记录写路径。

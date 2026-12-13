@@ -12,6 +12,7 @@ import {
   type ClientFrame,
 } from "@onp/collab-client";
 
+import type { CellSubmitter } from "@/hooks/collab/cellChannel";
 import {
   CollabSocket,
   type CollabSocketLike,
@@ -30,35 +31,30 @@ export interface CollabConnectionOptions {
   backoff?: Partial<SocketBackoff>;
 }
 
+/** 连接层对写入能力的唯一派生：调用方不再各拼 ready 与 sync。 */
+export type CollabWriteMode = "realtime" | "catching-up" | "rest" | "forbidden";
+
+/** 光标与在线状态的窄端口：不把整个桥交给展示层。 */
+export interface CollabPresencePort {
+  sendCursor(recordId: string, fieldId: string, offset?: number): void;
+  sendPresence(state: "active" | "away"): void;
+}
+
 export interface CollabConnectionSnapshot {
   status: CollabSocketStatus;
   /** 收到 hello 之后才算就绪：只有此时 op 才会被服务端处理。 */
   ready: boolean;
-  /** hello 声明的服务端心跳间隔；只做展示，前端不按它主动探活。 */
-  heartbeatSeconds: number | null;
+  /** 写入能力：realtime / catching-up / rest / forbidden。 */
+  writeMode: CollabWriteMode;
   /** 4403 关闭原因（perm.revoked / table.deleted / tenant.suspended）；null 表示没有。 */
   forbiddenReason: string | null;
-  /** 桥的同步状态：catching-up / gap 时写入退回 REST，界面标「同步中」。 */
-  sync: BridgeStatus | "idle";
-  reconnectAttempt: number;
-  droppedInbound: number;
-  droppedOutbound: number;
-  /** 已排队、还没发出去的帧数（未就绪或断线期间）。 */
-  buffered: number;
-  lastFrameAt: number | null;
 }
 
 export const IDLE_COLLAB_SNAPSHOT: CollabConnectionSnapshot = {
   status: "idle",
   ready: false,
-  heartbeatSeconds: null,
+  writeMode: "rest",
   forbiddenReason: null,
-  sync: "idle",
-  reconnectAttempt: 0,
-  droppedInbound: 0,
-  droppedOutbound: 0,
-  buffered: 0,
-  lastFrameAt: null,
 };
 
 interface Runtime {
@@ -75,7 +71,6 @@ export class CollabConnectionStore {
   private readonly options: CollabConnectionOptions;
   private runtime: Runtime | null = null;
   private runtimeUnsubscribe: (() => void) | null = null;
-  private heartbeatSeconds: number | null = null;
   private forbiddenReason: string | null = null;
   private sync: BridgeStatus | "idle" = "idle";
   private snapshot: CollabConnectionSnapshot = IDLE_COLLAB_SNAPSHOT;
@@ -86,8 +81,13 @@ export class CollabConnectionStore {
     this.options = options;
   }
 
-  /** 当前桥；(`start` 之前或 `stop` 之后为 null）。 */
-  get bridge(): CollabBridge | null {
+  /** 写入端口；`start` 之前或 `stop` 之后为 null。 */
+  get writer(): CellSubmitter | null {
+    return this.runtime?.bridge ?? null;
+  }
+
+  /** 光标与在线状态端口；未建连时为 null。 */
+  get presence(): CollabPresencePort | null {
     return this.runtime?.bridge ?? null;
   }
 
@@ -96,9 +96,8 @@ export class CollabConnectionStore {
     let socket: CollabSocket | null = null;
     const bridge = new CollabBridge({
       transport: {
-        send: (frame: ClientFrame) => {
-          socket?.send(frame);
-        },
+        send: (frame: ClientFrame) =>
+          socket === null ? { ok: false, reason: "not-ready" } : socket.send(frame),
       },
     });
     const unsubscribeBridge = bridge.on((effect) => {
@@ -109,7 +108,6 @@ export class CollabConnectionStore {
         this.publish();
       }
       if (effect.kind === "hello") {
-        this.heartbeatSeconds = effect.heartbeatSeconds;
         // 重连时先补齐再放行新写入：resume 帧排在 socket 的待发队列前面。
         if (effect.resumeFrom !== null) bridge.resume(effect.resumeFrom);
         // 有缺口时桥停在 catching-up，socket 仍需放行 resume 并发送缓冲帧。
@@ -135,7 +133,6 @@ export class CollabConnectionStore {
     });
     this.runtime = { bridge, socket };
     this.runtimeUnsubscribe = unsubscribeBridge;
-    this.heartbeatSeconds = null;
     this.forbiddenReason = null;
     this.sync = "idle";
     socket.start();
@@ -150,7 +147,6 @@ export class CollabConnectionStore {
     this.runtimeUnsubscribe = null;
     runtime?.socket.stop();
     runtime?.bridge.dispose();
-    this.heartbeatSeconds = null;
     this.forbiddenReason = null;
     this.sync = "idle";
     this.publish();
@@ -169,45 +165,46 @@ export class CollabConnectionStore {
   subscribeEffects = (listener: (effect: BridgeEffect) => void): (() => void) =>
     this.runtime?.bridge.on(listener) ?? (() => {});
 
-  resume = (): void => {
-    this.runtime?.bridge.resume();
-  };
-
   private publish(): void {
     const runtime = this.runtime;
     const socket = runtime?.socket;
-    const next: CollabConnectionSnapshot =
-      socket === undefined
-        ? IDLE_COLLAB_SNAPSHOT
-        : {
-            status: socket.status,
-            ready: socket.status === "ready",
-            heartbeatSeconds: this.heartbeatSeconds,
-            forbiddenReason: this.forbiddenReason,
-            sync: this.sync,
-            reconnectAttempt: socket.snapshot().reconnectAttempt,
-            droppedInbound: socket.snapshot().droppedInbound,
-            droppedOutbound: socket.snapshot().droppedOutbound,
-            buffered: socket.snapshot().buffered,
-            lastFrameAt: socket.snapshot().lastFrameAt,
-          };
+    if (socket === undefined) {
+      this.replaceSnapshot(IDLE_COLLAB_SNAPSHOT);
+      return;
+    }
+    const next: CollabConnectionSnapshot = {
+      status: socket.status,
+      ready: socket.status === "ready",
+      writeMode: writeModeOf(socket.status, this.sync, this.forbiddenReason),
+      forbiddenReason: this.forbiddenReason,
+    };
+    this.replaceSnapshot(next);
+  }
+
+  private replaceSnapshot(next: CollabConnectionSnapshot): void {
     if (sameSnapshot(this.snapshot, next)) return;
     this.snapshot = next;
     for (const listener of this.listeners) listener();
   }
 }
 
+function writeModeOf(
+  status: CollabSocketStatus,
+  sync: BridgeStatus | "idle",
+  forbiddenReason: string | null,
+): CollabWriteMode {
+  if (status === "forbidden" || forbiddenReason !== null) return "forbidden";
+  if (status !== "ready") return "rest";
+  if (sync === "ready") return "realtime";
+  if (sync === "catching-up" || sync === "gap") return "catching-up";
+  return "rest";
+}
+
 function sameSnapshot(left: CollabConnectionSnapshot, right: CollabConnectionSnapshot): boolean {
   return (
     left.status === right.status &&
     left.ready === right.ready &&
-    left.heartbeatSeconds === right.heartbeatSeconds &&
-    left.forbiddenReason === right.forbiddenReason &&
-    left.sync === right.sync &&
-    left.reconnectAttempt === right.reconnectAttempt &&
-    left.droppedInbound === right.droppedInbound &&
-    left.droppedOutbound === right.droppedOutbound &&
-    left.buffered === right.buffered &&
-    left.lastFrameAt === right.lastFrameAt
+    left.writeMode === right.writeMode &&
+    left.forbiddenReason === right.forbiddenReason
   );
 }

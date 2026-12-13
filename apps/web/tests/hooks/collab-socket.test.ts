@@ -185,3 +185,86 @@ describe("协同 WebSocket 适配层", () => {
     expect(sockets).toHaveLength(0);
   });
 });
+function op(id: string) {
+  return {
+    type: "op" as const,
+    id,
+    record_id: "rec-1",
+    field_id: "f-1",
+    base_version: 1,
+    value: id,
+  };
+}
+
+describe("出站队列与限额", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("队列满时拒绝而不是静默丢帧", () => {
+    const { socket, sockets } = setup({ limits: { maxQueued: 1 } });
+    socket.start();
+    sockets[0]?.open();
+
+    expect(socket.send(op("a"))).toEqual({ ok: true });
+    expect(socket.send(op("b"))).toEqual({
+      ok: false,
+      reason: "queue-overflow",
+      depth: 1,
+      maxQueue: 1,
+    });
+    expect(socket.snapshot().buffered).toBe(1);
+    expect(socket.snapshot().droppedOutbound).toBe(1);
+
+    socket.notifyReady();
+    expect(sockets[0]?.sent).toHaveLength(1);
+  });
+
+  it("单帧超过字节上限时拒绝并带限额", () => {
+    const { socket, sockets } = setup({ limits: { maxFrameBytes: 40 } });
+    socket.start();
+    sockets[0]?.open();
+    socket.notifyReady();
+
+    const outcome = socket.send(op("a"));
+    expect(outcome).toMatchObject({ ok: false, reason: "frame-too-large", maxBytes: 40 });
+    expect(sockets[0]?.sent).toHaveLength(0);
+    expect(socket.snapshot().droppedOutbound).toBe(1);
+  });
+
+  it("令牌用尽时排队，补充后继续发", async () => {
+    const { socket, sockets } = setup({ limits: { burst: 1, perSecond: 1 } });
+    socket.start();
+    sockets[0]?.open();
+    socket.notifyReady();
+
+    expect(socket.send(op("a"))).toEqual({ ok: true });
+    expect(socket.send(op("b"))).toEqual({ ok: true });
+    expect(sockets[0]?.sent).toHaveLength(1);
+    expect(socket.snapshot().buffered).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sockets[0]?.sent).toHaveLength(2);
+    expect(JSON.parse(sockets[0]?.sent[1] ?? "{}").value).toBe("b");
+    expect(socket.snapshot().buffered).toBe(0);
+  });
+
+  it("4403 之后不再收帧：提交能立刻知道发不出去", () => {
+    const { socket, sockets } = setup();
+    socket.start();
+    sockets[0]?.open();
+    socket.notifyReady();
+    sockets[0]?.serverClose(4403, "perm.revoked");
+
+    expect(socket.send(op("a"))).toEqual({ ok: false, reason: "not-ready" });
+  });
+
+  it("未就绪时瞬时帧直接丢弃，但不算发送失败", () => {
+    const { socket, sockets } = setup();
+    socket.start();
+    sockets[0]?.open();
+
+    expect(socket.send({ type: "presence", state: "active" })).toEqual({ ok: true });
+    expect(socket.snapshot().droppedOutbound).toBe(1);
+    expect(socket.snapshot().buffered).toBe(0);
+  });
+});

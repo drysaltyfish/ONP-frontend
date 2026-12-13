@@ -164,7 +164,7 @@ describe("分页位置与查询形状", () => {
 
     // 列宽写回不动记录取数：不重取，也没有把游标位置丢掉。
     expect(recordCalls(calls).length).toBe(before);
-    expect(result.current.records.position).toEqual({ kind: "cursor", cursor: "cursor-2" });
+    expect(recordCalls(calls).at(-1)?.path).toContain("cursor=cursor-2");
 
     unmount();
     queryClient.clear();

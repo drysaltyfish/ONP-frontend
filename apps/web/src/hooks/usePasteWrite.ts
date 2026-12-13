@@ -8,16 +8,11 @@
  * 结果以「成功数 + 失败清单 + 整体错误」返回：结果面板留在原地把后果说清。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState } from "react";
 import type { paths } from "@onp/api-types";
 
 import { cellCommitFailureOf } from "@/grid/write";
-import {
-  clearReadOnlyReasons,
-  readOnlyReasonOf,
-  rememberReadOnly,
-  subscribeReadOnlyReasons,
-} from "@/hooks/readOnlyCache";
+import { useReadOnlyGate } from "@/hooks/useReadOnlyGate";
 import type { RecordFailureKind } from "@/hooks/useRecordMutations";
 import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
@@ -30,7 +25,6 @@ import {
   type PasteUpdate,
 } from "@/lib/paste";
 import { invalidateRecords } from "@/lib/queryKeys";
-import { onSessionEnded } from "@/lib/session";
 
 type BatchResponse =
   paths["/tables/{table_id}/records:batchUpdate"]["post"]["responses"][200]["content"]["application/json"];
@@ -219,13 +213,7 @@ export function usePasteWrite(
   const queryClient = useQueryClient();
   const retryDelayMs = options.retryDelayMs ?? RATE_LIMIT_RETRY_MS;
   const [pending, setPending] = useState(false);
-  const readOnlyReason = useSyncExternalStore(
-    subscribeReadOnlyReasons,
-    useCallback(() => readOnlyReasonOf(tableId), [tableId]),
-  );
-
-  // 会话结束后换的是身份：上一个身份的降级不能继续压在这张表上（与单格写入同一条记忆）。
-  useEffect(() => onSessionEnded(clearReadOnlyReasons), []);
+  const { reason: readOnlyReason, remember } = useReadOnlyGate(tableId);
 
   const paste = useCallback(
     async (plan: PastePlan): Promise<PasteReport> => {
@@ -283,7 +271,7 @@ export function usePasteWrite(
           const limit = batchLimitOf(error);
           if (limit !== null) return { kind: "batch_size_exceeded", limit };
           if (error.status === 403) {
-            rememberReadOnly(tableId, error.message);
+            remember(error.message);
             return { kind: "stop", error: { kind: "forbidden", reason: error.message } };
           }
           if (error.status === 429) {
@@ -329,7 +317,7 @@ export function usePasteWrite(
           const limit = batchLimitOf(error);
           if (limit !== null) return { kind: "batch_size_exceeded", limit };
           if (error.status === 403) {
-            rememberReadOnly(tableId, error.message);
+            remember(error.message);
             return { kind: "stop", error: { kind: "forbidden", reason: error.message } };
           }
           if (error.status === 429) {
@@ -360,7 +348,7 @@ export function usePasteWrite(
         setPending(false);
       }
     },
-    [queryClient, readOnlyReason, retryDelayMs, tableId, transport],
+    [queryClient, readOnlyReason, remember, retryDelayMs, tableId, transport],
   );
 
   return { paste, pending, readOnlyReason };

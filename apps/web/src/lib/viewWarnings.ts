@@ -15,3 +15,8 @@ export function viewWarningText(code: string | undefined): string {
   if (code === undefined) return GENERIC_WARNING_TEXT;
   return VIEW_WARNING_TEXT[code] ?? GENERIC_WARNING_TEXT;
 }
+
+/** 一次取数的 warnings[] → 可读说明；当前页与累积页两个 hook 共用这一条投影。 */
+export function viewWarningsText(warnings: readonly { code?: string }[] | undefined): string[] {
+  return (warnings ?? []).map((warning) => viewWarningText(warning.code));
+}

@@ -27,12 +27,6 @@ export function rememberReadOnly(tableId: string, reason: string): void {
   notify();
 }
 
-/** 恢复写权限（例如某次写入成功）后忘掉降级。 */
-export function forgetReadOnly(tableId: string): void {
-  if (!reasons.delete(tableId)) return;
-  notify();
-}
-
 /** 会话结束时整批清空：换身份之后，上一个身份的降级不能继续压在这张表上。 */
 export function clearReadOnlyReasons(): void {
   if (reasons.size === 0) return;
