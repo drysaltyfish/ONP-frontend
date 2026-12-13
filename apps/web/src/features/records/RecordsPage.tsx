@@ -97,8 +97,8 @@ export function RecordsPage() {
   const records = useRecords(tableId, {
     viewId: currentViewId,
     // 看板、日历与甘特走统一的视图容器取数（offset 追加）：同一次切换里两边都不该白跑第一页。
-    // 分组视图也走自己的取数（offset 单页），页面这层同步停掉。
-    enabled: !views.loading && viewRenderer === null && !groupedView,
+    // 分组视图也走自己的取数（offset 单页）；未实现 / 未知类型没有取数入口，同样停掉。
+    enabled: !views.loading && viewRenderer === null && !groupedView && !viewUnsupported,
     configRevision: queryShape,
   });
   const write = useCellWrite(tableId);

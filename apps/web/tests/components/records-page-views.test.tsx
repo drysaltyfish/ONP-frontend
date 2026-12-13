@@ -21,17 +21,22 @@ vi.mock("@/hooks/useFields", () => ({
   }),
 }));
 
+/** 表格取数的开关：未实现 / 未知类型不该发 /views/{id}/records，页面这层要把它关掉。 */
+const recordsFeed = vi.hoisted(() => ({ enabled: [] as (boolean | undefined)[] }));
 vi.mock("@/hooks/useRecords", () => ({
-  useRecords: () => ({
-    records: [{ id: "rec-1", values: { name: "项目一", budget: "100" } }],
-    total: 1,
-    warnings: feed.warnings,
-    hasNext: false,
-    loading: false,
-    error: null,
-    reload: () => {},
-    nextPage: () => {},
-  }),
+  useRecords: (_tableId: string, options: { enabled?: boolean } = {}) => {
+    recordsFeed.enabled.push(options.enabled);
+    return {
+      records: [{ id: "rec-1", values: { name: "项目一", budget: "100" } }],
+      total: 1,
+      warnings: feed.warnings,
+      hasNext: false,
+      loading: false,
+      error: null,
+      reload: () => {},
+      nextPage: () => {},
+    };
+  },
 }));
 
 vi.mock("@/hooks/useCellWrite", () => ({
@@ -233,5 +238,19 @@ describe("记录页按视图配置渲染", () => {
     expect(screen.queryByRole("alert")).toBeNull();
 
     feed.warnings = [];
+  });
+
+  it("未实现或未知的类型不发记录请求：表格取数保持关闭，切回表格再打开", async () => {
+    renderPage();
+    await act(async () => {
+      switchTo("v4");
+    });
+    expect(screen.getByRole("heading", { name: "该视图类型尚未启用" })).toBeInTheDocument();
+    expect(recordsFeed.enabled.at(-1)).toBe(false);
+
+    await act(async () => {
+      switchTo("v1");
+    });
+    expect(recordsFeed.enabled.at(-1)).toBe(true);
   });
 });
