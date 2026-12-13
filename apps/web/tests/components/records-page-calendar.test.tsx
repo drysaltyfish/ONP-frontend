@@ -14,6 +14,7 @@ const feed = vi.hoisted(() => ({
     string,
     unknown
   >,
+  warnings: [] as string[],
 }));
 
 vi.mock("@/hooks/useFields", () => ({
@@ -54,6 +55,7 @@ vi.mock("@/hooks/useRecordsPages", () => ({
     ],
     total: 2,
     groupsTruncated: false,
+    warnings: feed.warnings,
     hasNext: true,
     loading: false,
     pending: false,
@@ -167,5 +169,17 @@ describe("记录页接上日历视图", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { name: "日历视图未配置日期字段" })).toBeInTheDocument();
+  });
+
+  it("日历呈现服务端 warnings：独立的 status 提示，月网格照常渲染", () => {
+    feed.config = { date_field: "due", fields: [{ field: "name" }, { field: "due" }] };
+    feed.warnings = ["视图引用的字段已删除，相关配置已忽略"];
+    renderPage();
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("视图配置已降级");
+    expect(screen.getByRole("button", { name: "上个月" })).toBeInTheDocument();
+
+    feed.warnings = [];
   });
 });

@@ -30,6 +30,7 @@ function createTransport() {
         total: 120,
         groups: [{ field_id: "status", value: "todo", count: 2 }],
         groups_truncated: true,
+        warnings: [{ field: "gone", code: "view.field_deleted", message: "ignored" }],
       };
     }
     if (offset === 50) return { items: [{ id: "rec-3" }], total: 120 };
@@ -141,6 +142,22 @@ describe("看板分页：全局 offset 追加", () => {
     await waitFor(() => {
       expect(result.current.records.map((record) => record.id)).toEqual(["rec-1", "rec-2"]);
     });
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("交出服务端 warnings 的可读文案：四类视图共用的降级通道", async () => {
+    const { wrapper, queryClient } = setup();
+    const { result, unmount } = renderHook(() => useRecordsPages("tbl-1", { viewId: "v-kanban" }), {
+      wrapper,
+    });
+
+    await waitFor(() => {
+      expect(result.current.warnings).toEqual(["视图引用的字段已删除，相关配置已忽略"]);
+    });
+    // 降级说明与错误是两条通道：有 warnings 不代表请求失败。
+    expect(result.current.error).toBeNull();
 
     unmount();
     queryClient.clear();

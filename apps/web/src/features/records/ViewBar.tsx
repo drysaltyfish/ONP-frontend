@@ -19,7 +19,7 @@ export interface ViewChoice {
 export interface ViewBarProps {
   /** 全部视图（含尚未启用渲染器的类型）：选择器按服务端列表原样给出。 */
   views: ViewChoice[];
-  /** 表级字段列表：新建看板 / 日历 / 甘特时选配置字段（本票创建候选只有表格）。 */
+  /** 表级字段列表：新建看板 / 日历 / 甘特时选配置字段（候选类型来自 viewTypes 注册表）。 */
   fields: readonly Field[];
   currentId: string | null;
   /** 维护请求在飞：全部入口禁用，避免重复提交。 */

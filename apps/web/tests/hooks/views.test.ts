@@ -124,9 +124,12 @@ function setup(initial: FakeView[] = TABLE_VIEWS, failure?: ApiError) {
   return { ...fake, wrapper, queryClient };
 }
 
-/** 记录页的组合：视图决定取数入口，两者共用一个游标 / 偏移状态。 */
-function useRecordsSlice() {
-  const views = useViews("tbl-1");
+/**
+ * 记录页的组合：视图决定取数入口，两者共用一个游标 / 偏移状态。
+ * 默认视图的回落顺序由页面按视图类型注册表传进来（票 m2-frontend-17）。
+ */
+function useRecordsSlice(implementedTypes?: readonly string[]) {
+  const views = useViews("tbl-1", implementedTypes === undefined ? {} : { implementedTypes });
   const records = useRecords("tbl-1", {
     viewId: views.current?.id ?? null,
     enabled: !views.loading,
@@ -171,17 +174,56 @@ describe("视图列表与当前视图", () => {
     queryClient.clear();
   });
 
-  it("没有表格视图时当前视图为空，记录退回表格入口", async () => {
+  it("没有表格视图时回落到第一个已实现渲染器的视图，取数走视图入口", async () => {
     const { wrapper, calls, queryClient } = setup([
       { id: "v-kanban", name: "看板", type: "kanban" },
     ]);
-    const { result, unmount } = renderHook(() => useRecordsSlice(), { wrapper });
+    const { result, unmount } = renderHook(
+      () => useRecordsSlice(["grid", "kanban", "calendar", "gantt"]),
+      { wrapper },
+    );
 
     await waitFor(() => {
-      expect(result.current.records.records[0]?.id).toBe("rec-table");
+      expect(result.current.views.current?.id).toBe("v-kanban");
+      expect(result.current.records.records[0]?.id).toBe("rec-view-v-kanban");
     });
-    expect(result.current.views.current).toBeNull();
-    expect(calls.some((call) => call.path.startsWith("/tables/tbl-1/records"))).toBe(true);
+    expect(calls.some((call) => call.path.startsWith("/tables/tbl-1/records"))).toBe(false);
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("没有表格视图时日历与甘特同样是默认回落目标", async () => {
+    for (const type of ["calendar", "gantt"] as const) {
+      const { wrapper, queryClient } = setup([{ id: "v-other", name: "其它", type }]);
+      const { result, unmount } = renderHook(
+        () => useRecordsSlice(["grid", "kanban", "calendar", "gantt"]),
+        { wrapper },
+      );
+
+      await waitFor(() => {
+        expect(result.current.views.current?.type).toBe(type);
+        expect(result.current.records.records[0]?.id).toBe("rec-view-v-other");
+      });
+
+      unmount();
+      queryClient.clear();
+    }
+  });
+
+  it("多个非表格视图并存时按列表顺序回落，不按类型优先级猜", async () => {
+    const { wrapper, queryClient } = setup([
+      { id: "v-gantt", name: "甘特", type: "gantt" },
+      { id: "v-calendar", name: "日历", type: "calendar" },
+    ]);
+    const { result, unmount } = renderHook(
+      () => useRecordsSlice(["grid", "kanban", "calendar", "gantt"]),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.views.current?.id).toBe("v-gantt");
+    });
 
     unmount();
     queryClient.clear();

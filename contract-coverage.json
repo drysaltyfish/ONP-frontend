@@ -192,7 +192,10 @@
       "ref": "apps/web/src/hooks/useRecordMutations.ts"
     },
     "POST /tables/{table_id}/records/{record_id}/restore": { "state": "planned", "ref": "未排期" },
-    "POST /tables/{table_id}/records:aggregate": { "state": "planned", "ref": "未排期" },
+    "POST /tables/{table_id}/records:aggregate": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useAggregate.ts"
+    },
     "POST /tables/{table_id}/records:batchCreate": {
       "state": "implemented",
       "ref": "apps/web/src/hooks/usePasteWrite.ts"
@@ -212,7 +215,10 @@
     "POST /tenants": { "state": "planned", "ref": "未排期" },
     "POST /users": { "state": "planned", "ref": "未排期" },
     "POST /users/{user_id}/password-reset": { "state": "planned", "ref": "未排期" },
-    "POST /views/{view_id}/duplicate": { "state": "planned", "ref": "未排期" },
+    "POST /views/{view_id}/duplicate": {
+      "state": "implemented",
+      "ref": "apps/web/src/hooks/useViews.ts"
+    },
     "POST /views/{view_id}/sharing/tokens": { "state": "planned", "ref": "未排期" },
     "POST /workflows/{workflow_id}:disable": { "state": "planned", "ref": "未排期" },
     "POST /workflows/{workflow_id}:enable": { "state": "planned", "ref": "未排期" },
