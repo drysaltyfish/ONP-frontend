@@ -17,7 +17,7 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     empty: false,
     viewUnsupported: false,
     readOnlyReason: null,
-    feedback: null,
+    notices: [],
     onRetry: () => {},
     onNextPage: () => {},
     hasNext: false,
@@ -35,7 +35,6 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     gridKey: "tbl-1",
     // 列菜单与列配置提示属于票 m2-frontend-08：这批用例不覆盖它们，入口给空即可。
     columnMenu: null,
-    columnFeedback: null,
     views: {
       views: [],
       fields: [],
@@ -173,7 +172,13 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            feedback: { seq: 1, kind: "conflict", message: "版本已过期" },
+            notices: [
+              {
+                source: "write",
+                seq: 1,
+                message: "写入冲突：版本已过期，已重新载入当前页",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -195,7 +200,13 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            feedback: { seq: 1, kind: "error", message: "网络中断" },
+            notices: [
+              {
+                source: "write",
+                seq: 1,
+                message: "写入失败：网络中断，已重新载入当前页",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -216,7 +227,13 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            columnFeedback: { message: "列设置未保存：网络中断，已恢复上一次设置", seq: 1 },
+            notices: [
+              {
+                source: "column",
+                seq: 1,
+                message: "列设置未保存：网络中断，已恢复上一次设置",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -237,7 +254,13 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            feedback: { seq: 1, kind: "forbidden", message: reason },
+            notices: [
+              {
+                source: "write",
+                seq: 1,
+                message: "写入被拒绝：" + reason + "，本表已转为只读",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -260,7 +283,13 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            feedback: { seq, kind: "forbidden", message: reason },
+            notices: [
+              {
+                source: "write",
+                seq,
+                message: "写入被拒绝：" + reason + "，本表已转为只读",
+              },
+            ],
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -286,7 +315,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            // 重新进入这张表：没有新事件，feedback 为空。
+            // 重新进入这张表：没有新事件，notices 为空。
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -310,7 +339,13 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            feedback: { seq, kind: "conflict", message: "版本已过期" },
+            notices: [
+              {
+                source: "write",
+                seq,
+                message: "写入冲突：版本已过期，已重新载入当前页",
+              },
+            ],
             fields,
             records,
           })}

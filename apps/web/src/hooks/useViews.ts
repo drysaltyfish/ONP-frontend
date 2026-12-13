@@ -119,8 +119,6 @@ export interface ViewsState {
   configConflict: string | null;
   /** 配置写回的其它失败原因（422 / 网络等）。 */
   configError: string | null;
-  /** 每次配置写回失败事件递增：Toast 按事件序号去重，同一原因的第二次也要提示。 */
-  configFeedbackSeq: number;
 }
 
 /**
@@ -141,7 +139,6 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [configConflict, setConfigConflict] = useState<string | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
-  const [configFeedbackSeq, setConfigFeedbackSeq] = useState(0);
   // 正在写回配置的视图：远端帧同时到达时提示「已采用最新配置」，避免两边的乐观值互相覆盖。
   const writingView = useRef<string | null>(null);
   // 重连后对视图快照对齐一次：首次就绪前列表已经取过，不重复。
@@ -219,7 +216,6 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
         setSelection((current) => (current?.viewId === effect.viewId ? null : current));
         void invalidateRecords(queryClient, tableId);
         setConfigConflict("视图已被他人删除");
-        setConfigFeedbackSeq((current) => current + 1);
         return;
       }
       // 只对当前打开的视图生效：其它视图的缓存标记失效，下次打开时按快照重取。
@@ -241,7 +237,6 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
       void invalidateRecords(queryClient, tableId);
       if (writingView.current === effect.viewId) {
         setConfigConflict("他人已更新该视图，已采用最新配置");
-        setConfigFeedbackSeq((current) => current + 1);
       }
     });
   }, [current?.id, queryClient, subscribeCollab, tableId]);
@@ -413,7 +408,6 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
         const apiError = asApiError(rawError);
         if (apiError.status === 409) setConfigConflict(apiError.message);
         else setConfigError(apiError.message);
-        setConfigFeedbackSeq((current) => current + 1);
         options.onFailure?.(apiError.message, apiError.status === 409);
         return false;
       } finally {
@@ -441,6 +435,5 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
     mutationError,
     configConflict,
     configError,
-    configFeedbackSeq,
   };
 }

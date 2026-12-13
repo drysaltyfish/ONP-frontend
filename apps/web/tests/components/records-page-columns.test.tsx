@@ -128,7 +128,6 @@ vi.mock("@/hooks/useViews", async () => {
         mutationError: null,
         configConflict: null,
         configError,
-        configFeedbackSeq: 0,
       };
       return control.noView ? { ...base, views: [], gridViews: [], current: null } : base;
     },

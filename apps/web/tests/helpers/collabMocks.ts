@@ -8,8 +8,8 @@ export function cellWrite(overrides: Partial<CellWriteState> = {}): CellWriteSta
   return {
     writeCell: async () => ({ ok: true }),
     readOnlyReason: null,
-    feedback: null,
     notice: null,
+    mergeNotice: null,
     beginText: () => {},
     endText: () => {},
     ...overrides,

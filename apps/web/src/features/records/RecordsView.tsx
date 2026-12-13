@@ -35,7 +35,7 @@ import { rowWriteAccess } from "@/grid/access";
 import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 import { recordTitleText } from "@/features/records/recordTitle";
-import type { CellFeedback } from "@/hooks/collab/cellChannel";
+import type { Notice } from "@/lib/notices";
 import type { CreateRecordResult, DeleteRecordResult } from "@/hooks/useRecordMutations";
 import type { PasteReport } from "@/hooks/usePasteWrite";
 
@@ -49,8 +49,8 @@ export interface RecordsViewProps {
   narrow: boolean;
   /** 服务端 403 之后的整表只读原因；为空表示可写性未知（按可写处理，docs/adr/0010）。 */
   readOnlyReason: string | null;
-  /** 最近一次写入事件：按 seq 去重，按 kind 决定文案与后果。 */
-  feedback: CellFeedback | null;
+  /** 一次性提示（写入 / 列宽）：按 source+seq 去重，文案与后果由数据层给全。 */
+  notices: readonly Notice[];
   /** 网格视口高度（像素）：由页面按内容区量出来传入（票 ui-foundation-07）。 */
   viewportHeight: number;
   /** 列宽的唯一出口：宽度状态归页面，网格只发变更（票 ui-foundation-08）。 */
@@ -61,8 +61,6 @@ export interface RecordsViewProps {
   gridKey: string;
   /** 列头菜单的动作（票 m2-frontend-08）；null 表示没有可写的视图配置，列头不给菜单入口。 */
   columnMenu: ColumnMenuActions | null;
-  /** 列配置写回失败的一次性提示：与写入失败共用 Toast 去重（票 m2-frontend-08）。 */
-  columnFeedback: { message: string; seq: number } | null;
   /** 视图入口：切换与最简维护（票 m2-frontend-06）。 */
   views: ViewBarProps;
   /** 筛选与排序面板的数据与回调；null 表示没有当前视图，配置无处可写（票 m2-frontend-07）。 */
@@ -111,55 +109,20 @@ interface ActiveCell {
 }
 
 /**
- * 视觉 Toast 的完整文案：原因 + 后果。
- * 403 降级也在其中：工具栏那行只说明原因，一次性事件要靠 Toast 宣告「本表已转为只读」。
- * 只读原因本身是常驻状态，因此只有带 seq 的 feedback 才算一次事件——
- * 翻回已经降级的表时不能假装刚刚又拒绝了一次。
+ * 一次性提示的播报：视觉与播报都交给 Toast（sonner 的容器自带 aria-live，不再另挂 output）。
+ * 去重按 source+seq：同一文案的第二次事件仍要提示；StrictMode 重放同一事件只提示一次。
  */
-function feedbackOf(feedback: CellFeedback | null): string | null {
-  if (feedback === null) return null;
-  switch (feedback.kind) {
-    case "conflict":
-      return "写入冲突：" + feedback.message + "，已重新载入当前页";
-    case "error":
-      return "写入失败：" + feedback.message + "，已重新载入当前页";
-    case "forbidden":
-      return "写入被拒绝：" + feedback.message + "，本表已转为只读";
-    case "overwritten":
-      // 覆盖他人修改不是失败：写入已生效，不再说「已重新载入」这种假后果。
-      return feedback.message;
-    case "timeout":
-      return "写入失败：" + feedback.message;
-  }
-}
-
-/**
- * 写入事件是一次性事件：视觉与播报都交给 Toast（sonner 的容器自带 aria-live，不再另挂 output）。
- * 去重按事件序号：同一原因的第二次事件也要提示；StrictMode 重放同一序号时只提示一次。
- */
-function useWriteFeedback(feedback: CellFeedback | null): void {
-  const message = feedbackOf(feedback);
-  const lastSeq = useRef<number | null>(null);
+function useNoticeToasts(notices: readonly Notice[]): void {
+  const seen = useRef(new Set<string>());
 
   useEffect(() => {
-    if (feedback === null || message === null || lastSeq.current === feedback.seq) return;
-    lastSeq.current = feedback.seq;
-    toast.error(message);
-  }, [feedback, message]);
-}
-
-/**
- * 列配置写回失败走 Toast：拖完列宽后视线在表格里，提示必须出现在视线附近。
- * 去重按事件序号：同一原因的第二次失败（例如换一列再拖）也要提示。
- */
-function useColumnFeedback(feedback: { message: string; seq: number } | null): void {
-  const lastSeq = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (feedback === null || lastSeq.current === feedback.seq) return;
-    lastSeq.current = feedback.seq;
-    toast.error(feedback.message);
-  }, [feedback]);
+    for (const notice of notices) {
+      const key = notice.source + ":" + notice.seq;
+      if (seen.current.has(key)) continue;
+      seen.current.add(key);
+      toast.error(notice.message);
+    }
+  }, [notices]);
 }
 
 /**
@@ -174,13 +137,12 @@ export function RecordsView({
   empty,
   narrow,
   readOnlyReason,
-  feedback,
+  notices,
   viewportHeight,
   onColumnResize,
   gridAreaRef,
   gridKey,
   columnMenu,
-  columnFeedback,
   views,
   query,
   group,
@@ -204,8 +166,7 @@ export function RecordsView({
   onEditBegin,
   onEditEnd,
 }: RecordsViewProps) {
-  useWriteFeedback(feedback);
-  useColumnFeedback(columnFeedback);
+  useNoticeToasts(notices);
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
   // 新建表单与删除确认框的开关归展示壳：它们由本页的入口打开（票 m2-frontend-04）。
   const [createOpen, setCreateOpen] = useState(false);

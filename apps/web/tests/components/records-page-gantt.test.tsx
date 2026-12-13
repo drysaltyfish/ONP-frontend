@@ -108,7 +108,6 @@ vi.mock("@/hooks/useViews", async () => {
       mutationError: null,
       configConflict: null,
       configError: null,
-      configFeedbackSeq: 0,
     }),
   };
 });

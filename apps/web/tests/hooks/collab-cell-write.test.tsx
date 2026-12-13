@@ -145,7 +145,7 @@ describe("单元格写入走协同", () => {
     });
 
     expect(page(queryClient).items[0]?.version).toBe(4);
-    expect(result.current.write.feedback).toBeNull();
+    expect(result.current.write.notice).toBeNull();
   });
 
   it("未就绪时退回 REST，并在状态里标成非实时", async () => {
@@ -193,9 +193,9 @@ describe("单元格写入走协同", () => {
     expect(resultValue).toEqual({ ok: false, reason: "记录已被他人修改，已显示服务端值" });
     expect(page(queryClient).items[0]?.data.title).toBe("他人值");
     expect(page(queryClient).items[0]?.version).toBe(5);
-    expect(result.current.write.feedback).toMatchObject({
-      kind: "conflict",
-      message: "记录已被他人修改，已显示服务端值",
+    expect(result.current.write.notice).toMatchObject({
+      source: "write",
+      message: "写入冲突：记录已被他人修改，已显示服务端值，已重新载入当前页",
     });
   });
 
@@ -258,8 +258,8 @@ describe("单元格写入走协同", () => {
       await outcome;
     });
 
-    expect(result.current.write.feedback).toMatchObject({
-      kind: "overwritten",
+    expect(result.current.write.notice).toMatchObject({
+      source: "write",
       message: "已覆盖他人同时提交的修改",
     });
   });
@@ -375,9 +375,9 @@ describe("单元格写入走协同", () => {
         value = await outcome;
       });
       expect(value).toMatchObject({ ok: false });
-      expect(result.current.write.feedback).toMatchObject({
-        kind: "timeout",
-        message: "协同确认超时，已重新载入当前页",
+      expect(result.current.write.notice).toMatchObject({
+        source: "write",
+        message: "写入失败：协同确认超时，已重新载入当前页",
       });
     } finally {
       vi.useRealTimers();

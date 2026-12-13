@@ -116,7 +116,6 @@ vi.mock("@/hooks/useViews", () => ({
     mutationError: null,
     configConflict: null,
     configError: null,
-    configFeedbackSeq: 0,
   }),
 }));
 
