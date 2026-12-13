@@ -42,7 +42,9 @@ export function useCollabCellWrite(
   const pending = useRef(new Map<string, PendingWrite>());
   // 自己发出的 op id：只有自己的确认才知道「覆盖了别人」；远端帧的 op id 不该走这个判断。
   const ownOps = useRef(new Set<string>());
-  const { subscribe, ready, bridge } = connection;
+  const { subscribe, ready, bridge, sync } = connection;
+  // 补齐期间也走 REST：新写入与补回来的旧帧谁先谁后，不该由客户端猜。
+  const realtime = ready && sync === "ready";
 
   const report = useCallback((message: string) => {
     setError(message);
@@ -122,6 +124,10 @@ export function useCollabCellWrite(
         case "record-restored":
           void invalidateRecords(queryClient, tableId);
           return;
+        case "snapshot":
+          // 快照是整页事实：分块收完重取一次，不把快照行与当前页逐条拼。
+          if (effect.done) void invalidateRecords(queryClient, tableId);
+          return;
         default:
           return;
       }
@@ -149,7 +155,7 @@ export function useCollabCellWrite(
       fieldId: string,
       value: unknown,
     ): Promise<CellCommitResult> => {
-      if (!ready || bridge === null || version === undefined) {
+      if (!realtime || bridge === null || version === undefined) {
         return rest.writeCell(recordId, version, fieldId, value);
       }
       const submitted = bridge.submit({ recordId, fieldId, value, baseVersion: version });
@@ -177,7 +183,7 @@ export function useCollabCellWrite(
         pending.current.set(opId, { resolve, timer, recordId, fieldId });
       });
     },
-    [bridge, queryClient, ready, report, rest, tableId],
+    [bridge, queryClient, realtime, report, rest, tableId],
   );
 
   return {
@@ -186,7 +192,7 @@ export function useCollabCellWrite(
     conflict: rest.conflict ?? conflict,
     error: rest.error ?? error,
     feedbackSeq: rest.feedbackSeq + feedbackSeq,
-    mode: ready ? "realtime" : "rest",
+    mode: realtime ? "realtime" : "rest",
     collabStatus: connection.status,
   };
 }
