@@ -1,23 +1,19 @@
 /**
- * 单格写入：REST + version 乐观锁（票面「写入走 REST + version 乐观锁」）。
- * 409 视作冲突：提示并重取当前页；403 视作权限拒绝：触发权限降级，后续写入不再发出（G1 的预留路径）。
- * 其它失败只报告，不推测权限：只读是服务端 403 教出来的，不是客户端猜出来的。
- * 返回值是网格接缝上的 CellCommitResult（grid/types.ts），失败原因回给编辑会话，草稿不丢。
+ * 单格写入的唯一入口（候选 1）：REST 与协同是同一条写入通道后面的两个适配器。
+ *
+ * 连接可承载实时写入时提交协同 op 并等确认；未就绪、被拒或确认超时退回 REST（PATCH + version）。
+ * 冲突 / 覆盖 / 失败 / 降级 / 超时由 CellCommitChannel 结算成同一个事件，页面不再拼两份状态。
+ * 网格接缝仍是 CellCommitResult（grid/types.ts）：被拒原因回给编辑会话，草稿不丢。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
-import type { paths } from "@onp/api-types";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useTransport } from "@/hooks/transport";
+import { CellCommitChannel, type CellFeedback } from "@/hooks/collab/cellChannel";
+import { applyCollabEffect } from "@/hooks/collab/recordsCache";
 import { useReadOnlyGate } from "@/hooks/useReadOnlyGate";
+import type { CollabConnectionState } from "@/hooks/useCollabConnection";
+import { useTransport } from "@/hooks/transport";
 import type { CellCommitResult } from "@/grid/types";
-import { cellCommitFailureOf } from "@/grid/write";
-import { asApiError } from "@/lib/api";
-import type { RecordWrite } from "@/lib/contract";
-import { invalidateRecords } from "@/lib/queryKeys";
-
-type RecordResponse =
-  paths["/tables/{table_id}/records/{record_id}"]["patch"]["responses"][200]["content"]["application/json"];
 
 export interface CellWriteState {
   writeCell: (
@@ -26,80 +22,109 @@ export interface CellWriteState {
     fieldId: string,
     value: unknown,
   ) => Promise<CellCommitResult>;
-  conflict: string | null;
+  /** realtime = 提交走协同并等待确认；rest = 退回 PATCH + version。 */
+  mode: "realtime" | "rest";
+  /** 服务端 403 之后的整表只读原因；null 表示可写性未知（docs/adr/0010）。 */
   readOnlyReason: string | null;
-  error: string | null;
-  /** 每次冲突/失败/降级事件递增：Toast 按事件序号去重，同一原因的第二次也要提示。 */
-  feedbackSeq: number;
-  pending: boolean;
+  /** 最近一次一次性事件；展示壳按 seq 去重，不按文案。 */
+  feedback: CellFeedback | null;
+  /** 长文本合并降级的常驻说明；下一次成功提交时清空。 */
+  notice: string | null;
+  /** 文本编辑会话开始/结束：这段时间里持有 Y.Doc（票 m2-frontend-22）。 */
+  beginText: (recordId: string, fieldId: string) => void;
+  endText: (recordId: string, fieldId: string) => void;
 }
 
-export function useCellWrite(tableId: string): CellWriteState {
+/** 事件与通道实例绑定：换表后旧通道的事件不再显示，也不需要在 effect 里清 state。 */
+interface ScopedFeedback {
+  channel: CellCommitChannel;
+  event: CellFeedback;
+}
+
+interface ScopedNotice {
+  channel: CellCommitChannel;
+  message: string | null;
+}
+
+export function useCellWrite(
+  tableId: string,
+  connection?: CollabConnectionState | null,
+): CellWriteState {
   const transport = useTransport();
   const queryClient = useQueryClient();
-  const [conflict, setConflict] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [feedbackSeq, setFeedbackSeq] = useState(0);
-  const [pending, setPending] = useState(false);
-  // 降级记在本页会话里，组件 state 不持有它：换表回来、换路由再回来都不该为同一张表再吃一次 403，
-  // 而一张表的 403 也不能漂到别的表上（hooks/useReadOnlyGate.ts）。
+  // 降级记在本页会话里，组件 state 不持有它（hooks/useReadOnlyGate.ts）。
   const { reason: readOnlyReason, remember } = useReadOnlyGate(tableId);
+  const [feedback, setFeedback] = useState<ScopedFeedback | null>(null);
+  const [notice, setNotice] = useState<ScopedNotice | null>(null);
 
-  const writeCell = useCallback(
-    async (
-      recordId: string,
-      version: number | undefined,
-      fieldId: string,
-      value: unknown,
-    ): Promise<CellCommitResult> => {
-      if (readOnlyReason !== null) return { ok: false, reason: readOnlyReason };
-      if (version === undefined) {
-        const reason = "记录缺少版本号，无法提交";
-        setError(reason);
-        setFeedbackSeq((current) => current + 1);
-        await invalidateRecords(queryClient, tableId);
-        return { ok: false, reason };
-      }
-      setPending(true);
-      setConflict(null);
-      setError(null);
-      const body: RecordWrite = { data: { [fieldId]: value }, version };
-      try {
-        await transport<RecordResponse>(
-          "/tables/" + encodeURIComponent(tableId) + "/records/" + encodeURIComponent(recordId),
-          { method: "PATCH", body: JSON.stringify(body) },
-        );
-        await invalidateRecords(queryClient, tableId);
-        return { ok: true };
-      } catch (rawError) {
-        const apiError = asApiError(rawError);
-        if (apiError.status === 409) {
-          setConflict(apiError.message);
-          setFeedbackSeq((current) => current + 1);
-          await invalidateRecords(queryClient, tableId);
-          return { ok: false, reason: apiError.message };
-        }
-        if (apiError.status === 403) {
-          // 降级同样是一次性事件：用户需要看到「这张表已转为只读」，
-          // 常驻的工具栏状态行只说明原因、不宣告后果（约定第 3 条）。
-          remember(apiError.message);
-          setFeedbackSeq((current) => current + 1);
-          await invalidateRecords(queryClient, tableId);
-          return { ok: false, reason: apiError.message };
-        }
-        // 其它失败也要重取：网格的乐观显示需要回到服务端值，不能留下「看起来已保存」的假象。
-        setError(apiError.message);
-        setFeedbackSeq((current) => current + 1);
-        await invalidateRecords(queryClient, tableId);
-        // 422 的 details.fields[] 与 field.readonly 在这里翻成网格接缝的逐字段信息
-        // （422 validation.invalid → fieldErrors；field.readonly → readOnlyFields）。
-        return cellCommitFailureOf(apiError);
-      } finally {
-        setPending(false);
-      }
-    },
-    [queryClient, readOnlyReason, remember, tableId, transport],
+  const bridge = connection?.bridge ?? null;
+  // 补齐期间也走 REST：新写入与补回来的旧帧谁先谁后，不该由客户端猜。
+  const realtime =
+    connection !== undefined &&
+    connection !== null &&
+    connection.ready &&
+    connection.sync === "ready";
+
+  const channel = useMemo(
+    () =>
+      new CellCommitChannel({
+        tableId,
+        queryClient,
+        transport,
+        rememberReadOnly: remember,
+      }),
+    [queryClient, remember, tableId, transport],
   );
 
-  return { writeCell, conflict, readOnlyReason, error, feedbackSeq, pending };
+  useEffect(() => {
+    const offFeedback = channel.onFeedback((event) => setFeedback({ channel, event }));
+    const offNotice = channel.onNotice((message) => setNotice({ channel, message }));
+    return () => {
+      offFeedback();
+      offNotice();
+      // 卸载或换表：在飞的确认按失败结算，别让编辑会话停在提交态。
+      channel.dispose();
+    };
+  }, [channel]);
+
+  const subscribe = connection?.subscribe;
+  useEffect(() => {
+    if (subscribe === undefined) return;
+    return subscribe((effect) => {
+      // 缓存回写归 recordsCache；结算与提示归通道，各走各的接缝。
+      applyCollabEffect(queryClient, tableId, effect);
+      channel.handleEffect(effect);
+    });
+  }, [channel, queryClient, subscribe, tableId]);
+
+  const writeCell = useCallback(
+    (recordId: string, version: number | undefined, fieldId: string, value: unknown) =>
+      channel.writeCell(
+        { submitter: bridge, realtime, readOnlyReason },
+        recordId,
+        version,
+        fieldId,
+        value,
+      ),
+    [bridge, channel, readOnlyReason, realtime],
+  );
+  const beginText = useCallback(
+    (recordId: string, fieldId: string) =>
+      channel.beginText({ submitter: bridge, realtime, readOnlyReason }, recordId, fieldId),
+    [bridge, channel, readOnlyReason, realtime],
+  );
+  const endText = useCallback(
+    (recordId: string, fieldId: string) => channel.endText(bridge, recordId, fieldId),
+    [bridge, channel],
+  );
+
+  return {
+    writeCell,
+    mode: realtime ? "realtime" : "rest",
+    readOnlyReason,
+    feedback: feedback !== null && feedback.channel === channel ? feedback.event : null,
+    notice: notice !== null && notice.channel === channel ? notice.message : null,
+    beginText,
+    endText,
+  };
 }

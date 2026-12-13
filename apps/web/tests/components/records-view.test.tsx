@@ -17,8 +17,7 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     empty: false,
     viewUnsupported: false,
     readOnlyReason: null,
-    conflict: null,
-    writeError: null,
+    feedback: null,
     onRetry: () => {},
     onNextPage: () => {},
     hasNext: false,
@@ -50,7 +49,6 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
       onRename: () => {},
       onDelete: () => {},
     },
-    feedbackSeq: 0,
     // 本票之前没有筛选/排序面板：这批用例不覆盖它，面板入口给 null 即可。
     query: null,
     // 分组入口属于票 17 补的 W2 缺口：这批用例不覆盖它。
@@ -175,7 +173,7 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            conflict: "版本已过期",
+            feedback: { seq: 1, kind: "conflict", message: "版本已过期" },
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -197,7 +195,7 @@ describe("RecordsView", () => {
       <>
         <RecordsView
           {...props({
-            writeError: "网络中断",
+            feedback: { seq: 1, kind: "error", message: "网络中断" },
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
@@ -239,7 +237,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            feedbackSeq: 1,
+            feedback: { seq: 1, kind: "forbidden", message: reason },
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -257,12 +255,12 @@ describe("RecordsView", () => {
 
   it("StrictMode 重放同一个事件序号时只能提示一次", async () => {
     const reason = "字段不可写（服务端拒绝）";
-    const view = (feedbackSeq: number) => (
+    const view = (seq: number) => (
       <StrictMode>
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            feedbackSeq,
+            feedback: { seq, kind: "forbidden", message: reason },
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -288,8 +286,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             readOnlyReason: reason,
-            // 重新进入这张表：没有新事件，序号仍是 0。
-            feedbackSeq: 0,
+            // 重新进入这张表：没有新事件，feedback 为空。
             fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
@@ -309,9 +306,15 @@ describe("RecordsView", () => {
   it("同一文案的第二次写入事件仍然提示（按事件序号去重，不按文案）", async () => {
     const fields = [{ id: "title", name: "标题", type: "text" as const, options: [] }];
     const records = [{ id: "rec-1", values: { title: "第一条" } }];
-    const view = (feedbackSeq: number) => (
+    const view = (seq: number) => (
       <>
-        <RecordsView {...props({ feedbackSeq, conflict: "版本已过期", fields, records })} />
+        <RecordsView
+          {...props({
+            feedback: { seq, kind: "conflict", message: "版本已过期" },
+            fields,
+            records,
+          })}
+        />
         <Toaster theme="light" />
       </>
     );
