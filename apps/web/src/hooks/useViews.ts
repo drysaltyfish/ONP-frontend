@@ -12,11 +12,12 @@
  * 视图失效不碰 records 前缀，invalidateRecords 的范围也不因视图段变化而改变。
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { paths } from "@onp/api-types";
 
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTransport } from "@/hooks/transport";
+import type { CollabConnectionState } from "@/hooks/useCollabConnection";
 import { asApiError, type ApiError } from "@/lib/api";
 import type { Filter, SortKey, ViewCreateRequest } from "@/lib/contract";
 import { invalidateRecords, queryKeys } from "@/lib/queryKeys";
@@ -39,6 +40,8 @@ export interface ViewsOptions {
    * 只在列表里没有表格视图时使用，按列表顺序取第一个，不按类型优先级猜。
    */
   implementedTypes?: readonly string[];
+  /** 协同连接（票 m2-frontend-23）：view_op / view_deleted 与重连快照靠它；只读 ready 与订阅。 */
+  collab?: Pick<CollabConnectionState, "ready" | "subscribe"> | null;
 }
 
 /**
@@ -130,12 +133,26 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
   const transport = useTransport();
   const queryClient = useQueryClient();
   const implementedTypes = options.implementedTypes ?? DEFAULT_TYPES;
+  const collab = options.collab ?? null;
+  const collabReady = collab?.ready ?? false;
+  const subscribeCollab = collab?.subscribe;
   const [selection, setSelection] = useState<{ tableId: string; viewId: string } | null>(null);
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [configConflict, setConfigConflict] = useState<string | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
   const [configFeedbackSeq, setConfigFeedbackSeq] = useState(0);
+  // 正在写回配置的视图：远端帧同时到达时提示「已采用最新配置」，避免两边的乐观值互相覆盖。
+  const writingView = useRef<string | null>(null);
+  // 重连后对视图快照对齐一次：首次就绪前列表已经取过，不重复。
+  const sawReady = useRef(false);
+  const tableRef = useRef(tableId);
+
+  useEffect(() => {
+    if (tableRef.current === tableId) return;
+    tableRef.current = tableId;
+    sawReady.current = false;
+  }, [tableId]);
 
   const query = useListQuery<ViewsResponse>(
     queryKeys.views(tableId),
@@ -175,6 +192,63 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
     },
     [tableId],
   );
+
+  // 视图配置的实时同步（票 m2-frontend-23）：帧只提示，列表缓存才是本地副本；
+  // 版本落后或乱序时不做合并，直接拉一次视图快照（协议「补齐语义：快照一致」）。
+  useEffect(() => {
+    if (subscribeCollab === undefined) return;
+    return subscribeCollab((effect) => {
+      if (effect.kind === "view-stale") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
+        return;
+      }
+      if (effect.kind !== "view") return;
+      const key = queryKeys.views(tableId);
+      const previous = queryClient.getQueryData<ViewsResponse>(key);
+      if (previous === undefined) return;
+      const items = previous.items ?? [];
+      const local = items.find((view) => view.id === effect.viewId);
+      if (local === undefined) return;
+
+      if (effect.config === null) {
+        queryClient.setQueryData<ViewsResponse>(key, {
+          ...previous,
+          items: items.filter((view) => view.id !== effect.viewId),
+        });
+        setSelection((current) => (current?.viewId === effect.viewId ? null : current));
+        void invalidateRecords(queryClient, tableId);
+        setConfigConflict("视图已被他人删除");
+        setConfigFeedbackSeq((current) => current + 1);
+        return;
+      }
+      // 帧的版本不比本地新就忽略：乱序由桥的 view-stale 处理，这里不再回退。
+      if (effect.version <= (local.version ?? -1)) return;
+      queryClient.setQueryData<ViewsResponse>(key, {
+        ...previous,
+        items: items.map((view) =>
+          view.id === effect.viewId
+            ? { ...view, config: effect.config as View["config"], version: effect.version }
+            : view,
+        ),
+      });
+      // 筛选、排序、分组、显隐都可能变：当前页按视图取数的结果必须重取。
+      void invalidateRecords(queryClient, tableId);
+      if (writingView.current === effect.viewId) {
+        setConfigConflict("他人已更新该视图，已采用最新配置");
+        setConfigFeedbackSeq((current) => current + 1);
+      }
+    });
+  }, [queryClient, subscribeCollab, tableId]);
+
+  // 重连（断开后再次就绪）时用视图快照覆盖本地：服务端不重放视图帧。
+  useEffect(() => {
+    if (!collabReady) return;
+    if (!sawReady.current) {
+      sawReady.current = true;
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
+  }, [collabReady, queryClient, tableId]);
 
   /** 维护写入（复制 / 重命名 / 删除）共用同一条收尾：失败收敛成可显示原因，当前视图保持不变。 */
   const runMutation = useCallback(async (task: () => Promise<void>): Promise<boolean> => {
@@ -268,6 +342,7 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
     ): Promise<boolean> => {
       const key = queryKeys.views(tableId);
       const affectsRecords = patch.filter !== undefined || patch.sort !== undefined;
+      writingView.current = viewId;
       setMutating(true);
       setConfigConflict(null);
       setConfigError(null);
@@ -336,6 +411,7 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
         options.onFailure?.(apiError.message, apiError.status === 409);
         return false;
       } finally {
+        if (writingView.current === viewId) writingView.current = null;
         setMutating(false);
       }
     },
