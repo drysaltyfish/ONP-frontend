@@ -382,6 +382,9 @@ export function RecordsPage() {
           fieldsLoading={fields.loading}
           fieldsError={fields.error?.message ?? null}
           views={viewPanel}
+          query={queryPanel}
+          queryRevision={(currentViewId ?? "none") + ":" + queryShape}
+          narrow={narrow}
           renderer={viewRenderer}
           onRetry={() => {
             fields.reload();

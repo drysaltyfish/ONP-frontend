@@ -1,7 +1,9 @@
 import type { ComponentType } from "react";
 import { useMemo } from "react";
 
+import { FilterSortBar, type FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
+import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
 import { ViewWarnings } from "@/features/records/ViewWarnings";
 import type { ViewRenderConfig, ViewRendererProps } from "@/features/records/viewTypes";
 import { toViewModel } from "@/grid/adapters/dto";
@@ -21,6 +23,12 @@ export interface ViewRecordsProps {
   fieldsError: string | null;
   /** 视图入口：切换与维护，容器只负责摆放，不解释语义。 */
   views: ViewBarProps;
+  /** 筛选与排序面板；null 表示没有当前视图配置可写。 */
+  query: Omit<FilterSortBarProps, "narrow"> | null;
+  /** 面板重挂标识：换视图或配置变化后草稿归零。 */
+  queryRevision: string;
+  /** 窄屏：筛选排序进「视图配置」抽屉，与表格同一形态（约定第 4 条）。 */
+  narrow: boolean;
   /** 表级字段的失败重试：与记录取数各自重试，两边原因不互相吞掉。 */
   onRetry: () => void;
   /** 注册表登记的专属渲染器（看板 / 日历 / 甘特）；表格走记录页的主渲染器。 */
@@ -43,6 +51,9 @@ export function ViewRecords({
   fieldsLoading,
   fieldsError,
   views,
+  query,
+  queryRevision,
+  narrow,
   onRetry,
   renderer: Renderer,
 }: ViewRecordsProps) {
@@ -58,10 +69,27 @@ export function ViewRecords({
     [fields, pages.records],
   );
   const primaryFieldId = fields.find((field) => field.is_primary === true)?.id ?? null;
+  const viewBar = <ViewBar {...views} />;
+  const filterBar =
+    query === null ? null : <FilterSortBar key={queryRevision} {...query} narrow={narrow} />;
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
-      <ViewBar {...views} />
+      {narrow ? (
+        <div className="flex items-center justify-end">
+          <ViewConfigSheet>
+            <div className="flex flex-col gap-4">
+              {viewBar}
+              {filterBar}
+            </div>
+          </ViewConfigSheet>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {viewBar}
+          {filterBar}
+        </div>
+      )}
       <ViewWarnings warnings={pages.warnings} />
       <Renderer
         fields={model.fields}

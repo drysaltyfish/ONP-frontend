@@ -1,11 +1,20 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordsPage } from "@/features/records/RecordsPage";
 
 /** 服务端视图降级说明：按用例改写，验证四类视图共用的 warnings 通道（票 m2-frontend-17）。 */
 const viewWarnings = vi.hoisted(() => ({ items: [] as string[] }));
+
+/** 窄屏开关：看板的筛选排序入口要和表格一致，窄屏进「视图配置」抽屉。 */
+const ui = vi.hoisted(() => ({ narrow: false }));
+vi.mock("@/components/shell/useNarrowScreen", () => ({
+  useNarrowScreen: () => ui.narrow,
+}));
+
+/** 配置写回：看板页的筛选排序沿用表格的同一份面板与同一条写回通道。 */
+const configCalls = vi.hoisted(() => [] as { viewId: string; patch: unknown }[]);
 
 /**
  * 记录页对看板的渲染分派（票 m2-frontend-13）：页面只做编排，
@@ -116,7 +125,10 @@ vi.mock("@/hooks/useViews", async () => {
       duplicateView: async () => false,
       renameView: async () => false,
       deleteView: async () => false,
-      updateViewConfig: async () => true,
+      updateViewConfig: async (viewId: string, patch: unknown) => {
+        configCalls.push({ viewId, patch });
+        return true;
+      },
       mutating: false,
       mutationError: null,
       configConflict: null,
@@ -136,6 +148,11 @@ function renderPage() {
 }
 
 describe("记录页接上看板视图", () => {
+  beforeEach(() => {
+    ui.narrow = false;
+    configCalls.length = 0;
+  });
+
   it("当前视图是看板时渲染分列，而不是表格或未启用空态", () => {
     renderPage();
 
@@ -168,5 +185,28 @@ describe("记录页接上看板视图", () => {
     expect(screen.getByRole("region", { name: "待开始" })).toBeInTheDocument();
 
     viewWarnings.items = [];
+  });
+
+  it("看板页也有筛选入口：应用后只写 filter 小节", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "应用" }));
+
+    await waitFor(() => {
+      expect(configCalls).toHaveLength(1);
+    });
+    expect(configCalls[0]).toEqual({ viewId: "v-kanban", patch: { filter: {} } });
+  });
+
+  it("窄屏把筛选与排序收进视图配置抽屉，与表格同一形态", () => {
+    ui.narrow = true;
+    renderPage();
+    expect(screen.queryByRole("button", { name: "筛选" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "视图配置" }));
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByRole("heading", { name: "筛选" })).toBeTruthy();
+    expect(within(sheet).getByRole("heading", { name: "排序" })).toBeTruthy();
   });
 });
