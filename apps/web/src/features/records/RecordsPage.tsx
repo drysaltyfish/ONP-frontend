@@ -453,7 +453,11 @@ export function RecordsPage() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
       <ViewWarnings warnings={records.warnings} />
-      {write.mode === "rest" ? (
+      {collab.sync === "catching-up" || collab.sync === "gap" ? (
+        <Notice tone="info" title="同步中">
+          补齐完成前修改按普通保存提交
+        </Notice>
+      ) : write.mode === "rest" ? (
         <Notice tone="info" title="非实时">
           修改按普通保存提交
         </Notice>
