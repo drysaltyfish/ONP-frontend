@@ -72,7 +72,7 @@ vi.mock("@/hooks/useViews", async () => {
       type: "grid",
       config: { fields: [{ field: "name", width: 240 }, { field: "budget" }] },
     },
-    // 别的客户端建的、本票还没有渲染器的类型：列表里要能看到，选中后给空态。
+    // 看板（票 m2-frontend-13）缺分组配置：渲染分派接上了，但没有可分列的字段，给空态。
     { id: "v3", name: "看板", type: "kanban", config: {} },
     { id: "v4", name: "时间轴", type: "timeline", config: {} },
   ];
@@ -128,6 +128,21 @@ function switchTo(viewId: string) {
   });
 }
 
+// 看板的分页取数（票 m2-frontend-13）：这批用例只验证分派，取数给空页。
+vi.mock("@/hooks/useRecordsPages", () => ({
+  useRecordsPages: () => ({
+    records: [],
+    total: 0,
+    groupsTruncated: false,
+    hasNext: false,
+    loading: false,
+    pending: false,
+    error: null,
+    reload: () => {},
+    nextPage: () => {},
+  }),
+}));
+
 // 批量粘贴（票 m2-frontend-05）的 hook：这批用例不覆盖粘贴，给一个不写任何行的替身。
 vi.mock("@/hooks/usePasteWrite", () => ({
   usePasteWrite: () => ({
@@ -173,10 +188,10 @@ describe("记录页按视图配置渲染", () => {
     expect(screen.getByRole("grid")).toHaveAttribute("data-density", "comfortable");
   });
 
-  it("未启用渲染器的视图给空态，选择器仍能切回表格", async () => {
+  it("看板接上渲染器；仍不认识的类型给空态，选择器都能切回表格", async () => {
     renderPage();
 
-    // 选择器列出全部视图，包括本票不渲染的类型（别的客户端建的）。
+    // 选择器列出全部视图，包括还不认识的类型（别的客户端建的）。
     expect(
       within(screen.getByRole("combobox", { name: "视图" }))
         .getAllByRole("option")
@@ -186,7 +201,10 @@ describe("记录页按视图配置渲染", () => {
     await act(async () => {
       switchTo("v3");
     });
-    expect(screen.getByRole("heading", { name: "该视图类型尚未启用" })).toBeInTheDocument();
+    // 看板缺分组配置（服务端本不该存下这种视图，这里验证的是降级路径）：
+    // 不崩、不退回表格，也不显示「尚未启用」。
+    expect(screen.getByRole("heading", { name: "未配置分组字段" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "该视图类型尚未启用" })).toBeNull();
     expect(screen.queryByRole("grid")).toBeNull();
 
     // 不认识的类型同样不崩：仍然是同一块空态。

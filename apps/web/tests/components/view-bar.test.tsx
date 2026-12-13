@@ -70,7 +70,7 @@ describe("新建视图", () => {
       within(type)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["表格"]);
+    ).toEqual(["表格", "看板"]);
 
     const name = within(dialog).getByRole("textbox", { name: "名称" });
     expect(name).toHaveValue("视图");
