@@ -454,6 +454,7 @@ export function RecordsPage() {
           tableId={tableId}
           viewId={views.current.id}
           config={viewConfig}
+          filter={views.current.config?.filter}
           queryShape={queryShape}
           fields={fields.fields}
           fieldsLoading={fields.loading}

@@ -8,6 +8,7 @@ import { useAggregate } from "@/hooks/useAggregate";
 import { useRecords } from "@/hooks/useRecords";
 import { type ApiTransport, TransportProvider } from "@/hooks/transport";
 import type { ApiFetchOptions } from "@/lib/api";
+import type { Filter } from "@/lib/contract";
 
 /**
  * 分组取数的两个接缝（票 m2-frontend-16）：
@@ -133,6 +134,26 @@ describe("聚合汇总", () => {
       metrics: [{ fn: "sum", field: "amount" }],
     });
     expect(result.current.error).toBeNull();
+
+    unmount();
+    queryClient.clear();
+  });
+
+  it("把视图筛选一起提交，保证小计与组头同一口径", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const filter: Filter = { and: [{ field: "status", op: "eq", value: "todo" }] };
+    const { result, unmount } = renderHook(
+      () => useAggregate("tbl-1", { groupBy: ["status"], field: "amount", filter }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.buckets).toHaveLength(2));
+    const call = calls.find((entry) => entry.path === "/tables/tbl-1/records:aggregate");
+    expect(JSON.parse(call?.body ?? "{}")).toEqual({
+      filter,
+      group_by: ["status"],
+      metrics: [{ fn: "sum", field: "amount" }],
+    });
 
     unmount();
     queryClient.clear();

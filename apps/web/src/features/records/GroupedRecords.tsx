@@ -15,7 +15,7 @@ import {
 } from "@/grid/adapters/view-model";
 import { useAggregate } from "@/hooks/useAggregate";
 import { useRecords } from "@/hooks/useRecords";
-import type { Field } from "@/lib/contract";
+import type { Field, Filter } from "@/lib/contract";
 
 /** 本模块消费的视图配置子集：分组、列与行高；筛选排序由页面解析后以面板 props 传入。 */
 export interface GroupedRecordsConfig {
@@ -29,6 +29,8 @@ export interface GroupedRecordsProps {
   viewId: string;
   /** 当前视图配置：group 决定分组维度，fields 决定列序、显隐与宽度（视图是配置的唯一权威）。 */
   config: GroupedRecordsConfig | undefined;
+  /** 当前视图筛选：分组小计与组头条数必须同一口径（票 16 收口）。 */
+  filter?: Filter;
   /** 查询形状（筛选 + 排序 + 分组）：它一变，分组视图回到第一页。 */
   queryShape: string;
   /** 表级字段：分组字段的解析与列模型都从这里来。 */
@@ -62,6 +64,7 @@ export function GroupedRecords({
   tableId,
   viewId,
   config,
+  filter,
   queryShape,
   fields,
   fieldsLoading,
@@ -116,6 +119,7 @@ export function GroupedRecords({
   const aggregate = useAggregate(tableId, {
     groupBy: groupIds,
     field: summaryField?.id ?? null,
+    filter,
     enabled: !fieldsLoading,
   });
   const sums = useMemo(
