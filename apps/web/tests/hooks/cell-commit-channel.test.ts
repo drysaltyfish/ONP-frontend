@@ -36,7 +36,6 @@ class FakeTextDoc implements CellTextDraft {
 
 function createSubmitter() {
   const intents: EditingIntent[] = [];
-  const abandoned: string[] = [];
   const released: string[] = [];
   const requested: string[] = [];
   const docs = new Map<string, FakeTextDoc>();
@@ -58,10 +57,6 @@ function createSubmitter() {
         },
       };
     },
-    abandon(opId) {
-      abandoned.push(opId);
-      return true;
-    },
     textCell(recordId, fieldId) {
       const key = recordId + ":" + fieldId;
       const existing = docs.get(key);
@@ -81,7 +76,6 @@ function createSubmitter() {
   return {
     submitter,
     intents,
-    abandoned,
     released,
     requested,
     setAccepted: (next: boolean) => {
@@ -231,7 +225,6 @@ describe("CellCommitChannel", () => {
     await vi.advanceTimersByTimeAsync(8_000);
 
     await expect(outcome).resolves.toEqual({ ok: false, reason: "协同确认超时，已重新载入当前页" });
-    expect(harness.submitter.abandoned).toEqual(["op-1"]);
     expect(harness.feedbacks).toMatchObject([
       { kind: "timeout", message: "协同确认超时，已重新载入当前页" },
     ]);

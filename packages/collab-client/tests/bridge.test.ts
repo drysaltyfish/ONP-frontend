@@ -80,7 +80,10 @@ describe("协同桥", () => {
       actor_id: ACTOR_ID,
       op_id: "c1",
     };
-    expect(push(applied)).toMatchObject([{ kind: "cell", value: "a", version: 2 }]);
+    expect(push(applied)).toMatchObject([
+      { kind: "acknowledged", opId: "c1" },
+      { kind: "cell", value: "a", version: 2 },
+    ]);
     expect(push(applied)).toEqual([]);
   });
 });
@@ -98,11 +101,7 @@ describe("协同桥的提交侧", () => {
       value: "b",
       baseVersion: 2,
     });
-    expect(result).toEqual({
-      accepted: true,
-      pending: { opId: "c1", recordId: RECORD_ID, fieldId: FIELD_ID, value: "b", baseVersion: 2 },
-    });
-    expect(bridge.state.pending).toHaveLength(1);
+    expect(result).toEqual({ accepted: true, pending: { opId: "c1" } });
     // 出站的是协议 op 帧，id 同时是幂等键。
     expect(sent).toEqual([
       {
@@ -126,10 +125,9 @@ describe("协同桥的提交侧", () => {
       op_id: "c1",
     });
     expect(effects[0]).toEqual({ kind: "acknowledged", opId: "c1" });
-    expect(bridge.state.pending).toEqual([]);
   });
 
-  it("带 id 的错误结算掉那一条待确认操作", () => {
+  it("带 id 的错误把 opId 交给上层", () => {
     const bridge = new CollabBridge({ transport: { send: () => {} }, newOpId: () => "c3" });
     bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "b", baseVersion: 2 });
 
@@ -145,10 +143,9 @@ describe("协同桥的提交侧", () => {
       message: "base_version 必须是整数",
       opId: "c3",
     });
-    expect(bridge.state.pending).toEqual([]);
   });
 
-  it("冲突按单元格结算待确认操作，最终值以服务端为准", () => {
+  it("冲突翻译成按单元格的影响，状态停在 conflict", () => {
     const bridge = new CollabBridge({ transport: { send: () => {} }, newOpId: () => "c4" });
     bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "mine", baseVersion: 2 });
 
@@ -160,7 +157,6 @@ describe("协同桥的提交侧", () => {
       current_version: 5,
       current_value: "theirs",
     });
-    expect(bridge.state.pending).toEqual([]);
     expect(bridge.status).toBe("conflict");
   });
 });
@@ -232,7 +228,6 @@ describe("协同桥的限额可观察", () => {
       baseVersion: 1,
     });
     expect(result).toEqual({ accepted: false, reason: "frame-too-large" });
-    expect(bridge.state.pending).toEqual([]);
     expect(effects).toHaveLength(1);
     expect(effects[0]).toMatchObject({ kind: "limit", limit: "frame-bytes", maxBytes: 65536 });
   });
