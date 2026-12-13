@@ -46,32 +46,15 @@ export interface CollabConnectionSnapshot {
   ready: boolean;
   /** 写入能力：realtime / catching-up / rest / forbidden。 */
   writeMode: CollabWriteMode;
-  /** hello 声明的服务端心跳间隔；只做展示，前端不按它主动探活。 */
-  heartbeatSeconds: number | null;
   /** 4403 关闭原因（perm.revoked / table.deleted / tenant.suspended）；null 表示没有。 */
   forbiddenReason: string | null;
-  /** 桥的同步状态：catching-up / gap 时写入退回 REST，界面标「同步中」。 */
-  sync: BridgeStatus | "idle";
-  reconnectAttempt: number;
-  droppedInbound: number;
-  droppedOutbound: number;
-  /** 已排队、还没发出去的帧数（未就绪或断线期间）。 */
-  buffered: number;
-  lastFrameAt: number | null;
 }
 
 export const IDLE_COLLAB_SNAPSHOT: CollabConnectionSnapshot = {
   status: "idle",
   ready: false,
   writeMode: "rest",
-  heartbeatSeconds: null,
   forbiddenReason: null,
-  sync: "idle",
-  reconnectAttempt: 0,
-  droppedInbound: 0,
-  droppedOutbound: 0,
-  buffered: 0,
-  lastFrameAt: null,
 };
 
 interface Runtime {
@@ -88,7 +71,6 @@ export class CollabConnectionStore {
   private readonly options: CollabConnectionOptions;
   private runtime: Runtime | null = null;
   private runtimeUnsubscribe: (() => void) | null = null;
-  private heartbeatSeconds: number | null = null;
   private forbiddenReason: string | null = null;
   private sync: BridgeStatus | "idle" = "idle";
   private snapshot: CollabConnectionSnapshot = IDLE_COLLAB_SNAPSHOT;
@@ -126,7 +108,6 @@ export class CollabConnectionStore {
         this.publish();
       }
       if (effect.kind === "hello") {
-        this.heartbeatSeconds = effect.heartbeatSeconds;
         // 重连时先补齐再放行新写入：resume 帧排在 socket 的待发队列前面。
         if (effect.resumeFrom !== null) bridge.resume(effect.resumeFrom);
         // 有缺口时桥停在 catching-up，socket 仍需放行 resume 并发送缓冲帧。
@@ -152,7 +133,6 @@ export class CollabConnectionStore {
     });
     this.runtime = { bridge, socket };
     this.runtimeUnsubscribe = unsubscribeBridge;
-    this.heartbeatSeconds = null;
     this.forbiddenReason = null;
     this.sync = "idle";
     socket.start();
@@ -167,7 +147,6 @@ export class CollabConnectionStore {
     this.runtimeUnsubscribe = null;
     runtime?.socket.stop();
     runtime?.bridge.dispose();
-    this.heartbeatSeconds = null;
     this.forbiddenReason = null;
     this.sync = "idle";
     this.publish();
@@ -197,14 +176,7 @@ export class CollabConnectionStore {
       status: socket.status,
       ready: socket.status === "ready",
       writeMode: writeModeOf(socket.status, this.sync, this.forbiddenReason),
-      heartbeatSeconds: this.heartbeatSeconds,
       forbiddenReason: this.forbiddenReason,
-      sync: this.sync,
-      reconnectAttempt: socket.snapshot().reconnectAttempt,
-      droppedInbound: socket.snapshot().droppedInbound,
-      droppedOutbound: socket.snapshot().droppedOutbound,
-      buffered: socket.snapshot().buffered,
-      lastFrameAt: socket.snapshot().lastFrameAt,
     };
     this.replaceSnapshot(next);
   }
@@ -233,13 +205,6 @@ function sameSnapshot(left: CollabConnectionSnapshot, right: CollabConnectionSna
     left.status === right.status &&
     left.ready === right.ready &&
     left.writeMode === right.writeMode &&
-    left.heartbeatSeconds === right.heartbeatSeconds &&
-    left.forbiddenReason === right.forbiddenReason &&
-    left.sync === right.sync &&
-    left.reconnectAttempt === right.reconnectAttempt &&
-    left.droppedInbound === right.droppedInbound &&
-    left.droppedOutbound === right.droppedOutbound &&
-    left.buffered === right.buffered &&
-    left.lastFrameAt === right.lastFrameAt
+    left.forbiddenReason === right.forbiddenReason
   );
 }
