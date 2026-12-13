@@ -5,7 +5,8 @@
  * 东八区会把 2 月 1 日显示成 1 月 31 日。网格的每个格子都从 UTC 时间戳重新取年月日，
  * 不把 Date 对象带到渲染层。
  */
-import { columnConfigEntries, type ViewFieldEntry } from "@/grid/adapters/view-model";
+import { visibleRecordFields } from "@/features/records/recordFields";
+import type { ViewFieldEntry } from "@/grid/adapters/view-model";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 /** 月网格固定 6 行：28 天的月份从周一起始时也要盖住上月的补位，行数固定才不会切月时跳动。 */
@@ -24,7 +25,8 @@ export interface CalendarDay {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function pad2(value: number): string {
+/** 两位补零：本模块的日期键与甘特的日期换算共用这一份（gantt.ts 导入）。 */
+export function pad2(value: number): string {
   return value < 10 ? "0" + value : String(value);
 }
 
@@ -163,15 +165,5 @@ export function calendarDetailFields(
   dateFieldId: string,
   primaryFieldId: string | null,
 ): CellViewField[] {
-  const byId = new Map(fields.map((field) => [field.id, field]));
-  const detailFields: CellViewField[] = [];
-
-  for (const entry of columnConfigEntries(fields, config)) {
-    if (entry.hidden || entry.field === dateFieldId || entry.field === primaryFieldId) continue;
-    const field = byId.get(entry.field);
-    if (field === undefined) continue;
-    detailFields.push(field);
-    if (detailFields.length === DETAIL_FIELD_LIMIT) break;
-  }
-  return detailFields;
+  return visibleRecordFields(fields, config, [dateFieldId, primaryFieldId], DETAIL_FIELD_LIMIT);
 }

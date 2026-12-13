@@ -16,7 +16,7 @@ import type { paths } from "@onp/api-types";
 
 import { useListQuery } from "@/hooks/useListQuery";
 import type { ApiError } from "@/lib/api";
-import type { RecordRow } from "@/lib/contract";
+import type { GroupSummary, RecordRow } from "@/lib/contract";
 import { queryKeys, type RecordsPosition } from "@/lib/queryKeys";
 import { viewWarningText } from "@/lib/viewWarnings";
 
@@ -25,13 +25,10 @@ import { viewWarningText } from "@/lib/viewWarnings";
 type RecordsResponse =
   paths["/views/{view_id}/records"]["get"]["responses"][200]["content"]["application/json"];
 
-/** groups 摘要的一条（分组视图才返回）：二维时 key 标识叶子组。 */
-export type RecordGroupBucket = NonNullable<RecordsResponse["groups"]>[number];
-
 export const RECORDS_PAGE_SIZE = 50;
 
 const FIRST_PAGE: RecordsPosition = { kind: "offset", offset: 0 };
-const NO_GROUPS: RecordGroupBucket[] = [];
+const NO_GROUPS: GroupSummary[] = [];
 const NO_WARNINGS: NonNullable<RecordsResponse["warnings"]> = [];
 
 export interface RecordsOptions {
@@ -82,7 +79,7 @@ export interface RecordsState {
   total: number | undefined;
   nextCursor: string | undefined;
   /** 分组摘要：分组视图才非空；组头条数用它（同一谓词下的全量计数）。 */
-  groups: RecordGroupBucket[];
+  groups: GroupSummary[];
   /** 分组摘要被服务端截断（超过 1000 组）：只用于降级提示。 */
   groupsTruncated: boolean;
   /** 视图配置降级的可读说明（已翻译）；没有降级时为空。 */

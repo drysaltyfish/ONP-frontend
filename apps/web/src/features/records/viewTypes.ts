@@ -229,8 +229,11 @@ export function candidateFieldsOf(
   return viewFieldCandidates(fields).filter((field) => kinds.some((kind) => kind === field.type));
 }
 
-/** 草稿里某个配置键的当前值；分组是一个元素的数组，取首项。 */
-function configValueOf(key: ViewConfigFieldKey, config: ViewConfigDraft): string {
+/**
+ * 草稿里某个配置键的当前值；分组是一个元素的数组，取首项。
+ * 创建对话框与本模块的校验共用这一份，两处各写一遍会在分组与单选之间分叉。
+ */
+export function configValueOf(config: ViewConfigDraft, key: ViewConfigFieldKey): string {
   if (key === "group") return config.group?.[0] ?? "";
   return config[key] ?? "";
 }
@@ -254,13 +257,13 @@ export function validateViewConfig(type: string, config: ViewConfigDraft): ViewC
   if (registration === null) return [];
   const errors: ViewConfigFieldError[] = [];
   for (const spec of registration.configFields) {
-    const value = configValueOf(spec.key, config);
+    const value = configValueOf(config, spec.key);
     if (value === "") {
       if (spec.required) errors.push({ key: spec.key, message: spec.label + "不能为空" });
       continue;
     }
     if (spec.distinctFrom === undefined) continue;
-    const other = configValueOf(spec.distinctFrom, config);
+    const other = configValueOf(config, spec.distinctFrom);
     if (other !== "" && other === value) {
       errors.push({
         key: spec.key,
