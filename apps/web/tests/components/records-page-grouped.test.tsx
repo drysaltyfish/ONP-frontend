@@ -1,0 +1,146 @@
+import { render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { RecordsPage } from "@/features/records/RecordsPage";
+
+/**
+ * 记录页对分组视图的分派（票 m2-frontend-16）：表格视图带 config.group 时走分组渲染器，
+ * 不是网格内核；视图入口与筛选排序仍在，编辑与新建入口不在。
+ */
+vi.mock("@/hooks/useFields", () => ({
+  useFields: () => ({
+    fields: [
+      { id: "name", name: "名称", type: "text", is_primary: true },
+      {
+        id: "status",
+        name: "状态",
+        type: "single_select",
+        options: [
+          { id: "todo", name: "待开始" },
+          { id: "done", name: "已完成" },
+        ],
+      },
+    ],
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
+}));
+
+// 分组视图仍走 useRecords 的 offset 路径：页面把它交给分组渲染器，自己不再平铺。
+vi.mock("@/hooks/useRecords", () => ({
+  useRecords: () => ({
+    records: [
+      { id: "r1", data: { name: "一", status: "todo" } },
+      { id: "r2", data: { name: "二", status: "todo" } },
+      { id: "r3", data: { name: "三", status: "done" } },
+    ],
+    total: 3,
+    groups: [
+      { field_id: "status", value: "todo", count: 2 },
+      { field_id: "status", value: "done", count: 1 },
+    ],
+    groupsTruncated: false,
+    warnings: [],
+    hasNext: false,
+    position: { kind: "offset", offset: 0 },
+    loading: false,
+    error: null,
+    reload: () => {},
+    nextPage: () => {},
+  }),
+}));
+
+vi.mock("@/hooks/useAggregate", () => ({
+  useAggregate: () => ({ buckets: [], truncated: false, loading: false, error: null }),
+}));
+
+vi.mock("@/hooks/useCellWrite", () => ({
+  useCellWrite: () => ({
+    writeCell: async () => ({ ok: true }),
+    conflict: null,
+    readOnlyReason: null,
+    error: null,
+    feedbackSeq: 0,
+    pending: false,
+  }),
+}));
+
+vi.mock("@/hooks/useRecordMutations", () => ({
+  useRecordMutations: () => ({
+    createRecord: async () => ({ ok: true, recordId: "rec-new" }),
+    deleteRecord: async () => ({ ok: true }),
+    readOnlyReason: null,
+    pending: false,
+  }),
+}));
+
+vi.mock("@/hooks/usePasteWrite", () => ({
+  usePasteWrite: () => ({
+    paste: async () => ({ updated: 0, created: 0, skipped: [], failures: [], error: null }),
+    pending: false,
+    readOnlyReason: null,
+  }),
+}));
+
+const GROUPED_VIEW = {
+  id: "v-group",
+  name: "分组表格",
+  type: "grid",
+  config: { group: ["status"], fields: [{ field: "name" }, { field: "status" }] },
+};
+
+vi.mock("@/hooks/useViews", () => ({
+  useViews: () => ({
+    views: [GROUPED_VIEW],
+    gridViews: [GROUPED_VIEW],
+    current: GROUPED_VIEW,
+    loading: false,
+    error: null,
+    reload: () => {},
+    select: () => {},
+    createView: async () => ({ ok: true }),
+    duplicateView: async () => false,
+    renameView: async () => false,
+    deleteView: async () => false,
+    updateViewConfig: async () => true,
+    mutating: false,
+    mutationError: null,
+    configConflict: null,
+    configError: null,
+    configFeedbackSeq: 0,
+  }),
+}));
+
+function renderPage() {
+  const router = createMemoryRouter(
+    [{ path: "/apps/:appId/tables/:tableId", element: <RecordsPage /> }],
+    { initialEntries: ["/apps/app-1/tables/tbl-1"] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+describe("记录页接上分组视图", () => {
+  it("当前表格视图配了分组时渲染组头与记录行，而不是平铺网格", () => {
+    renderPage();
+
+    const headers = screen.getAllByRole("rowheader");
+    expect(headers.map((header) => header.getAttribute("aria-label"))).toEqual([
+      "待开始，2 条",
+      "已完成，1 条",
+    ]);
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(within(headers[0] as HTMLElement).getByText("2")).toBeInTheDocument();
+  });
+
+  it("视图入口仍在，分组视图不给新建与行操作入口", () => {
+    renderPage();
+
+    expect(screen.getByRole("combobox", { name: "视图" })).toBeInTheDocument();
+    expect(screen.getByText("分组视图只读，编辑请切回未分组视图")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建记录" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /记录操作/ })).toBeNull();
+  });
+});

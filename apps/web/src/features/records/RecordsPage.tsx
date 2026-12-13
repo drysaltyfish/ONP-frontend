@@ -12,6 +12,7 @@ import {
 import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { CalendarRecords } from "@/features/records/CalendarRecords";
 import { createFieldsOf } from "@/features/records/createRecordForm";
+import { GroupedRecords } from "@/features/records/GroupedRecords";
 import { GanttRecords } from "@/features/records/GanttRecords";
 import { KanbanRecords } from "@/features/records/KanbanRecords";
 import { RecordsView } from "@/features/records/RecordsView";
@@ -40,6 +41,7 @@ import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
 import { useRecords } from "@/hooks/useRecords";
 import { useViews } from "@/hooks/useViews";
 import { parsePasteMatrix, planPaste } from "@/lib/paste";
+import { isGroupedView, viewQueryRevision } from "@/lib/viewQuery";
 
 /**
  * 本地列宽的乐观层：字段 id → 像素，按网格（视图 id，没有视图时是表 id）打标。
@@ -82,6 +84,9 @@ export function RecordsPage() {
       ? views.current
       : null;
   const viewUnsupported = views.current !== null && !implementedCurrent;
+  // 表格视图带 config.group 时走分组渲染器（票 m2-frontend-16）：分组用共享表头的只读表格，
+  // 不进网格内核，因此页面把这份数据交给 GroupedRecords，并停掉平铺取数。
+  const groupedView = views.current !== null && isGroupedView(views.current);
 
   // 列配置写回失败的一次性提示（票 m2-frontend-08）：展示壳负责把它变成 Toast。
   const [columnFeedback, setColumnFeedback] = useState<{ message: string; seq: number } | null>(
@@ -94,17 +99,21 @@ export function RecordsPage() {
     }));
   }, []);
 
-  // 查询形状（筛选 + 排序）：游标绑定它，形状一变分页位置就得作废（票 m2-frontend-08 修票 07 的游标 bug）。
+  // 查询形状（筛选 + 排序 + 分组）：游标与偏移绑定它，形状一变分页位置就得作废
+  // （票 m2-frontend-08 修票 07 的游标 bug；票 m2-frontend-16 把分组也纳入）。
   // 列宽与显隐不进这个形状：拖一列不该把用户翻回第一页，也不该让记录重新取一遍。
-  const queryShape = useMemo(
-    () => JSON.stringify([viewConfig?.filter ?? null, viewConfig?.sort ?? null]),
-    [viewConfig?.filter, viewConfig?.sort],
-  );
+  const queryShape = useMemo(() => viewQueryRevision(viewConfig), [viewConfig]);
   // 视图列表到位前先不取记录：取数入口还没定，先按表格取一次会白跑同一页。
   const records = useRecords(tableId, {
     viewId: currentViewId,
     // 看板、日历与甘特走自己的分页取数（offset 追加）：同一次切换里两边都不该白跑第一页。
-    enabled: !views.loading && kanbanView === null && calendarView === null && ganttView === null,
+    // 分组视图也走自己的取数（offset 单页），页面这层同步停掉。
+    enabled:
+      !views.loading &&
+      kanbanView === null &&
+      calendarView === null &&
+      ganttView === null &&
+      !groupedView,
     configRevision: queryShape,
   });
   const write = useCellWrite(tableId);
@@ -429,6 +438,30 @@ export function RecordsPage() {
           fieldsLoading={fields.loading}
           fieldsError={fields.error?.message ?? null}
           views={viewPanel}
+          onRetry={() => {
+            fields.reload();
+            views.reload();
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (groupedView && views.current !== null) {
+    return (
+      <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
+        <GroupedRecords
+          tableId={tableId}
+          viewId={views.current.id}
+          config={viewConfig}
+          queryShape={queryShape}
+          fields={fields.fields}
+          fieldsLoading={fields.loading}
+          fieldsError={fields.error?.message ?? null}
+          views={viewPanel}
+          query={queryPanel}
+          queryRevision={(currentViewId ?? "none") + ":" + queryShape}
+          narrow={narrow}
           onRetry={() => {
             fields.reload();
             views.reload();
