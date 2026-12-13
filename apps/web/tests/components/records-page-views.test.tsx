@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -72,6 +72,9 @@ vi.mock("@/hooks/useViews", async () => {
       type: "grid",
       config: { fields: [{ field: "name", width: 240 }, { field: "budget" }] },
     },
+    // 别的客户端建的、本票还没有渲染器的类型：列表里要能看到，选中后给空态。
+    { id: "v3", name: "看板", type: "kanban", config: {} },
+    { id: "v4", name: "时间轴", type: "timeline", config: {} },
   ];
 
   return {
@@ -90,7 +93,8 @@ vi.mock("@/hooks/useViews", async () => {
         error: null,
         reload: () => {},
         select,
-        createGridView: async () => false,
+        createView: async () => ({ ok: true }),
+        duplicateView: async () => false,
         renameView: async () => false,
         deleteView: async () => false,
         // 票 m2-frontend-08 的列配置写回：这批用例只关心列与密度的映射，写回给空实现。
@@ -167,5 +171,33 @@ describe("记录页按视图配置渲染", () => {
     // 回到第一个视图：列宽回到视图配置的值，上一次会话的拖动不跟回来。
     expect(screen.getAllByRole("columnheader")[0]).toHaveStyle({ width: "321px" });
     expect(screen.getByRole("grid")).toHaveAttribute("data-density", "comfortable");
+  });
+
+  it("未启用渲染器的视图给空态，选择器仍能切回表格", async () => {
+    renderPage();
+
+    // 选择器列出全部视图，包括本票不渲染的类型（别的客户端建的）。
+    expect(
+      within(screen.getByRole("combobox", { name: "视图" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["表格", "本周", "看板", "时间轴"]);
+
+    await act(async () => {
+      switchTo("v3");
+    });
+    expect(screen.getByRole("heading", { name: "该视图类型尚未启用" })).toBeInTheDocument();
+    expect(screen.queryByRole("grid")).toBeNull();
+
+    // 不认识的类型同样不崩：仍然是同一块空态。
+    await act(async () => {
+      switchTo("v4");
+    });
+    expect(screen.getByRole("heading", { name: "该视图类型尚未启用" })).toBeInTheDocument();
+
+    await act(async () => {
+      switchTo("v1");
+    });
+    expect(screen.getByRole("grid")).toBeInTheDocument();
   });
 });

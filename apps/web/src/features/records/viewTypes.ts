@@ -1,0 +1,213 @@
+/**
+ * 视图类型注册表（票 m2-frontend-12）：视图类型的唯一分派点。
+ *
+ * 每类声明标签、渲染器是否就位、创建时需要的配置项（选哪些字段、必填与否）、默认配置与创建请求体；
+ * ViewBar、创建对话框与 RecordsPage 都查这一份，不写第二份类型分支。
+ * 本票只启用表格渲染：看板 / 日历 / 甘特由票 13–15 把 implemented 置 true 并在渲染分派处接入自己的渲染器。
+ * 视图配置仍是服务端的唯一权威（docs/adr/0011）：这里只产出「创建请求」的配置小节，不保存已建视图的配置。
+ */
+import { validationFieldEntriesOf } from "@/grid/write";
+import type { Field, ViewCreateRequest } from "@/lib/contract";
+
+/** 注册的四类视图；表单视图（form）属后端 M3 的公开提交，不在本里程碑。 */
+export type ViewType = "grid" | "kanban" | "calendar" | "gantt";
+
+/** 类型专属配置的键，与契约 ViewConfig 的对应小节同名（config.group、config.date_field…）。 */
+export type ViewConfigFieldKey = "group" | "date_field" | "start_field" | "end_field";
+
+/** 配置项能选哪类字段：看板分组要可枚举的单选，日历与甘特要日期。 */
+export type ViewConfigCandidateKind = "single_select" | "date";
+
+export interface ViewConfigFieldSpec {
+  readonly key: ViewConfigFieldKey;
+  /** 表单项名；服务端 422 落到这一项时，原因显示在它下面。 */
+  readonly label: string;
+  readonly required: boolean;
+  readonly candidates: ViewConfigCandidateKind;
+  /** 必须与另一项取不同字段：甘特的结束日期不能等于开始日期。 */
+  readonly distinctFrom?: ViewConfigFieldKey;
+}
+
+/** 创建表单里的配置草稿：只包含注册表声明过的键，提交前收敛成请求体。 */
+export interface ViewConfigDraft {
+  group?: string[];
+  date_field?: string;
+  start_field?: string;
+  end_field?: string;
+}
+
+/** 配置项的下拉候选：页面传入的字段列表里符合候选类型的那几条。 */
+export interface ViewFieldCandidate {
+  id: string;
+  name: string;
+  type: string;
+}
+
+export interface ViewConfigFieldError {
+  key: ViewConfigFieldKey;
+  message: string;
+}
+
+export interface ViewTypeRegistration {
+  readonly type: ViewType;
+  readonly label: string;
+  /** 渲染器是否就位；创建候选只列 true 的类型（票 13–15 逐张打开）。 */
+  readonly implemented: boolean;
+  readonly configFields: readonly ViewConfigFieldSpec[];
+  /** 每次调用返回一份新草稿：表单各自持有，不共享可变数组。 */
+  readonly defaultConfig: () => ViewConfigDraft;
+  /** 表单草稿 → 创建请求体；配置小节只带注册表声明过的键。 */
+  readonly createBody: (name: string, config: ViewConfigDraft) => ViewCreateRequest;
+}
+
+const REGISTRATIONS: readonly ViewTypeRegistration[] = [
+  {
+    type: "grid",
+    label: "表格",
+    implemented: true,
+    // 表格没有类型专属配置：不传 config 就是交给服务端默认值。
+    configFields: [],
+    defaultConfig: () => ({}),
+    createBody: (name) => ({ name, type: "grid" }),
+  },
+  {
+    type: "kanban",
+    label: "看板",
+    // 渲染器由票 13 启用：在此之前只建元数据与配置，不预埋半成品组件。
+    implemented: false,
+    configFields: [
+      { key: "group", label: "分组字段", required: true, candidates: "single_select" },
+    ],
+    defaultConfig: () => ({ group: [] }),
+    createBody: (name, config) => ({
+      name,
+      type: "kanban",
+      config: { group: config.group ?? [] },
+    }),
+  },
+  {
+    type: "calendar",
+    label: "日历",
+    implemented: false,
+    configFields: [{ key: "date_field", label: "日期字段", required: true, candidates: "date" }],
+    defaultConfig: () => ({ date_field: "" }),
+    createBody: (name, config) => ({
+      name,
+      type: "calendar",
+      config: { date_field: config.date_field ?? "" },
+    }),
+  },
+  {
+    type: "gantt",
+    label: "甘特",
+    implemented: false,
+    configFields: [
+      // 起止是两个不同的日期字段：后端对「相同字段」与「非日期」都返回 422。
+      { key: "start_field", label: "开始日期", required: true, candidates: "date" },
+      {
+        key: "end_field",
+        label: "结束日期",
+        required: true,
+        candidates: "date",
+        distinctFrom: "start_field",
+      },
+    ],
+    defaultConfig: () => ({ start_field: "", end_field: "" }),
+    createBody: (name, config) => ({
+      name,
+      type: "gantt",
+      config: { start_field: config.start_field ?? "", end_field: config.end_field ?? "" },
+    }),
+  },
+];
+
+/** 全部注册，顺序即创建对话框里的类型顺序。 */
+export const viewTypes: readonly ViewTypeRegistration[] = REGISTRATIONS;
+
+/** 按服务端返回的类型字符串取注册；表单与未来类型返回 null。 */
+export function viewTypeOf(type: string): ViewTypeRegistration | null {
+  return REGISTRATIONS.find((registration) => registration.type === type) ?? null;
+}
+
+/** 创建对话框里可选的类型：渲染器未就位的类型先不给建（票 13–15 打开）。 */
+export function creatableViewTypes(): readonly ViewTypeRegistration[] {
+  return REGISTRATIONS.filter((registration) => registration.implemented);
+}
+
+/**
+ * 页面字段列表 → 配置候选：缺 id 或名称的条目无法成为配置值，直接跳过。
+ * 字段列表来自表级字段接口，而不是当前视图的列，配置可以选到当前视图隐藏的字段。
+ */
+export function viewFieldCandidates(fields: readonly Field[]): ViewFieldCandidate[] {
+  const candidates: ViewFieldCandidate[] = [];
+  for (const field of fields) {
+    if (field.id === undefined || field.id === "" || field.name === undefined) continue;
+    candidates.push({ id: field.id, name: field.name, type: field.type ?? "" });
+  }
+  return candidates;
+}
+
+/** 某一类配置项的候选：单选给 single_select，日历与甘特给 date。 */
+export function candidateFieldsOf(
+  kind: ViewConfigCandidateKind,
+  fields: readonly Field[],
+): ViewFieldCandidate[] {
+  return viewFieldCandidates(fields).filter((field) => field.type === kind);
+}
+
+/** 草稿里某个配置键的当前值；分组是一个元素的数组，取首项。 */
+function configValueOf(key: ViewConfigFieldKey, config: ViewConfigDraft): string {
+  if (key === "group") return config.group?.[0] ?? "";
+  return config[key] ?? "";
+}
+
+/** 配置项的表单名，用于本地校验文案。 */
+function labelOf(key: ViewConfigFieldKey): string {
+  for (const registration of REGISTRATIONS) {
+    for (const spec of registration.configFields) {
+      if (spec.key === key) return spec.label;
+    }
+  }
+  return key;
+}
+
+/**
+ * 提交前的本地校验：必填与「起止不能相同」。
+ * 候选类型是否合法由下拉限制，服务端仍按自己的矩阵兜底（422 落到具体项）。
+ */
+export function validateViewConfig(type: string, config: ViewConfigDraft): ViewConfigFieldError[] {
+  const registration = viewTypeOf(type);
+  if (registration === null) return [];
+  const errors: ViewConfigFieldError[] = [];
+  for (const spec of registration.configFields) {
+    const value = configValueOf(spec.key, config);
+    if (value === "") {
+      if (spec.required) errors.push({ key: spec.key, message: spec.label + "不能为空" });
+      continue;
+    }
+    if (spec.distinctFrom === undefined) continue;
+    const other = configValueOf(spec.distinctFrom, config);
+    if (other !== "" && other === value) {
+      errors.push({
+        key: spec.key,
+        message: spec.label + "不能与" + labelOf(spec.distinctFrom) + "是同一字段",
+      });
+    }
+  }
+  return errors;
+}
+
+const CONFIG_FIELD_KEYS: readonly string[] = ["group", "date_field", "start_field", "end_field"];
+
+/**
+ * 后端 422 的 details.fields[0] → 具体配置项（例如 config.group → 分组字段）。
+ * 只认 config.<注册过的键>；名称冲突等其它字段不猜归属，返回 null 落到整条原因。
+ */
+export function configFieldErrorOf(details: unknown): ViewConfigFieldError | null {
+  const entry = validationFieldEntriesOf(details)[0];
+  if (entry === undefined) return null;
+  if (!entry.field.startsWith("config.")) return null;
+  const key = entry.field.slice("config.".length);
+  if (!CONFIG_FIELD_KEYS.includes(key)) return null;
+  return { key: key as ViewConfigFieldKey, message: entry.reason };
+}
