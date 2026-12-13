@@ -7,7 +7,6 @@ import type { CellWriteState } from "@/hooks/useCellWrite";
 export function cellWrite(overrides: Partial<CellWriteState> = {}): CellWriteState {
   return {
     writeCell: async () => ({ ok: true }),
-    mode: "rest",
     readOnlyReason: null,
     feedback: null,
     notice: null,

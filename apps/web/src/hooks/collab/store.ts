@@ -12,6 +12,7 @@ import {
   type ClientFrame,
 } from "@onp/collab-client";
 
+import type { CellSubmitter } from "@/hooks/collab/cellChannel";
 import {
   CollabSocket,
   type CollabSocketLike,
@@ -30,10 +31,21 @@ export interface CollabConnectionOptions {
   backoff?: Partial<SocketBackoff>;
 }
 
+/** 连接层对写入能力的唯一派生：调用方不再各拼 ready 与 sync。 */
+export type CollabWriteMode = "realtime" | "catching-up" | "rest" | "forbidden";
+
+/** 光标与在线状态的窄端口：不把整个桥交给展示层。 */
+export interface CollabPresencePort {
+  sendCursor(recordId: string, fieldId: string, offset?: number): void;
+  sendPresence(state: "active" | "away"): void;
+}
+
 export interface CollabConnectionSnapshot {
   status: CollabSocketStatus;
   /** 收到 hello 之后才算就绪：只有此时 op 才会被服务端处理。 */
   ready: boolean;
+  /** 写入能力：realtime / catching-up / rest / forbidden。 */
+  writeMode: CollabWriteMode;
   /** hello 声明的服务端心跳间隔；只做展示，前端不按它主动探活。 */
   heartbeatSeconds: number | null;
   /** 4403 关闭原因（perm.revoked / table.deleted / tenant.suspended）；null 表示没有。 */
@@ -51,6 +63,7 @@ export interface CollabConnectionSnapshot {
 export const IDLE_COLLAB_SNAPSHOT: CollabConnectionSnapshot = {
   status: "idle",
   ready: false,
+  writeMode: "rest",
   heartbeatSeconds: null,
   forbiddenReason: null,
   sync: "idle",
@@ -86,8 +99,13 @@ export class CollabConnectionStore {
     this.options = options;
   }
 
-  /** 当前桥；(`start` 之前或 `stop` 之后为 null）。 */
-  get bridge(): CollabBridge | null {
+  /** 写入端口；`start` 之前或 `stop` 之后为 null。 */
+  get writer(): CellSubmitter | null {
+    return this.runtime?.bridge ?? null;
+  }
+
+  /** 光标与在线状态端口；未建连时为 null。 */
+  get presence(): CollabPresencePort | null {
     return this.runtime?.bridge ?? null;
   }
 
@@ -169,38 +187,53 @@ export class CollabConnectionStore {
   subscribeEffects = (listener: (effect: BridgeEffect) => void): (() => void) =>
     this.runtime?.bridge.on(listener) ?? (() => {});
 
-  resume = (): void => {
-    this.runtime?.bridge.resume();
-  };
-
   private publish(): void {
     const runtime = this.runtime;
     const socket = runtime?.socket;
-    const next: CollabConnectionSnapshot =
-      socket === undefined
-        ? IDLE_COLLAB_SNAPSHOT
-        : {
-            status: socket.status,
-            ready: socket.status === "ready",
-            heartbeatSeconds: this.heartbeatSeconds,
-            forbiddenReason: this.forbiddenReason,
-            sync: this.sync,
-            reconnectAttempt: socket.snapshot().reconnectAttempt,
-            droppedInbound: socket.snapshot().droppedInbound,
-            droppedOutbound: socket.snapshot().droppedOutbound,
-            buffered: socket.snapshot().buffered,
-            lastFrameAt: socket.snapshot().lastFrameAt,
-          };
+    if (socket === undefined) {
+      this.replaceSnapshot(IDLE_COLLAB_SNAPSHOT);
+      return;
+    }
+    const next: CollabConnectionSnapshot = {
+      status: socket.status,
+      ready: socket.status === "ready",
+      writeMode: writeModeOf(socket.status, this.sync, this.forbiddenReason),
+      heartbeatSeconds: this.heartbeatSeconds,
+      forbiddenReason: this.forbiddenReason,
+      sync: this.sync,
+      reconnectAttempt: socket.snapshot().reconnectAttempt,
+      droppedInbound: socket.snapshot().droppedInbound,
+      droppedOutbound: socket.snapshot().droppedOutbound,
+      buffered: socket.snapshot().buffered,
+      lastFrameAt: socket.snapshot().lastFrameAt,
+    };
+    this.replaceSnapshot(next);
+  }
+
+  private replaceSnapshot(next: CollabConnectionSnapshot): void {
     if (sameSnapshot(this.snapshot, next)) return;
     this.snapshot = next;
     for (const listener of this.listeners) listener();
   }
 }
 
+function writeModeOf(
+  status: CollabSocketStatus,
+  sync: BridgeStatus | "idle",
+  forbiddenReason: string | null,
+): CollabWriteMode {
+  if (status === "forbidden" || forbiddenReason !== null) return "forbidden";
+  if (status !== "ready") return "rest";
+  if (sync === "ready") return "realtime";
+  if (sync === "catching-up" || sync === "gap") return "catching-up";
+  return "rest";
+}
+
 function sameSnapshot(left: CollabConnectionSnapshot, right: CollabConnectionSnapshot): boolean {
   return (
     left.status === right.status &&
     left.ready === right.ready &&
+    left.writeMode === right.writeMode &&
     left.heartbeatSeconds === right.heartbeatSeconds &&
     left.forbiddenReason === right.forbiddenReason &&
     left.sync === right.sync &&

@@ -114,7 +114,7 @@ export interface CollabPresenceState extends PresenceSnapshot {
 export function useCollabPresence(connection: CollabConnectionState): CollabPresenceState {
   const store = useMemo(() => new PresenceStore(), []);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const { subscribe, ready, bridge } = connection;
+  const { subscribe, ready, presence } = connection;
   const lastSentAt = useRef(0);
   const lastKey = useRef("");
   const pendingCell = useRef<{ recordId: string; fieldId: string } | null>(null);
@@ -145,30 +145,30 @@ export function useCollabPresence(connection: CollabConnectionState): CollabPres
 
   // 在线状态是瞬时状态：页面切到后台时告诉服务端 away，回来再标 active。
   useEffect(() => {
-    if (!ready || bridge === null) return;
-    bridge.sendPresence("active");
+    if (!ready || presence === null) return;
+    presence.sendPresence("active");
     const onVisibility = () => {
-      bridge.sendPresence(document.visibilityState === "hidden" ? "away" : "active");
+      presence.sendPresence(document.visibilityState === "hidden" ? "away" : "active");
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [bridge, ready]);
+  }, [presence, ready]);
 
   const sendNow = useCallback(
     (recordId: string, fieldId: string) => {
-      if (bridge === null) return;
-      bridge.sendCursor(recordId, fieldId, 0);
+      if (presence === null) return;
+      presence.sendCursor(recordId, fieldId, 0);
       lastSentAt.current = Date.now();
       lastKey.current = keyOf(recordId, fieldId);
     },
-    [bridge],
+    [presence],
   );
 
   const sendCursor = useCallback(
     (recordId: string, fieldId: string) => {
-      if (!ready || bridge === null) return;
+      if (!ready || presence === null) return;
       const key = keyOf(recordId, fieldId);
       const now = Date.now();
       const elapsed = now - lastSentAt.current;
@@ -186,7 +186,7 @@ export function useCollabPresence(connection: CollabConnectionState): CollabPres
         if (pending !== null) sendNow(pending.recordId, pending.fieldId);
       }, 100 - elapsed);
     },
-    [bridge, ready, sendNow],
+    [presence, ready, sendNow],
   );
 
   useEffect(() => {

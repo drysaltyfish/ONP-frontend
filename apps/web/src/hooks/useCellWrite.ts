@@ -22,8 +22,6 @@ export interface CellWriteState {
     fieldId: string,
     value: unknown,
   ) => Promise<CellCommitResult>;
-  /** realtime = 提交走协同并等待确认；rest = 退回 PATCH + version。 */
-  mode: "realtime" | "rest";
   /** 服务端 403 之后的整表只读原因；null 表示可写性未知（docs/adr/0010）。 */
   readOnlyReason: string | null;
   /** 最近一次一次性事件；展示壳按 seq 去重，不按文案。 */
@@ -57,13 +55,10 @@ export function useCellWrite(
   const [feedback, setFeedback] = useState<ScopedFeedback | null>(null);
   const [notice, setNotice] = useState<ScopedNotice | null>(null);
 
-  const bridge = connection?.bridge ?? null;
-  // 补齐期间也走 REST：新写入与补回来的旧帧谁先谁后，不该由客户端猜。
-  const realtime =
-    connection !== undefined &&
-    connection !== null &&
-    connection.ready &&
-    connection.sync === "ready";
+  const writer = connection?.writer ?? null;
+  // 实时可写性只有一个来源（连接层的 writeMode）：补齐期间也走 REST，
+  // 新写入与补回来的旧帧谁先谁后，不该由客户端猜。
+  const realtime = connection?.writeMode === "realtime";
 
   const channel = useMemo(
     () =>
@@ -100,27 +95,26 @@ export function useCellWrite(
   const writeCell = useCallback(
     (recordId: string, version: number | undefined, fieldId: string, value: unknown) =>
       channel.writeCell(
-        { submitter: bridge, realtime, readOnlyReason },
+        { submitter: writer, realtime, readOnlyReason },
         recordId,
         version,
         fieldId,
         value,
       ),
-    [bridge, channel, readOnlyReason, realtime],
+    [channel, readOnlyReason, realtime, writer],
   );
   const beginText = useCallback(
     (recordId: string, fieldId: string) =>
-      channel.beginText({ submitter: bridge, realtime, readOnlyReason }, recordId, fieldId),
-    [bridge, channel, readOnlyReason, realtime],
+      channel.beginText({ submitter: writer, realtime, readOnlyReason }, recordId, fieldId),
+    [channel, readOnlyReason, realtime, writer],
   );
   const endText = useCallback(
-    (recordId: string, fieldId: string) => channel.endText(bridge, recordId, fieldId),
-    [bridge, channel],
+    (recordId: string, fieldId: string) => channel.endText(writer, recordId, fieldId),
+    [channel, writer],
   );
 
   return {
     writeCell,
-    mode: realtime ? "realtime" : "rest",
     readOnlyReason,
     feedback: feedback !== null && feedback.channel === channel ? feedback.event : null,
     notice: notice !== null && notice.channel === channel ? notice.message : null,
