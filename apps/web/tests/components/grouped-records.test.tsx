@@ -141,11 +141,11 @@ describe("分组视图取数", () => {
     const { transport, calls } = createTransport();
     renderContainer(transport);
 
-    await screen.findByRole("rowheader", { name: "待开始，3 条" });
+    await screen.findByRole("rowheader", { name: "待开始，3 条 · 本页 2 条" });
     expect(calls[0]?.path).toBe("/views/v-group/records?limit=50&offset=0");
     expect(
       screen.getAllByRole("rowheader").map((header) => header.getAttribute("aria-label")),
-    ).toEqual(["待开始，3 条", "已完成，2 条"]);
+    ).toEqual(["待开始，3 条 · 本页 2 条", "已完成，2 条 · 本页 1 条"]);
     expect(recordRows()).toHaveLength(3);
 
     // 第二页从组的中段开始：组头只出现一次且条数仍是全量。
@@ -156,13 +156,13 @@ describe("分组视图取数", () => {
     expect(last).not.toContain("cursor=");
     expect(
       screen.getAllByRole("rowheader").map((header) => header.getAttribute("aria-label")),
-    ).toEqual(["待开始，3 条"]);
+    ).toEqual(["待开始，3 条 · 本页 1 条"]);
   });
 
   it("选数值字段后按视图分组发 aggregate，桶值映射到组头", async () => {
     const { transport, calls } = createTransport();
     renderContainer(transport);
-    await screen.findByRole("rowheader", { name: "待开始，3 条" });
+    await screen.findByRole("rowheader", { name: "待开始，3 条 · 本页 2 条" });
 
     fireEvent.change(screen.getByRole("combobox", { name: "汇总字段" }), {
       target: { value: "amount" },
@@ -176,14 +176,16 @@ describe("分组视图取数", () => {
       metrics: [{ fn: "sum", field: "amount" }],
     });
     expect(
-      within(screen.getByRole("rowheader", { name: "已完成，2 条" })).getByText("小计 12.50"),
+      within(screen.getByRole("rowheader", { name: "已完成，2 条 · 本页 1 条" })).getByText(
+        "小计 12.50",
+      ),
     ).toBeInTheDocument();
   });
 
   it("分组视图只读：没有编辑入口与新建入口", async () => {
     const { transport } = createTransport();
     renderContainer(transport);
-    await screen.findByRole("rowheader", { name: "待开始，3 条" });
+    await screen.findByRole("rowheader", { name: "待开始，3 条 · 本页 2 条" });
 
     expect(screen.getByText("分组视图只读，编辑请切回未分组视图")).toBeInTheDocument();
     expect(screen.queryByRole("grid")).toBeNull();

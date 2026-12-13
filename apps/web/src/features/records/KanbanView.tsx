@@ -116,7 +116,7 @@ export function KanbanView({
               <h3 className="flex items-center justify-between gap-2 px-1 text-sm font-medium text-foreground">
                 <span className="truncate">{column.label}</span>
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  {column.cards.length}
+                  {"已加载 " + column.cards.length + " 条"}
                 </span>
               </h3>
               <ul className="flex flex-col gap-2">

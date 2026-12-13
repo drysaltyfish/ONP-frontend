@@ -26,6 +26,10 @@ export interface GroupNode {
   readonly label: string;
   /** 组内条数：摘要计数优先，缺失时为本页记录数。 */
   readonly count: number;
+  /** count 是否来自服务端摘要：false 表示它只代表本页，界面不得当成总数。 */
+  readonly totalKnown: boolean;
+  /** 本页落在这个组里的记录数（外层组是内层之和），用于「本页 M 条」。 */
+  readonly pageCount: number;
   /** 折叠与汇总用的稳定键（二维的叶子键包含两层维度）。 */
   readonly key: string;
   /** 本页落在这个组里的记录；外层组为空，记录在叶子上。 */
@@ -174,9 +178,12 @@ export function buildGroups(
         records: draft.records,
         children: [],
         count: leafCounts.get(draft.key) ?? draft.records.length,
+        totalKnown: leafCounts.has(draft.key),
+        pageCount: draft.records.length,
       };
     }
     const children = draft.children.map(finalize);
+    const pageCount = children.reduce((total, child) => total + child.pageCount, 0);
     return {
       fieldId: draft.fieldId,
       value: draft.value,
@@ -186,10 +193,24 @@ export function buildGroups(
       children,
       count:
         outerCounts.get(draft.key) ?? children.reduce((total, child) => total + child.count, 0),
+      totalKnown: outerCounts.has(draft.key),
+      pageCount,
     };
   };
 
   return drafts.map(finalize);
+}
+
+/**
+ * 组头条数文案（票 17 的统一口径）：组头取摘要里的全量，表体只列当前页；
+ * 两者不同时注明「本页 M 条」，没有摘要时只写本页——不把本页当总数。
+ */
+export function groupCountLabel(
+  node: Pick<GroupNode, "count" | "totalKnown" | "pageCount">,
+): string {
+  if (!node.totalKnown) return "本页 " + node.pageCount + " 条";
+  if (node.count === node.pageCount) return node.count + " 条";
+  return node.count + " 条 · 本页 " + node.pageCount + " 条";
 }
 
 /**

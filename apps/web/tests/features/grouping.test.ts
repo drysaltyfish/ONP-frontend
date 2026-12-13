@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { buildGroups, EMPTY_GROUP_LABEL, sumsByGroupKey } from "@/features/records/grouping";
+import {
+  buildGroups,
+  EMPTY_GROUP_LABEL,
+  groupCountLabel,
+  sumsByGroupKey,
+} from "@/features/records/grouping";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 /**
@@ -123,6 +128,22 @@ describe("二维分组", () => {
     ]);
     expect(groups[0]?.children.map((child) => child.records.length)).toEqual([2, 1]);
     expect(groups[0]?.records).toEqual([]);
+  });
+});
+
+describe("组头条数口径", () => {
+  it("摘要给了全量总数且与本页不同：总量在前、本页条数注明在后", () => {
+    expect(groupCountLabel({ count: 10, totalKnown: true, pageCount: 2 })).toBe(
+      "10 条 · 本页 2 条",
+    );
+  });
+
+  it("摘要是全量且本页已含全部记录：只写总量，不重复", () => {
+    expect(groupCountLabel({ count: 2, totalKnown: true, pageCount: 2 })).toBe("2 条");
+  });
+
+  it("没有摘要时只写本页条数，不假装知道总数", () => {
+    expect(groupCountLabel({ count: 2, totalKnown: false, pageCount: 2 })).toBe("本页 2 条");
   });
 });
 
