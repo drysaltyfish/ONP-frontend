@@ -7,24 +7,25 @@ import type { CellViewField, CellViewRecord } from "./types";
  * 也不认识 DOM；Grid 只负责把事件翻译成命令（docs/agents/frontend-conventions.md 第 13 条）。
  */
 
-/** 提交意图：调用方据此决定本地回写还是等后端确认（grid-kernel spec 的 User Story 4）。 */
+/** 提交意图：值已经是注册表归一化后的原始形态，调用方直接交给数据层写回。 */
 export interface CellCommitIntent {
   recordId: string;
   fieldId: string;
-  value: string;
+  value: unknown;
 }
 
 export type EditPhase = "idle" | "focused" | "editing" | "submitting";
 
+/**
+ * 会话只记「正在编辑哪一格」与最近一次拒绝原因：草稿是编辑器自己的本地状态，
+ * 放进会话会让「哪一格」与「写了什么」两份状态互相漂移。
+ */
 export interface EditSessionState {
   readonly phase: EditPhase;
   readonly record: CellViewRecord | null;
   readonly field: CellViewField | null;
   readonly recordId: string | null;
   readonly fieldId: string | null;
-  /** 进入编辑时的原值；被拒后仍保留，取消时丢弃。 */
-  readonly original: string;
-  readonly draft: string;
   /** 最近一次提交被拒的原因；重新输入或再次提交时清空。 */
   readonly rejection: string | null;
 }
@@ -32,8 +33,9 @@ export interface EditSessionState {
 export type EditCommand =
   | { type: "focus"; record: CellViewRecord | undefined; field: CellViewField | undefined }
   | { type: "begin" }
-  | { type: "input"; value: string }
-  | { type: "submit" }
+  | { type: "input" }
+  /** 提交值来自编辑器草稿，经字段注册表归一化后由 Grid 传入。 */
+  | { type: "submit"; value: unknown }
   | { type: "cancel" }
   | { type: "accept" }
   | { type: "reject"; reason: string };
@@ -50,17 +52,11 @@ export const IDLE_EDIT_SESSION: EditSessionState = {
   field: null,
   recordId: null,
   fieldId: null,
-  original: "",
-  draft: "",
   rejection: null,
 };
 
 function idle(): EditStep {
   return { state: IDLE_EDIT_SESSION, intent: null };
-}
-
-function valueOf(record: CellViewRecord, field: CellViewField): string {
-  return record.values[field.id] ?? "";
 }
 
 export function reduceEditSession(state: EditSessionState, command: EditCommand): EditStep {
@@ -70,7 +66,6 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
       if (state.phase === "editing" || state.phase === "submitting") return { state, intent: null };
       const { record, field } = command;
       if (record === undefined || field === undefined) return idle();
-      const value = valueOf(record, field);
       return {
         state: {
           phase: "focused",
@@ -78,8 +73,6 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
           field,
           recordId: record.id,
           fieldId: field.id,
-          original: value,
-          draft: value,
           rejection: null,
         },
         intent: null,
@@ -90,14 +83,12 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
         return { state, intent: null };
       }
       if (!writeAccess(state.record, state.field).writable) return { state, intent: null };
-      return {
-        state: { ...state, phase: "editing", draft: state.original, rejection: null },
-        intent: null,
-      };
+      return { state: { ...state, phase: "editing", rejection: null }, intent: null };
     }
     case "input": {
+      // 草稿在编辑器里；这里只需要清掉上一次的拒绝原因，用户一开始打字就不再展示旧原因。
       if (state.phase !== "editing") return { state, intent: null };
-      return { state: { ...state, draft: command.value, rejection: null }, intent: null };
+      return { state: { ...state, rejection: null }, intent: null };
     }
     case "submit": {
       if (state.phase !== "editing" || state.recordId === null || state.fieldId === null) {
@@ -105,11 +96,15 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
       }
       return {
         state: { ...state, phase: "submitting", rejection: null },
-        intent: { recordId: state.recordId, fieldId: state.fieldId, value: state.draft },
+        intent: { recordId: state.recordId, fieldId: state.fieldId, value: command.value },
       };
     }
     case "cancel": {
-      if (state.phase !== "editing") return { state, intent: null };
+      // 编辑中可以取消；提交在飞时也能取消——被服务端当场判读（field.readonly）的会话
+      // 重试没有意义，要立刻收起编辑器让格子按只读原因渲染。
+      if (state.phase !== "editing" && state.phase !== "submitting") {
+        return { state, intent: null };
+      }
       return idle();
     }
     case "accept": {
@@ -117,8 +112,11 @@ export function reduceEditSession(state: EditSessionState, command: EditCommand)
       return idle();
     }
     case "reject": {
-      // 被拒后回到可编辑态：保留草稿与原因，用户可以修改后重试。
-      if (state.phase !== "submitting") return { state, intent: null };
+      // 被拒后回到可编辑态：草稿留在编辑器里，用户修改后可以重试。
+      // 本地归一化拒绝也走这条：用户看到的都是「这一格没提交，原因是…」，停在同一处改。
+      if (state.phase !== "submitting" && state.phase !== "editing") {
+        return { state, intent: null };
+      }
       return {
         state: { ...state, phase: "editing", rejection: command.reason },
         intent: null,
@@ -135,10 +133,6 @@ export function editingCell(state: EditSessionState): { recordId: string; fieldI
   if (state.phase !== "editing" && state.phase !== "submitting") return null;
   if (state.recordId === null || state.fieldId === null) return null;
   return { recordId: state.recordId, fieldId: state.fieldId };
-}
-
-export function draftOf(state: EditSessionState): string {
-  return state.draft;
 }
 
 export function rejectionOf(state: EditSessionState): string | null {

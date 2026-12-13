@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toViewModel } from "@/grid/adapters/dto";
 
 describe("字段映射", () => {
-  it("字段类型映射到三种渲染形态，并按 position 排序", () => {
+  it("字段类型与选项原样透传，并按 position 排序", () => {
     const model = toViewModel(
       [
         {
@@ -17,23 +17,49 @@ describe("字段映射", () => {
           ],
         },
         { id: "title", name: "标题", type: "text", position: 1 },
-        { id: "due", name: "截止日期", type: "date", position: 3 },
+        { id: "due", name: "截止日期", type: "date", position: 3, property: { format: "date" } },
       ],
       [],
       { readOnlyReason: null },
     );
 
     expect(model.fields).toEqual([
-      { id: "title", name: "标题", kind: "text", options: [], readOnlyReason: undefined },
+      { id: "title", name: "标题", type: "text", options: [], readOnlyReason: undefined },
       {
         id: "status",
         name: "状态",
-        kind: "select",
-        options: ["待开始", "已完成"],
+        type: "single_select",
+        options: [
+          { id: "o1", name: "待开始" },
+          { id: "o2", name: "已完成" },
+        ],
         readOnlyReason: undefined,
       },
-      { id: "due", name: "截止日期", kind: "date", options: [], readOnlyReason: undefined },
+      {
+        id: "due",
+        name: "截止日期",
+        type: "date",
+        options: [],
+        property: { format: "date" },
+        readOnlyReason: undefined,
+      },
     ]);
+  });
+
+  it("类型属性（数字精度、日期格式）随字段透传，不折叠进渲染形态", () => {
+    const model = toViewModel(
+      [
+        { id: "amount", name: "金额", type: "number", property: { precision: 2 } },
+        { id: "due", name: "截止日期", type: "date", property: { format: "datetime" } },
+      ],
+      [],
+      { readOnlyReason: null },
+    );
+
+    expect(model.fields[0]?.type).toBe("number");
+    expect(model.fields[0]?.property).toEqual({ precision: 2 });
+    expect(model.fields[1]?.type).toBe("date");
+    expect(model.fields[1]?.property).toEqual({ format: "datetime" });
   });
 
   it("没有编辑形态的字段类型单独只读，可写字段不带原因", () => {
@@ -66,7 +92,7 @@ describe("字段映射", () => {
 });
 
 describe("记录映射", () => {
-  it("记录值收敛成文本，未知可写性不进单元格值也不带原因", () => {
+  it("记录值保留原始 JSON 形态，不再收敛成字符串", () => {
     const model = toViewModel(
       [
         { id: "title", name: "标题", type: "text" },
@@ -92,10 +118,28 @@ describe("记录映射", () => {
     expect(model.records).toEqual([
       {
         id: "rec-1",
-        values: { title: "需求评审", count: "3", tags: "a、b", link: "目标" },
+        values: {
+          title: "需求评审",
+          count: 3,
+          tags: ["a", "b"],
+          link: { id: "r2", label: "目标" },
+        },
       },
     ]);
     expect(model.records[0]?.rowReadOnlyReason).toBeUndefined();
+  });
+
+  it("缺失值落成 null，不伪造空串", () => {
+    const model = toViewModel(
+      [
+        { id: "title", name: "标题", type: "text" },
+        { id: "note", name: "备注", type: "text" },
+      ],
+      [{ id: "rec-1", data: { title: "第一条" } }],
+      { readOnlyReason: null },
+    );
+
+    expect(model.records[0]?.values).toEqual({ title: "第一条", note: null });
   });
 
   it("版本号按记录 id 收在 versions 里", () => {

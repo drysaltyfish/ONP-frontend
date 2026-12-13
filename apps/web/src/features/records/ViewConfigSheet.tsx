@@ -9,8 +9,9 @@ export interface ViewConfigSheetProps {
 }
 
 /**
- * 窄屏的「视图配置」抽屉：本票只装载工具栏已有内容（只读说明、分页），
- * 筛选、排序、分组属于后续里程碑（票 ui-foundation-10）。
+ * 窄屏的「视图配置」抽屉：装载工具栏在宽屏上常驻的内容——视图切换与维护、
+ * 筛选与排序（票 m2-frontend-07）、分页与只读说明（约定第 4 条，票 ui-foundation-10）。
+ * 分组与列显隐留给后续里程碑。
  */
 export function ViewConfigSheet({ children }: ViewConfigSheetProps) {
   const [open, setOpen] = useState(false);

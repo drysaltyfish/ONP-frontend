@@ -1,6 +1,6 @@
 # 前端工程约定
 
-本文件是长期约定：写代码、拆模块、评审、派单都以它为准。它与 `AGENTS.md` 的 12 条摘要一一对应——摘要是索引，细节在这里。
+本文件是长期约定：写代码、拆模块、评审、派单都以它为准。它与 `AGENTS.md` 的摘要一一对应——摘要是索引，细节在这里。全文 0–14 共 15 节：1–12 是主条，13 是网格与 Yjs 的追加约束，14 是明确还没决定的事。
 
 ## 来源与适配
 
@@ -125,7 +125,8 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 
 规则：
 
-- 格式：`type(scope): 一行中文说明`；`type` 取 `feat` / `fix` / `refactor` / `docs` / `chore` / `test`，`scope` 为模块名（`table`、`collab`、`hooks`…），跨模块不带 scope。
+- 格式：`type(scope): 一行中文说明`；`type` 取 `feat` / `fix` / `refactor` / `docs` / `chore` / `test` / `ci`，`scope` 为模块名（`grid`、`collab`、`hooks`、`contract`…），跨模块不带 scope。
+- 批量合入用 `merge: <范围>`：一条提交把已评审的一批提交并回当前分支，消息写明是哪一批；不 squash、不改写被合并的提交，合入者不替别人改历史。
 - 一个逻辑单元一个提交；不把重构与行为变更塞进同一条；不写 body 列表。
 - 不 push 到集成分支；不替别人 squash。
 - 提交后工作树干净，不「顺手」把该提交的文件加进 `.gitignore`。
@@ -138,7 +139,7 @@ React 下怎么落：引入组件测试时用 Testing Library；协同逻辑抽�
 
 规则：
 
-- lint = `oxlint` + `oxfmt --check` + `tsc --noEmit`；格式化 = `oxfmt`。**不引入** ESLint / Prettier / Biome。
+- lint = `oxlint` + `oxfmt --check` + `tsc --noEmit` + 五个守门脚本（文档、数据访问、分层、视觉 token、依赖技能）；格式化 = `oxfmt`。**不引入** ESLint / Prettier / Biome。
 - 参数只定义一处：CI 的 verify job 只调用 `pnpm gate`（它串起 lint / test / build / contract:check / contract:coverage），不把 flag 或脚本名复制进 workflow；`scripts/ci-parity.test.mjs` 守这条。
 - 版本钉住：`packageManager` 固定 pnpm，Node 版本只在 CI 与 Dockerfile 各写一处并保持字面一致。
 - CI 在每个分支的 push 与 PR 上跑，不只跑 main。
@@ -184,8 +185,9 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 - 版本钉住，lockfile 入库；带 postinstall 的依赖必须在 workspace 配置里显式放行，并说明为什么需要它。
 - 不在同一提交里既升级依赖又改行为。
 - 协同相关库（`yjs` 与 `packages/collab-client` 依赖的编解码库）升级前先读 `docs/pitfalls.md` 与 ONP-backend 的 `docs/crdt.md`。
+- 依赖自带的 agent skills 一律不批准：新增带 `skills/` 的依赖要说明为什么需要它，并在 `pnpm-workspace.yaml` 的 `permissions.<pkg>.skills: false` 显式拒绝。批准等于把第三方写的提示词放进每个会话的上下文（见 AGENTS.md 的环境事实）。
 
-强制机制（人工）：评审看三问；CI 用 `pnpm install --frozen-lockfile` 保证 lockfile 一致。
+强制机制（人工 + 已强制）：评审看三问；CI 用 `pnpm install --frozen-lockfile` 保证 lockfile 一致；`pnpm skills:check`（并入 `pnpm lint`）核对每一个带 `skills/` 的依赖都有显式拒绝。
 
 ## 12. 文档体系
 
@@ -204,15 +206,15 @@ React 下怎么落：生成物放独立位置（如 `src/lib/api/generated.ts` �
 
 ## 13. 自研网格与 Yjs 的追加约束
 
-1. **只读是数据，不是样式，未知不置灰**：可写性仍由服务端决定（`docs/backend-gaps.md` G1 未下发），未下发期间一律按**可写**处理——双击/Enter 直接进编辑（乐观编辑）；被服务端拒绝（403）后整表降级只读，并在工具栏留一行 `role="status"` 说明原因。置灰只留给「已知的只读」：字段类型还没有编辑形态（`formula`、`attachment`、`location`、`stage`、`button`、`lookup`）与 403 之后的整表降级；形态是弱化文字，不是整块灰底。判定只走 `grid/access.ts` 一个入口，解释性文案走带延迟的 tooltip，不与操作并列。取舍与代价见 [ADR-0010](../adr/0010-unknown-writability-optimistic.md)。
+1. **只读是数据，不是样式，未知不置灰**：可写性由服务端决定——记录读响应里的 `can_write` 与 `fields_writable` 是主路径（`docs/adr/0010` 的后续段），行不可写整行只读、字段不在集合里该格只读。旧后端缺这两个键时回到**未知按可写**（乐观编辑），被服务端拒绝（403）后整表降级只读，并在工具栏留一行 `role="status"` 说明原因。置灰只留给「已知的只读」：字段类型还没有编辑形态（`formula`、`attachment`、`location`、`stage`、`button`、`lookup`）与 403 之后的整表降级；形态是弱化文字，不是整块灰底。判定只走 `grid/access.ts` 一个入口，解释性文案走带延迟的 tooltip，不与操作并列。取舍与代价见 [ADR-0010](../adr/0010-unknown-writability-optimistic.md)。
 2. **单元格编辑会话有显式生命周期**：聚焦 → 编辑 → 提交/取消/被拒，一次会话只产生一个提交意图；提交失败要有回滚路径，不能留下半截本地状态。
-3. **Yjs 只覆盖长文本单元格**：`Y.Doc` 的创建与销毁跟编辑会话绑定，不进全局 store；协同连接在第二里程碑才接（`docs/adr/0007`），此前长文本按普通文本提交。
+3. **Yjs 只覆盖长文本单元格**：`Y.Doc` 的创建与销毁跟编辑会话绑定，不进全局 store；协同连接排在第三波（W3，[ADR-0011](../adr/0011-milestone-phasing-and-view-model.md)），此前长文本按普通文本提交。
    会话令牌（access 驻内存、refresh 进 `sessionStorage`）另存在 `lib/session.ts`，它属于数据访问层的存储豁免，不是组件违规，见第 1 条与 `docs/adr/0004`。
 4. **服务端权威不因 CRDT 改变**：权限、字段校验、唯一性、序号仍以后端为准；客户端只负责编辑收敛，不做权限判断，也不把本地推断当成已保存。
 5. **虚拟滚动要为打印与测试留出口**：滚动容器必须能「展开全部行」用于打印与视觉回归，否则打印与快照测试都无从谈起。
 
 ## 14. 还没有决定的事（不要假装已经定了）
 
-- 1 周 PoC 的结论（只读 1 万行 + 三种字段渲染 + 单格编辑 + 中文 IME + p95）：通过则锁定 `docs/adr/0006`，不通过按其中的翻案条件重开。
-- 第二里程碑协同的实现细节（帧合并节流阈值、断线重放窗口），随 `packages/collab-client` 的契约测试确定。
+- 网格渲染内核已按 `docs/adr/0006` 落地（DOM 虚拟化 + 自研单元格交互）；1 万行滚动、中文 IME 与 p95 仍是人工实测项，实测结论回写这条与 README 的已知限制。
+- 第三里程碑协同的实现细节（帧合并节流阈值、断线重放窗口），随 `packages/collab-client` 的契约测试确定；分期见 [ADR-0011](../adr/0011-milestone-phasing-and-view-model.md)。
 - 这些在本仓库出现第一批代码时决定，并记为 ADR；在那之前，任何实现都不得以「约定已经这么写了」为由替它们定案。

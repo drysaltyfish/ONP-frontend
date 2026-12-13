@@ -1,26 +1,54 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
+import {
+  columnPatch,
+  hideColumn,
+  moveColumn,
+  showAllColumns,
+  withColumnWidth,
+} from "@/features/records/columnConfig";
+import type { ColumnMenuActions } from "@/features/records/ColumnMenu";
+import { createFieldsOf } from "@/features/records/createRecordForm";
 import { RecordsView } from "@/features/records/RecordsView";
+import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
+import { useColumnWrite } from "@/features/records/useColumnWrite";
+import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
 import { toViewModel } from "@/grid/adapters/dto";
+import type { GridPaste } from "@/grid/Grid";
+import {
+  type ColumnConfigEntry,
+  columnConfigEntries,
+  densityForRowHeight,
+  layoutViewFields,
+} from "@/grid/adapters/view-model";
 import type { CellCommitIntent } from "@/grid/session";
+import type { FilterDraft } from "@/lib/filter";
+import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
+import type { SortKey } from "@/lib/contract";
+import { isSortableField, sortFromConfig } from "@/lib/sort";
 import { useCellWrite } from "@/hooks/useCellWrite";
 import { useFields } from "@/hooks/useFields";
+import { useRecordMutations } from "@/hooks/useRecordMutations";
+import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
 import { useRecords } from "@/hooks/useRecords";
+import { useViews } from "@/hooks/useViews";
+import { parsePasteMatrix, planPaste } from "@/lib/paste";
 
-// 新建与导入要等后端能力（docs/backend-gaps.md）：当前只提示，不发请求。
-const CREATE_HINT = "新建记录尚未接入后端";
-const IMPORT_HINT = "导入尚未接入后端";
-
-/** 列宽是本次会话内的东西：字段 id → 像素，换表即作废（后端没有字段宽度，见 README 已知限制）。 */
+/**
+ * 本地列宽的乐观层：字段 id → 像素，按网格（视图 id，没有视图时是表 id）打标。
+ * 服务端视图配置里的 width 才是权威（票 m2-frontend-08）；这里只负责拖动过程中的即时反馈，
+ * 写回落地后就把这一列交还给配置，失败时丢掉它就是回滚。
+ */
 interface ColumnWidths {
-  tableId: string;
+  /** 这份本地宽度所属的网格。 */
+  scope: string;
   widths: Record<string, number>;
 }
 
-/** 未在当前表调过宽度时的稳定空表：对象字面量会让下游 useMemo 每渲染都重算。 */
+/** 未在当前网格调过宽度时的稳定空表：对象字面量会让下游 useMemo 每渲染都重算。 */
 const NO_WIDTHS: Record<string, number> = {};
 
 /** 记录页：只做编排，数据来自 hooks，展示交给 RecordsView。 */
@@ -28,27 +56,61 @@ export function RecordsPage() {
   const { tableId = "" } = useParams();
   const narrow = useNarrowScreen();
   const fields = useFields(tableId);
-  const records = useRecords(tableId);
+  const views = useViews(tableId);
+  // 写配置的回调在 hook 里是稳定引用，单独取出后 useCallback 的依赖才不会被整个 views 对象带走。
+  const { updateViewConfig } = views;
+  const currentViewId = views.current?.id ?? null;
+  const viewConfig = views.current?.config;
+
+  // 列配置写回失败的一次性提示（票 m2-frontend-08）：展示壳负责把它变成 Toast。
+  const [columnFeedback, setColumnFeedback] = useState<{ message: string; seq: number } | null>(
+    null,
+  );
+  const reportColumnFailure = useCallback((reason: string) => {
+    setColumnFeedback((current) => ({
+      message: "列设置未保存：" + reason + "，已恢复上一次设置",
+      seq: (current?.seq ?? 0) + 1,
+    }));
+  }, []);
+
+  // 查询形状（筛选 + 排序）：游标绑定它，形状一变分页位置就得作废（票 m2-frontend-08 修票 07 的游标 bug）。
+  // 列宽与显隐不进这个形状：拖一列不该把用户翻回第一页，也不该让记录重新取一遍。
+  const queryShape = useMemo(
+    () => JSON.stringify([viewConfig?.filter ?? null, viewConfig?.sort ?? null]),
+    [viewConfig?.filter, viewConfig?.sort],
+  );
+  // 视图列表到位前先不取记录：取数入口还没定，先按表格取一次会白跑同一页。
+  const records = useRecords(tableId, {
+    viewId: currentViewId,
+    enabled: !views.loading,
+    configRevision: queryShape,
+  });
   const write = useCellWrite(tableId);
   const { writeCell } = write;
-  const [emptyHint, setEmptyHint] = useState<string | null>(null);
+  // 批量粘贴（票 m2-frontend-05）：解析与映射在纯函数里算，这里只把计划交给写入 hook。
+  const pasteWrite = usePasteWrite(tableId);
+  const { paste: writePaste } = pasteWrite;
+  const [pasteReport, setPasteReport] = useState<PasteReport | null>(null);
+  // 新建与删除的写入（票 m2-frontend-04）；403 降级与单格写入共用同一份会话记忆。
+  const mutations = useRecordMutations(tableId);
+  // 网格身份：换表与换视图都重挂，本地列宽覆盖与选区不跨网格残留（票 m2-frontend-06）。
+  const gridKey = currentViewId ?? tableId;
   // 宽度与视口高度都归页面持有：网格只发变更事件、按传入高度定高（票 ui-foundation-07/08）。
-  const [columnWidths, setColumnWidths] = useState<ColumnWidths>(() => ({ tableId, widths: {} }));
+  const [columnWidths, setColumnWidths] = useState<ColumnWidths>(() => ({
+    scope: tableId,
+    widths: {},
+  }));
   const { gridAreaRef, height: viewportHeight } = useGridAreaHeight();
 
+  // 网格身份一变（换表或换视图）就丢掉上一网格的本地宽度：视图配置里的 width 才是权威。
+  // 渲染期间调整 state 是 React 对「props 变化时重置 state」的推荐写法，比 effect 少一帧旧值。
+  if (columnWidths.scope !== gridKey) {
+    setColumnWidths({ scope: gridKey, widths: {} });
+  }
+
   const widths = useMemo(
-    () => (columnWidths.tableId === tableId ? columnWidths.widths : NO_WIDTHS),
-    [columnWidths, tableId],
-  );
-  const onColumnResize = useCallback(
-    (fieldId: string, width: number) => {
-      // 切表后同名字段不能串宽度：上一张表的读数不参与新表的合并。
-      setColumnWidths((current) => ({
-        tableId,
-        widths: { ...(current.tableId === tableId ? current.widths : {}), [fieldId]: width },
-      }));
-    },
-    [tableId],
+    () => (columnWidths.scope === gridKey ? columnWidths.widths : NO_WIDTHS),
+    [columnWidths, gridKey],
   );
 
   // 可写性未知不进视图模型：未知按可写处理，只有 403 之后整表才带原因（docs/adr/0010）。
@@ -57,13 +119,224 @@ export function RecordsPage() {
     [fields.fields, records.records, write.readOnlyReason],
   );
 
-  // 网格只认 fields[].width：把页面持有的宽度并进视图模型，受控值才不会被本地覆盖遮蔽。
+  /**
+   * 列模型：config.fields 是列序、显隐与宽度的唯一权威（票 m2-frontend-08），
+   * 本地宽度只是拖拽过程中的乐观覆盖。渲染与写回都从这一份条目出发，不出现第二套列模型。
+   */
+  const columnEntries = useMemo(() => {
+    const entries = columnConfigEntries(model.fields, viewConfig);
+    return Object.keys(widths).length === 0
+      ? entries
+      : entries.map((entry) =>
+          widths[entry.field] === undefined ? entry : { ...entry, width: widths[entry.field] },
+        );
+  }, [model.fields, viewConfig, widths]);
+
   const gridFields = useMemo(
+    () => layoutViewFields(model.fields, { fields: [...columnEntries] }),
+    [model.fields, columnEntries],
+  );
+
+  /**
+   * 列宽写回：拖动期间只更新本地宽度，停手后才 PATCH 一次（票面「拖拽结束防抖写回」）。
+   * body 只带 config.fields 全量数组：后端对小节整体替换，少带一列就等于把那一列删掉。
+   */
+  const { schedule: scheduleColumnWrite, flush: flushColumnWrite } = useColumnWrite(
+    useCallback(
+      (pending: { fieldId: string; width: number }) => {
+        if (currentViewId === null) return;
+        const next = withColumnWidth(columnEntries, pending.fieldId, pending.width);
+        void updateViewConfig(
+          currentViewId,
+          { fields: columnPatch(next) },
+          { replayOnConflict: true, onFailure: reportColumnFailure },
+        ).then(() => {
+          // 落地后把本地宽度交还给服务端值：成功时配置里已是同一个宽度，
+          // 失败时这一次本地覆盖就是不该留下的乐观值（回滚）。
+          setColumnWidths((current) => {
+            if (current.widths[pending.fieldId] !== pending.width) return current;
+            const nextWidths = { ...current.widths };
+            delete nextWidths[pending.fieldId];
+            return { ...current, widths: nextWidths };
+          });
+        });
+      },
+      [columnEntries, currentViewId, reportColumnFailure, updateViewConfig],
+    ),
+  );
+
+  // 换表或换视图：把还没写回的那一次立即发出（此时 writer 仍是上一网格的闭包）。
+  useEffect(() => () => flushColumnWrite(), [flushColumnWrite, gridKey]);
+
+  const onColumnResize = useCallback(
+    (fieldId: string, width: number) => {
+      setColumnWidths((current) => ({
+        scope: gridKey,
+        widths: { ...(current.scope === gridKey ? current.widths : {}), [fieldId]: width },
+      }));
+      // 没有当前视图时列宽无处落库：只留会话内的宽度。
+      if (currentViewId === null) return;
+      scheduleColumnWrite({ fieldId, width });
+    },
+    [currentViewId, gridKey, scheduleColumnWrite],
+  );
+
+  /** 列显隐与列序：写回模型算出的下一份全量字段节；无效操作（模型原样返回）不发请求。 */
+  const writeColumns = useCallback(
+    (next: readonly ColumnConfigEntry[]) => {
+      if (currentViewId === null || next === columnEntries) return;
+      void updateViewConfig(
+        currentViewId,
+        { fields: columnPatch(next) },
+        { replayOnConflict: true, onFailure: reportColumnFailure },
+      );
+    },
+    [columnEntries, currentViewId, reportColumnFailure, updateViewConfig],
+  );
+
+  const columnMenu: ColumnMenuActions | null =
+    currentViewId === null
+      ? null
+      : {
+          canShowAll: columnEntries.some((entry) => entry.hidden),
+          busy: views.mutating,
+          onHide: (fieldId) => writeColumns(hideColumn(columnEntries, fieldId)),
+          onShowAll: () => writeColumns(showAllColumns(columnEntries)),
+          onMove: (fieldId, direction) =>
+            writeColumns(moveColumn(columnEntries, fieldId, direction)),
+        };
+
+  // 新建表单只列可写字段（注册表可编辑的类型），主字段标记来自契约 is_primary；
+  // 表单字段与网格列分开：视图可以隐藏主字段，建行时它仍是必填的。
+  const createFields = useMemo(() => createFieldsOf(fields.fields), [fields.fields]);
+  const primaryField = useMemo(
     () =>
-      model.fields.map((field) =>
-        widths[field.id] === undefined ? field : { ...field, width: widths[field.id] },
-      ),
-    [model.fields, widths],
+      model.fields.find((field) =>
+        createFields.some((entry) => entry.primary && entry.id === field.id),
+      ) ?? null,
+    [createFields, model.fields],
+  );
+
+  const density = densityForRowHeight(views.current?.config?.row_height);
+
+  // 筛选与排序面板（票 m2-frontend-07）：只有注册表给了算子白名单的类型可筛，
+  // 只有后端可排序的类型可排；不可筛/不可排的字段不进下拉，避免界面先选后吃 422。
+  const filterFields = useMemo(
+    () =>
+      model.fields
+        .filter((field) => filterOperatorsFor(field.type).length > 0)
+        .map((field) => ({
+          id: field.id,
+          type: field.type,
+          name: field.name,
+          options: field.options,
+        })),
+    [model.fields],
+  );
+  const sortFields = useMemo(
+    () =>
+      model.fields
+        .filter((field) => isSortableField(field.type))
+        .map((field) => ({
+          id: field.id,
+          type: field.type,
+          name: field.name,
+          options: field.options,
+        })),
+    [model.fields],
+  );
+  const filterRefs = useMemo(
+    () => filterFields.map((field) => ({ id: field.id, type: field.type })),
+    [filterFields],
+  );
+  // 服务端配置 → 面板草稿；editable=false 表示这份筛选超出可编辑形状，面板只给清除。
+  const parsedFilter = useMemo(
+    () => parseFilter(viewConfig?.filter, filterRefs),
+    [viewConfig?.filter, filterRefs],
+  );
+  const sortKeys = useMemo(
+    () => sortFromConfig(viewConfig?.sort, model.fields),
+    [viewConfig?.sort, model.fields],
+  );
+
+  const configConflict = views.configConflict ?? null;
+  const configError = views.configError ?? null;
+  const queryError =
+    configConflict !== null
+      ? "视图配置冲突：" + configConflict + "，已重新载入视图配置"
+      : configError === null
+        ? null
+        : "视图配置未保存：" + configError + "，已重新载入视图配置";
+
+  const applyFilter = useCallback(
+    (draft: FilterDraft) => {
+      if (currentViewId === null) return;
+      // 只带 filter 小节：后端对出现的小节整体替换，多带一节的语义是「重写那一节」。
+      void updateViewConfig(currentViewId, {
+        filter: filterPatch(draft, filterRefs),
+      });
+    },
+    [currentViewId, filterRefs, updateViewConfig],
+  );
+  const applySort = useCallback(
+    (sort: SortKey[]) => {
+      if (currentViewId === null) return;
+      void updateViewConfig(currentViewId, { sort });
+    },
+    [currentViewId, updateViewConfig],
+  );
+
+  const queryPanel: Omit<FilterSortBarProps, "narrow"> | null =
+    currentViewId === null
+      ? null
+      : {
+          fields: filterFields,
+          sortFields,
+          filter: parsedFilter.draft,
+          filterEditable: parsedFilter.editable,
+          sort: sortKeys,
+          busy: views.mutating,
+          error: queryError,
+          onApplyFilter: applyFilter,
+          onApplySort: applySort,
+        };
+
+  const viewPanel: ViewBarProps = {
+    views: views.gridViews.map((view) => ({ id: view.id, name: view.name ?? view.id })),
+    currentId: currentViewId,
+    busy: views.mutating,
+    error: views.mutationError ?? views.error?.message ?? null,
+    onRetry: views.reload,
+    onSelect: views.select,
+    onCreate: (name) => {
+      void views.createGridView(name);
+    },
+    onRename: (viewId, name) => {
+      void views.renameView(viewId, name);
+    },
+    onDelete: (viewId) => {
+      void views.deleteView(viewId);
+    },
+  };
+
+  /**
+   * 粘贴：矩阵解析、列映射与本地归一化都在 lib/paste 里做完，写入 hook 只拿计划。
+   * 锚点是网格当前聚焦的单元格；行落到当前页之外的部分由计划分成新建。
+   */
+  const onPaste = useCallback(
+    (paste: GridPaste) => {
+      const matrix = parsePasteMatrix(paste.text);
+      if (matrix.length === 0) return;
+      const plan = planPaste({
+        fields: gridFields,
+        records: model.records,
+        versions: model.versions,
+        anchor: { row: paste.row, col: paste.col },
+        matrix,
+      });
+      void writePaste(plan).then(setPasteReport);
+    },
+    [gridFields, model.records, model.versions, writePaste],
   );
 
   const onCellCommit = useCallback(
@@ -75,11 +348,15 @@ export function RecordsPage() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
       <RecordsView
-        // 换表换网格的 key：本地宽度覆盖与选区随表归零（Grid 不带表标识）。
-        gridKey={tableId}
+        // 换表换视图换网格的 key：本地宽度覆盖与选区随网格归零（Grid 不带表标识）。
+        gridKey={gridKey}
+        views={viewPanel}
+        query={queryPanel}
+        queryRevision={(currentViewId ?? "none") + ":" + queryShape}
+        density={density}
         fields={gridFields}
         records={model.records}
-        loading={fields.loading || records.loading}
+        loading={fields.loading || records.loading || views.loading}
         error={fields.error?.message ?? records.error?.message ?? null}
         empty={records.records.length === 0}
         narrow={narrow}
@@ -87,16 +364,23 @@ export function RecordsPage() {
         conflict={write.conflict}
         writeError={write.error}
         feedbackSeq={write.feedbackSeq}
+        columnMenu={columnMenu}
+        columnFeedback={columnFeedback}
         onRetry={() => {
           fields.reload();
           records.reload();
+          views.reload();
         }}
         onNextPage={records.nextPage}
         hasNext={records.hasNext}
         onCellCommit={onCellCommit}
-        onCreateRecord={() => setEmptyHint(CREATE_HINT)}
-        onImport={() => setEmptyHint(IMPORT_HINT)}
-        emptyHint={emptyHint}
+        onPaste={onPaste}
+        pasteReport={pasteReport}
+        onClosePasteReport={() => setPasteReport(null)}
+        createFields={createFields}
+        primaryField={primaryField}
+        onSubmitCreate={mutations.createRecord}
+        onDeleteRecord={mutations.deleteRecord}
         viewportHeight={viewportHeight}
         onColumnResize={onColumnResize}
         gridAreaRef={gridAreaRef}

@@ -22,13 +22,35 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     onNextPage: () => {},
     hasNext: false,
     onCellCommit: () => {},
-    onCreateRecord: () => {},
-    onImport: () => {},
-    emptyHint: null,
+    createFields: [],
+    primaryField: null,
+    onSubmitCreate: async () => ({ ok: true, recordId: "rec-new" }),
+    onDeleteRecord: async () => ({ ok: true }),
+    // 粘贴入口与结果面板属于票 m2-frontend-05：这批用例不覆盖它们。
+    onPaste: () => {},
+    pasteReport: null,
+    onClosePasteReport: () => {},
     viewportHeight: 480,
     onColumnResize: () => {},
     gridKey: "tbl-1",
+    // 列菜单与列配置提示属于票 m2-frontend-08：这批用例不覆盖它们，入口给空即可。
+    columnMenu: null,
+    columnFeedback: null,
+    views: {
+      views: [],
+      currentId: null,
+      busy: false,
+      error: null,
+      onRetry: () => {},
+      onSelect: () => {},
+      onCreate: () => {},
+      onRename: () => {},
+      onDelete: () => {},
+    },
     feedbackSeq: 0,
+    // 本票之前没有筛选/排序面板：这批用例不覆盖它，面板入口给 null 即可。
+    query: null,
+    queryRevision: "tbl-1",
     ...overrides,
   };
 }
@@ -57,7 +79,7 @@ describe("RecordsView", () => {
       rerender(
         <RecordsView
           {...props({
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
         />,
@@ -75,37 +97,37 @@ describe("RecordsView", () => {
     expect(screen.queryByRole("grid")).toBeNull();
   });
 
-  it("空态显示标题与「新建记录 / 导入」入口，不渲染网格", () => {
+  it("空态显示标题与「新建记录」入口，不渲染网格", () => {
     render(<RecordsView {...props({ empty: true })} />);
     expect(screen.getByText("没有记录")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新建记录" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "导入" })).toBeInTheDocument();
+    // 导入要等后端能力（spec「Out of Scope」）：空态不再挂一个只回提示的入口。
+    expect(screen.queryByRole("button", { name: "导入" })).toBeNull();
     expect(screen.queryByRole("grid")).toBeNull();
     // 原契约仍然成立：空态不是加载态，也不是错误态。
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("空态入口把事件交给页面：页面只回提示，不发请求", () => {
-    const onCreateRecord = vi.fn<() => void>();
-    const onImport = vi.fn<() => void>();
-    render(
-      <RecordsView
-        {...props({
-          empty: true,
-          onCreateRecord,
-          onImport,
-          emptyHint: "新建记录尚未接入后端",
-        })}
-      />,
-    );
+  it("空态入口：新建记录打开表单", async () => {
+    render(<RecordsView {...props({ empty: true })} />);
 
     fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
-    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "新建记录" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
 
-    expect(onCreateRecord).toHaveBeenCalledTimes(1);
-    expect(onImport).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent("新建记录尚未接入后端");
+  it("只读降级后的空态不再给新建入口：入口只是提示，服务端仍是边界", () => {
+    render(<RecordsView {...props({ empty: true, readOnlyReason: "字段不可写（服务端拒绝）" })} />);
+
+    expect(screen.getByText("没有记录")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建记录" })).toBeNull();
+    // 只读原因仍要有常驻说明（约定第 3 条：降级提示必须保留）。
+    expect(screen.getByRole("status")).toHaveTextContent("字段不可写（服务端拒绝）");
   });
 
   it("403 降级后在工具栏说明原因，并把该状态作为网格的描述", () => {
@@ -114,7 +136,7 @@ describe("RecordsView", () => {
       <RecordsView
         {...props({
           readOnlyReason: reason,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
         })}
       />,
@@ -124,14 +146,15 @@ describe("RecordsView", () => {
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent(reason);
     expect(screen.getByRole("grid")).toHaveAttribute("aria-describedby", status.id);
-    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "true");
+    // 首格是数据格；行尾还有一格操作（票 m2-frontend-04），它不带 aria-readonly。
+    expect(screen.getAllByRole("gridcell")[0]).toHaveAttribute("aria-readonly", "true");
   });
 
   it("可写性未知时不放状态行，也不拦编辑", () => {
     render(
       <RecordsView
         {...props({
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
@@ -139,7 +162,7 @@ describe("RecordsView", () => {
 
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("grid")).not.toHaveAttribute("aria-describedby");
-    expect(screen.getByRole("gridcell")).toHaveAttribute("aria-readonly", "false");
+    expect(screen.getAllByRole("gridcell")[0]).toHaveAttribute("aria-readonly", "false");
   });
 
   it("写入冲突走 Toast 并说明后果，页面不再留常驻冲突块", async () => {
@@ -148,7 +171,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             conflict: "版本已过期",
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
         />
@@ -170,7 +193,7 @@ describe("RecordsView", () => {
         <RecordsView
           {...props({
             writeError: "网络中断",
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" } }],
           })}
         />
@@ -185,6 +208,25 @@ describe("RecordsView", () => {
     expect(document.querySelector("output")).toBeNull();
   });
 
+  it("列配置写回失败走 Toast，并说清已恢复上一次设置", async () => {
+    render(
+      <>
+        <RecordsView
+          {...props({
+            columnFeedback: { message: "列设置未保存：网络中断，已恢复上一次设置", seq: 1 },
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
+            records: [{ id: "rec-1", values: { title: "第一条" } }],
+          })}
+        />
+        <Toaster theme="light" />
+      </>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("列设置未保存：网络中断，已恢复上一次设置")).toBeInTheDocument();
+    });
+  });
+
   it("403 降级也给一次性 Toast 说明后果，并与工具栏的只读状态行并存", async () => {
     const reason = "字段不可写（服务端拒绝）";
     render(
@@ -193,7 +235,7 @@ describe("RecordsView", () => {
           {...props({
             readOnlyReason: reason,
             feedbackSeq: 1,
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
         />
@@ -216,7 +258,7 @@ describe("RecordsView", () => {
           {...props({
             readOnlyReason: reason,
             feedbackSeq,
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
         />
@@ -243,7 +285,7 @@ describe("RecordsView", () => {
             readOnlyReason: reason,
             // 重新进入这张表：没有新事件，序号仍是 0。
             feedbackSeq: 0,
-            fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+            fields: [{ id: "title", name: "标题", type: "text", options: [] }],
             records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
           })}
         />
@@ -260,7 +302,7 @@ describe("RecordsView", () => {
   });
 
   it("同一文案的第二次写入事件仍然提示（按事件序号去重，不按文案）", async () => {
-    const fields = [{ id: "title", name: "标题", kind: "text" as const, options: [] }];
+    const fields = [{ id: "title", name: "标题", type: "text" as const, options: [] }];
     const records = [{ id: "rec-1", values: { title: "第一条" } }];
     const view = (feedbackSeq: number) => (
       <>
@@ -288,7 +330,7 @@ describe("RecordsView", () => {
         {...props({
           narrow: true,
           onCellCommit,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
@@ -313,12 +355,64 @@ describe("RecordsView", () => {
     });
   });
 
+  it("桌面上单选格双击打开选项弹层，提交选项 ID", async () => {
+    const onCellCommit = vi.fn<CellCommitHandler>();
+    render(
+      <RecordsView
+        {...props({
+          onCellCommit,
+          fields: [
+            {
+              id: "status",
+              name: "状态",
+              type: "single_select",
+              options: [
+                { id: "o1", name: "待开始" },
+                { id: "o2", name: "进行中" },
+              ],
+            },
+          ],
+          records: [{ id: "rec-1", values: { status: "o1" } }],
+        })}
+      />,
+    );
+
+    fireEvent.doubleClick(screen.getByText("待开始"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "进行中" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    expect(onCellCommit).toHaveBeenCalledWith({
+      recordId: "rec-1",
+      fieldId: "status",
+      value: "o2",
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("桌面上点按文本格只选中，不打开弹层", () => {
+    render(
+      <RecordsView
+        {...props({
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("第一条"));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("窄屏弹层保存后焦点回到网格，不把焦点丢在 body 上", async () => {
     render(
       <RecordsView
         {...props({
           narrow: true,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" } }],
         })}
       />,
@@ -340,13 +434,43 @@ describe("RecordsView", () => {
     });
   });
 
+  it("窄屏弹层把被拒的提交结果交回弹层：留在原地、草稿不丢、显示字段原因", async () => {
+    // 票 03 留下的接缝：提交结果是 CellCommitResult，失败时弹层不能关闭（票 m2-frontend-04）。
+    const onCellCommit = vi.fn<CellCommitHandler>(() => ({
+      ok: false,
+      reason: "请求校验失败",
+      fieldErrors: [{ fieldId: "title", message: "must not be blank" }],
+    }));
+    render(
+      <RecordsView
+        {...props({
+          narrow: true,
+          onCellCommit,
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("第一条"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "标题 值" }), {
+      target: { value: "改过的标题" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("must not be blank");
+    expect(within(dialog).getByRole("textbox", { name: "标题 值" })).toHaveValue("改过的标题");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("窄屏弹层把只读原因显示在容器里，不依赖悬停", async () => {
     const reason = "字段只读：无写权限";
     render(
       <RecordsView
         {...props({
           narrow: true,
-          fields: [{ id: "note", name: "备注", kind: "text", options: [], readOnlyReason: reason }],
+          fields: [{ id: "note", name: "备注", type: "text", options: [], readOnlyReason: reason }],
           records: [{ id: "rec-1", values: { note: "不可改" } }],
         })}
       />,
@@ -366,7 +490,7 @@ describe("RecordsView", () => {
           narrow: true,
           readOnlyReason: reason,
           hasNext: true,
-          fields: [{ id: "title", name: "标题", kind: "text", options: [] }],
+          fields: [{ id: "title", name: "标题", type: "text", options: [] }],
           records: [{ id: "rec-1", values: { title: "第一条" }, rowReadOnlyReason: reason }],
         })}
       />,

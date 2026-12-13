@@ -1,0 +1,308 @@
+/**
+ * 表格视图：列表、当前视图与最简维护入口（票 m2-frontend-06）。
+ *
+ * 视图配置是服务端的唯一权威（spec「视图是配置的唯一权威」）：这里只读列表、记住当前视图，
+ * 并给出「新建表格视图 / 重命名 / 删除」三条最简写入；配置内容由服务端默认值生成，
+ * 五种视图类型的创建留给 W2（票 12），所以这里只建 grid。
+ * 默认视图取服务端列表里第一个表格视图（建表时自动创建的「表格」），不新增 is_default 概念。
+ *
+ * 视图列表的查询键与记录取数的键统一在 lib/queryKeys.ts（票 m2-frontend-08 收编票 06 的偏离）；
+ * 视图失效不碰 records 前缀，invalidateRecords 的范围也不因视图段变化而改变。
+ */
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
+import type { paths } from "@onp/api-types";
+
+import { useListQuery } from "@/hooks/useListQuery";
+import { useTransport } from "@/hooks/transport";
+import { asApiError, type ApiError } from "@/lib/api";
+import type { Filter, SortKey } from "@/lib/contract";
+import { invalidateRecords, queryKeys } from "@/lib/queryKeys";
+
+type ViewsResponse =
+  paths["/tables/{table_id}/views"]["get"]["responses"][200]["content"]["application/json"];
+type ViewRecord = paths["/views/{view_id}"]["get"]["responses"][200]["content"]["application/json"];
+
+type GridView = ViewRecord & { id: string };
+
+/** 本票只做表格视图；其它类型在 W2 才可呈现，列表里存在但不参与默认与选择。 */
+const GRID_TYPE = "grid";
+
+/**
+ * config.fields 的一条（与契约 ViewConfig.fields 对齐）：字段 id、显隐、列宽。
+ * 写回时整节替换，所以数组必须是全量列（含隐藏的列），不能只带改动的那一条。
+ */
+export interface ViewFieldPatch {
+  field: string;
+  hidden?: boolean;
+  width?: number;
+}
+
+/**
+ * 一次配置写回只带用户真正改过的小节：后端对小节是整体替换（docs/views.md「配置语义」），
+ * 多带一节就等于替用户重写了那一节。清空用 {} / [] 表达，空小节同样会把服务端那一节清掉。
+ */
+export interface ViewConfigPatch {
+  filter?: Filter;
+  sort?: SortKey[];
+  fields?: ViewFieldPatch[];
+}
+
+export interface ViewConfigWriteOptions {
+  /**
+   * 409 之后重取视图、用新版本重放一次（票 m2-frontend-08）。
+   * 列宽是「拖一次写一次」的配置，让用户为一次拖拽手动重试代价太大；筛选与排序仍按提示处理，
+   * 因为那是用户显式点「应用」的动作，值得让他看见冲突。
+   */
+  replayOnConflict?: boolean;
+  /**
+   * 失败原因的回调：调用方要立刻用它提示用户（Toast）时不必等下一次渲染的 configError。
+   * 只是把同一个原因交出去，失败状态本身仍由 configConflict / configError 表达。
+   */
+  onFailure?: (reason: string, conflict: boolean) => void;
+}
+
+/** 乐观更新的一步：把补丁并进当前视图的 config，整节替换语义与服务端一致。 */
+function withConfigPatch(view: ViewRecord, patch: ViewConfigPatch): ViewRecord {
+  return { ...view, config: { ...view.config, ...patch } };
+}
+
+export interface ViewsState {
+  views: ViewRecord[];
+  gridViews: GridView[];
+  current: GridView | null;
+  loading: boolean;
+  error: ApiError | null;
+  reload: () => void;
+  select: (viewId: string) => void;
+  createGridView: (name: string) => Promise<boolean>;
+  renameView: (viewId: string, name: string) => Promise<boolean>;
+  deleteView: (viewId: string) => Promise<boolean>;
+  /**
+   * 写回配置小节（票 m2-frontend-07 的 filter / sort、票 m2-frontend-08 的 fields）；
+   * 成功返回 true，失败时配置回到服务端值。
+   */
+  updateViewConfig: (
+    viewId: string,
+    patch: ViewConfigPatch,
+    options?: ViewConfigWriteOptions,
+  ) => Promise<boolean>;
+  /** 维护请求在飞：入口按钮据此禁用，避免重复提交。 */
+  mutating: boolean;
+  /** 最近一次维护失败的原因；成功后清空。 */
+  mutationError: string | null;
+  /** 配置写回的 409（view.version_conflict）原因；界面提示后由下一次写回清空。 */
+  configConflict: string | null;
+  /** 配置写回的其它失败原因（422 / 网络等）。 */
+  configError: string | null;
+  /** 每次配置写回失败事件递增：Toast 按事件序号去重，同一原因的第二次也要提示。 */
+  configFeedbackSeq: number;
+}
+
+export function useViews(tableId: string): ViewsState {
+  const transport = useTransport();
+  const queryClient = useQueryClient();
+  const [selection, setSelection] = useState<{ tableId: string; viewId: string } | null>(null);
+  const [mutating, setMutating] = useState(false);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [configConflict, setConfigConflict] = useState<string | null>(null);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configFeedbackSeq, setConfigFeedbackSeq] = useState(0);
+
+  const query = useListQuery<ViewsResponse>(
+    queryKeys.views(tableId),
+    "/tables/" + encodeURIComponent(tableId) + "/views",
+  );
+  const views = useMemo(() => query.data?.items ?? [], [query.data]);
+
+  // 重试入口只重取列表，但上一次维护失败的原因要跟着清掉：同一行同时是重试按钮与错误提示，
+  // 留着旧原因会让人以为重试又失败了一次。
+  const reload = () => {
+    setMutationError(null);
+    query.reload();
+  };
+
+  const gridViews = useMemo(
+    () =>
+      views.filter((view): view is GridView => view.type === GRID_TYPE && view.id !== undefined),
+    [views],
+  );
+
+  // 选择按表打标：换表后上一张表的选择不能当成本表的当前视图。
+  const current = useMemo(() => {
+    if (selection !== null && selection.tableId === tableId) {
+      const picked = gridViews.find((view) => view.id === selection.viewId);
+      if (picked !== undefined) return picked;
+    }
+    return gridViews[0] ?? null;
+  }, [gridViews, selection, tableId]);
+
+  const select = useCallback(
+    (viewId: string) => {
+      setSelection({ tableId, viewId });
+    },
+    [tableId],
+  );
+
+  /** 三条写入共用同一条收尾：失败收敛成可显示原因，当前视图保持不变。 */
+  const runMutation = useCallback(async (task: () => Promise<void>): Promise<boolean> => {
+    setMutating(true);
+    setMutationError(null);
+    try {
+      await task();
+      return true;
+    } catch (rawError) {
+      setMutationError(asApiError(rawError).message);
+      return false;
+    } finally {
+      setMutating(false);
+    }
+  }, []);
+
+  const createGridView = useCallback(
+    (name: string) =>
+      runMutation(async () => {
+        const created = await transport<ViewRecord>(
+          "/tables/" + encodeURIComponent(tableId) + "/views",
+          { method: "POST", body: JSON.stringify({ name, type: GRID_TYPE }) },
+        );
+        await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
+        // 新建后直接切过去：用户刚起的视图应该是接下来编辑的那一个。
+        if (created.id !== undefined) setSelection({ tableId, viewId: created.id });
+      }),
+    [queryClient, runMutation, tableId, transport],
+  );
+
+  const renameView = useCallback(
+    (viewId: string, name: string) =>
+      runMutation(async () => {
+        await transport<ViewRecord>("/views/" + encodeURIComponent(viewId), {
+          method: "PATCH",
+          body: JSON.stringify({ name }),
+        });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
+      }),
+    [queryClient, runMutation, tableId, transport],
+  );
+
+  const deleteView = useCallback(
+    (viewId: string) =>
+      runMutation(async () => {
+        await transport<undefined>("/views/" + encodeURIComponent(viewId), { method: "DELETE" });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.views(tableId) });
+        // 删掉的若是当前视图，当前页要换入口重取；随后的选择回落到第一个表格视图。
+        await invalidateRecords(queryClient, tableId);
+      }),
+    [queryClient, runMutation, tableId, transport],
+  );
+
+  /**
+   * 写回配置小节：乐观更新 + 409 重取（票面「写回 PATCH /views/{id}」）。
+   *
+   * 为什么带 version：视图是多人可改的服务端配置，版本不匹配时静默覆盖别人的改动是错的；
+   * 失败之后重取列表，界面回到服务端值，用户再决定要不要重做这次修改。
+   * 列宽这类高频写回要求「重放一次」：重取到新版本后重发同一份配置，一次冲突不该让拖拽白做。
+   * 失效范围：筛选与排序改变的是服务端取数结果，写完必须重取当前页；
+   * 列显隐与宽度只影响渲染，重取记录只会白跑一次网络。
+   */
+  const updateViewConfig = useCallback(
+    async (
+      viewId: string,
+      patch: ViewConfigPatch,
+      options: ViewConfigWriteOptions = {},
+    ): Promise<boolean> => {
+      const key = queryKeys.views(tableId);
+      const affectsRecords = patch.filter !== undefined || patch.sort !== undefined;
+      setMutating(true);
+      setConfigConflict(null);
+      setConfigError(null);
+
+      // 乐观更新与服务端整节替换语义一致：把补丁并进当前视图的 config，返回写时的版本。
+      const optimistic = (): number | undefined => {
+        const snapshot = queryClient.getQueryData<ViewsResponse>(key);
+        if (snapshot === undefined) return undefined;
+        queryClient.setQueryData<ViewsResponse>(key, {
+          ...snapshot,
+          items: (snapshot.items ?? []).map((view) =>
+            view.id === viewId ? withConfigPatch(view, patch) : view,
+          ),
+        });
+        return snapshot.items?.find((view) => view.id === viewId)?.version;
+      };
+
+      const send = async (): Promise<void> => {
+        const version = optimistic();
+        const updated = await transport<ViewRecord>("/views/" + encodeURIComponent(viewId), {
+          method: "PATCH",
+          body: JSON.stringify(
+            version === undefined ? { config: patch } : { config: patch, version },
+          ),
+        });
+        // 服务端是权威：用响应替换列表里的那一条（含 warnings 与递增后的 version）。
+        if (updated === undefined) {
+          await queryClient.invalidateQueries({ queryKey: key });
+          return;
+        }
+        queryClient.setQueryData<ViewsResponse>(key, (previous) =>
+          previous === undefined
+            ? previous
+            : {
+                ...previous,
+                items: (previous.items ?? []).map((view) => (view.id === viewId ? updated : view)),
+              },
+        );
+      };
+
+      try {
+        let replayed = false;
+        for (;;) {
+          try {
+            await send();
+            break;
+          } catch (rawError) {
+            const apiError = asApiError(rawError);
+            if (apiError.status === 409 && options.replayOnConflict === true && !replayed) {
+              replayed = true;
+              // 先重取视图拿到新版本；重放时 send 会把改动重新并进重取后的配置。
+              await queryClient.refetchQueries({ queryKey: key });
+              continue;
+            }
+            throw rawError;
+          }
+        }
+        if (affectsRecords) await invalidateRecords(queryClient, tableId);
+        return true;
+      } catch (rawError) {
+        await queryClient.invalidateQueries({ queryKey: key });
+        const apiError = asApiError(rawError);
+        if (apiError.status === 409) setConfigConflict(apiError.message);
+        else setConfigError(apiError.message);
+        setConfigFeedbackSeq((current) => current + 1);
+        options.onFailure?.(apiError.message, apiError.status === 409);
+        return false;
+      } finally {
+        setMutating(false);
+      }
+    },
+    [queryClient, tableId, transport],
+  );
+
+  return {
+    views,
+    gridViews,
+    current,
+    loading: query.loading,
+    error: query.error,
+    reload,
+    select,
+    createGridView,
+    renameView,
+    deleteView,
+    updateViewConfig,
+    mutating,
+    mutationError,
+    configConflict,
+    configError,
+    configFeedbackSeq,
+  };
+}
