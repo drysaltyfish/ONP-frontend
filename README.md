@@ -159,7 +159,7 @@ nginx/           反代模板（容器启动时注入 API_UPSTREAM）
 | L2 工程约定 | `docs/agents/frontend-conventions.md` | 贡献者 |
 | L2 流程 | `docs/agents/issue-tracker.md` · `docs/agents/triage-labels.md` | 代理、维护者 |
 | L2 领域 | `docs/agents/domain.md` · `GLOSSARY.md` | 所有人 |
-| L2 决策 | `docs/adr/`（0001–0011） | 维护者、审计者 |
+| L2 决策 | `docs/adr/`（0001–0012） | 维护者、审计者 |
 | L2 后端对齐 | `docs/backend-gaps.md` | 前端与后端维护者 |
 | L3 踩坑 | `docs/pitfalls.md` | 贡献者 |
 
