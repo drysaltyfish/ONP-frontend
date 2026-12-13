@@ -302,14 +302,21 @@ export function RecordsPage() {
         };
 
   const viewPanel: ViewBarProps = {
-    views: views.gridViews.map((view) => ({ id: view.id, name: view.name ?? view.id })),
+    // 选择器列出全部视图：未实现渲染器的类型也要能选进来（页面显示空态并允许切回）。
+    views: views.views.map((view) => ({ id: view.id, name: view.name ?? view.id })),
+    fields: fields.fields,
     currentId: currentViewId,
     busy: views.mutating,
     error: views.mutationError ?? views.error?.message ?? null,
     onRetry: views.reload,
     onSelect: views.select,
-    onCreate: (name) => {
-      void views.createGridView(name);
+    onCreate: async (body) => {
+      const result = await views.createView(body);
+      // 创建失败由弹层显示（含 422 的逐项原因），页面不另弹通用提示。
+      return result.ok ? null : result.error;
+    },
+    onDuplicate: (viewId) => {
+      void views.duplicateView(viewId);
     },
     onRename: (viewId, name) => {
       void views.renameView(viewId, name);
