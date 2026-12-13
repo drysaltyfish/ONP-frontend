@@ -5,7 +5,7 @@
  * 东八区会把 2 月 1 日显示成 1 月 31 日。网格的每个格子都从 UTC 时间戳重新取年月日，
  * 不把 Date 对象带到渲染层。
  */
-import type { ViewFieldEntry } from "@/grid/adapters/view-model";
+import { columnConfigEntries, type ViewFieldEntry } from "@/grid/adapters/view-model";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 /** 月网格固定 6 行：28 天的月份从周一起始时也要盖住上月的补位，行数固定才不会切月时跳动。 */
@@ -148,4 +148,30 @@ export function monthOf(date: string): CalendarMonth {
 export function shiftMonth(month: CalendarMonth, delta: number): CalendarMonth {
   const zeroBased = month.year * 12 + (month.month - 1) + delta;
   return { year: Math.floor(zeroBased / 12), month: (((zeroBased % 12) + 12) % 12) + 1 };
+}
+/** 展开列表的正文最多带几个字段：与看板卡片的 3 个同一取舍，一眼扫过，不做详情页。 */
+const DETAIL_FIELD_LIMIT = 3;
+
+/**
+ * 展开某天的记录时，每条记录除主字段标题外还显示哪些字段：
+ * config.fields 的可见顺序里去掉主字段与日期字段后的前 3 个。
+ * 日期字段不重复出现在正文：它已经由「这一天」表达；隐藏字段按配置不显示。
+ */
+export function calendarDetailFields(
+  fields: readonly CellViewField[],
+  config: CalendarConfig | null | undefined,
+  dateFieldId: string,
+  primaryFieldId: string | null,
+): CellViewField[] {
+  const byId = new Map(fields.map((field) => [field.id, field]));
+  const detailFields: CellViewField[] = [];
+
+  for (const entry of columnConfigEntries(fields, config)) {
+    if (entry.hidden || entry.field === dateFieldId || entry.field === primaryFieldId) continue;
+    const field = byId.get(entry.field);
+    if (field === undefined) continue;
+    detailFields.push(field);
+    if (detailFields.length === DETAIL_FIELD_LIMIT) break;
+  }
+  return detailFields;
 }
