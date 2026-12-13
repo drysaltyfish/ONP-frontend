@@ -175,6 +175,9 @@ importers:
       '@onp/api-types':
         specifier: workspace:*
         version: link:../../packages/api-types
+      '@onp/collab-client':
+        specifier: workspace:*
+        version: link:../../packages/collab-client
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.3)(react@19.3.1)

@@ -85,6 +85,15 @@ async function refreshSession(): Promise<boolean> {
   return refreshInFlight;
 }
 
+/**
+ * 协同握手失败时显式续一次令牌：WebSocket 握手失败在浏览器里只有 1006，读不到 403 的原因，
+ * 适配层只能在反复失败后主动走同一条刷新路径。与 401 的静默续期共用一次在飞请求。
+ */
+export async function refreshAccessToken(): Promise<boolean> {
+  if (!getRefreshToken()) return false;
+  return refreshSession();
+}
+
 /** POST /auth/refresh 换新令牌对；失败返回 false，由调用方触发整页登出。 */
 async function requestRefresh(): Promise<boolean> {
   const refreshToken = getRefreshToken();
