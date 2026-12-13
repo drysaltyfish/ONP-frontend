@@ -60,7 +60,14 @@ export type SubmitResult =
  * 状态变化也是影响：它不是隐式副作用。
  */
 export type BridgeEffect =
-  | { kind: "hello"; seq: number; heartbeatSeconds: number; sessionId: string }
+  | {
+      kind: "hello";
+      seq: number;
+      heartbeatSeconds: number;
+      sessionId: string;
+      /** 重连时本地最后收到的序号；首次建连或没有缺口时为 null。 */
+      resumeFrom: number | null;
+    }
   | { kind: "status"; status: BridgeStatus }
   | { kind: "acknowledged"; opId: string }
   | {
@@ -167,6 +174,7 @@ export class CollabBridge {
   private refillTimer: ReturnType<typeof setTimeout> | null = null;
   private statusValue: BridgeStatus = "connecting";
   private collecting: BridgeEffect[] | null = null;
+  private resumeFromValue: number | null = null;
 
   constructor(options: CollabBridgeOptions) {
     this.transport = options.transport;
@@ -310,6 +318,11 @@ export class CollabBridge {
   /** 入站：把一条服务端帧翻译成本地影响列表；状态变化也在这条返回里。 */
   receive(raw: string | ServerFrame): BridgeEffect[] {
     const frame = typeof raw === "string" ? parseServerFrame(raw) : raw;
+    if (frame.type === "hello") {
+      // 握手前先记下本地最后序号：CollabSession 收到 hello 会把 seq 覆盖成服务端序号。
+      const last = this.session.lastSeq;
+      this.resumeFromValue = last !== null && frame.seq > last ? last : null;
+    }
     this.collecting = [];
     try {
       if (this.aheadOfHole(frame)) {
@@ -370,7 +383,9 @@ export class CollabBridge {
           seq: event.frame.seq,
           heartbeatSeconds: event.frame.heartbeat_seconds,
           sessionId: event.frame.session_id,
+          resumeFrom: this.resumeFromValue,
         });
+        this.resumeFromValue = null;
         this.setStatus("ready");
         return;
       case "duplicate":

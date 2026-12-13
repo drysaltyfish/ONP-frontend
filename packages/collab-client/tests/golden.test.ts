@@ -57,6 +57,7 @@ const HELLO: BridgeEffect = {
   seq: 12,
   heartbeatSeconds: 20,
   sessionId: "01JGZ7Z9K4QW3T5B8N2M6P1RZG",
+  resumeFrom: null,
 };
 
 describe("协同桥的黄金样例", () => {
