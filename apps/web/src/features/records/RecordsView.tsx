@@ -64,6 +64,8 @@ export interface RecordsViewProps {
   queryRevision: string;
   /** 行高档位：当前视图的 row_height 映射到密度 token；缺省时网格用紧凑档。 */
   density?: GridDensity;
+  /** 当前视图类型还没有渲染器：网格位置换成空态，视图入口仍保留以便切回。 */
+  viewUnsupported: boolean;
   onRetry: () => void;
   onNextPage: () => void;
   hasNext: boolean;
@@ -169,6 +171,7 @@ export function RecordsView({
   query,
   queryRevision,
   density,
+  viewUnsupported,
   onRetry,
   onNextPage,
   hasNext,
@@ -312,7 +315,10 @@ export function RecordsView({
     ) : null;
 
   let content;
-  if (loading) {
+  if (viewUnsupported) {
+    // 未启用的类型（或别的客户端建的新类型）：只给标题与切回入口，不渲染半成品。
+    content = <EmptyState title="该视图类型尚未启用" actions={[]} />;
+  } else if (loading) {
     content = <Skeleton variant="table" />;
   } else if (error !== null) {
     content = <ErrorState message={error} onRetry={onRetry} />;

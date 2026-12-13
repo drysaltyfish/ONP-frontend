@@ -14,6 +14,7 @@ import { createFieldsOf } from "@/features/records/createRecordForm";
 import { RecordsView } from "@/features/records/RecordsView";
 import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { useColumnWrite } from "@/features/records/useColumnWrite";
+import { viewTypeOf } from "@/features/records/viewTypes";
 import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
 import { toViewModel } from "@/grid/adapters/dto";
@@ -61,6 +62,10 @@ export function RecordsPage() {
   const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;
   const viewConfig = views.current?.config;
+  // 渲染分派（票 m2-frontend-12）：只有表格的渲染器就位；看板 / 日历 / 甘特由票 13–15 打开。
+  // 列表里出现别的客户端建的、本票还不认识的类型时同样给空态，页面不崩。
+  const viewUnsupported =
+    views.current !== null && !(viewTypeOf(views.current.type ?? "")?.implemented ?? false);
 
   // 列配置写回失败的一次性提示（票 m2-frontend-08）：展示壳负责把它变成 Toast。
   const [columnFeedback, setColumnFeedback] = useState<{ message: string; seq: number } | null>(
@@ -361,6 +366,7 @@ export function RecordsPage() {
         query={queryPanel}
         queryRevision={(currentViewId ?? "none") + ":" + queryShape}
         density={density}
+        viewUnsupported={viewUnsupported}
         fields={gridFields}
         records={model.records}
         loading={fields.loading || records.loading || views.loading}

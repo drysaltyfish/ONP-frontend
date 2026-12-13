@@ -15,6 +15,7 @@ function props(overrides: Partial<RecordsViewProps> = {}): RecordsViewProps {
     loading: false,
     error: null,
     empty: false,
+    viewUnsupported: false,
     readOnlyReason: null,
     conflict: null,
     writeError: null,
