@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   calendarBuckets,
   calendarDateField,
+  calendarDetailFields,
   monthGrid,
   monthOf,
   shiftMonth,
@@ -58,6 +59,10 @@ describe("月网格", () => {
 /** 分桶的输入：日期字段声明 + 记录值（date 的存储形态是 `YYYY-MM-DD` 字符串）。 */
 const DUE: CellViewField = { id: "due", name: "截止", type: "date", options: [] };
 const NAME: CellViewField = { id: "name", name: "名称", type: "text", options: [] };
+const OWNER: CellViewField = { id: "owner", name: "负责人", type: "text", options: [] };
+const BUDGET: CellViewField = { id: "budget", name: "预算", type: "number", options: [] };
+const EXTRA: CellViewField = { id: "extra", name: "备注", type: "text", options: [] };
+const NOTE: CellViewField = { id: "note", name: "隐藏备注", type: "text", options: [] };
 
 function record(id: string, values: Record<string, unknown>): CellViewRecord {
   return { id, values };
@@ -129,5 +134,41 @@ describe("今天与月份", () => {
     expect(shiftMonth({ year: 2026, month: 1 }, -1)).toEqual({ year: 2025, month: 12 });
     expect(shiftMonth({ year: 2026, month: 12 }, 1)).toEqual({ year: 2027, month: 1 });
     expect(shiftMonth({ year: 2026, month: 6 }, 0)).toEqual({ year: 2026, month: 6 });
+  });
+});
+describe("展开列表的字段", () => {
+  it("主字段与日期字段之外取可见顺序前 3 个；隐藏字段不进正文", () => {
+    const fields = [NAME, DUE, OWNER, BUDGET, EXTRA, NOTE];
+    const config = {
+      date_field: "due",
+      fields: [
+        { field: "name" },
+        { field: "due" },
+        { field: "owner" },
+        { field: "budget" },
+        { field: "extra" },
+        { field: "note", hidden: true },
+      ],
+    };
+
+    expect(calendarDetailFields(fields, config, "due", "name").map((field) => field.id)).toEqual([
+      "owner",
+      "budget",
+      "extra",
+    ]);
+  });
+
+  it("没有主字段时仍按可见顺序取前 3 个，不拿日期字段凑数", () => {
+    const fields = [NAME, DUE, OWNER, BUDGET, EXTRA];
+    const config = {
+      date_field: "due",
+      fields: [{ field: "due" }, { field: "owner" }, { field: "budget" }, { field: "extra" }],
+    };
+
+    expect(calendarDetailFields(fields, config, "due", null).map((field) => field.id)).toEqual([
+      "owner",
+      "budget",
+      "extra",
+    ]);
   });
 });
