@@ -25,8 +25,8 @@ import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
 import { Grid, type CellActivation, type CellCommitHandler, type GridPaste } from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
 import type { GridDensity } from "@/grid/density";
-import { fieldRegistry } from "@/grid/fields/registry";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
+import { recordTitleText } from "@/features/records/recordTitle";
 import type { CreateRecordResult, DeleteRecordResult } from "@/hooks/useRecordMutations";
 import type { PasteReport } from "@/hooks/usePasteWrite";
 
@@ -216,13 +216,7 @@ export function RecordsView({
   const describedBy = readOnlyReason === null ? undefined : statusId;
 
   /** 记录的可读标识：主字段的文本投影，没有主字段时退回记录 id。 */
-  const labelOf = (record: CellViewRecord): string => {
-    if (primaryField === null) return record.id;
-    const text = fieldRegistry
-      .get(primaryField.type)
-      .toText(record.values[primaryField.id] ?? null, primaryField);
-    return text === "" ? record.id : text;
-  };
+  const labelOf = (record: CellViewRecord): string => recordTitleText(record, primaryField);
 
   /**
    * 行尾操作：删除是整行动作，能不能做的判据走 grid/access 的同一个入口；
