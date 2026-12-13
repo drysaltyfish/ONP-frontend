@@ -51,6 +51,8 @@ const OVERSCAN = 8;
 const DEFAULT_VIEWPORT_HEIGHT = 480;
 /** 行尾操作列的宽度：只放一个图标按钮，与行高一起给出触点面积（票 m2-frontend-04）。 */
 const ROW_ACTIONS_WIDTH = 44;
+/** 没有远端光标时的稳定空数组：逐格调用不该每次新建。 */
+const NO_CURSORS: readonly string[] = [];
 function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
   const target = event.target as HTMLElement | null;
   const cell = target?.closest("[data-row][data-col]") ?? null;
@@ -139,6 +141,13 @@ export interface GridProps {
    */
   rowActions?: (record: CellViewRecord) => ReactNode;
   /**
+   * 远端光标（票 m2-frontend-21）：按 (record, field) 返回停在该格的用户 id。
+   * 网格只画框、不解释颜色与身份；窄屏由调用方决定不传。
+   */
+  remoteCursors?: (recordId: string, fieldId: string) => readonly string[] | undefined;
+  /** 选中格变化的出口：调用方据此节流发送自己的光标。 */
+  onCellCursor?: (recordId: string, fieldId: string) => void;
+  /**
    * 网格视口元素（滚动容器）的引用：窄屏弹层关闭后把焦点还给网格用
    * （触屏点按没有可聚焦锚点，票 ui-foundation-14 第 5 条）。
    */
@@ -160,6 +169,8 @@ export function Grid({
   describedBy,
   columnHeaderAction,
   rowActions,
+  remoteCursors,
+  onCellCursor,
   ref,
 }: GridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -557,6 +568,14 @@ export function Grid({
     if (isEditingSession(session)) inputRef.current?.focus();
   }, [session]);
 
+  // 选区变化（点按、方向键、滚动到新行）都算光标移动：坐标由网格持有，调用方只管发。
+  useEffect(() => {
+    const record = records[position.row];
+    const field = fields[position.col];
+    if (record === undefined || field === undefined) return;
+    onCellCursor?.(record.id, field.id);
+  }, [fields, onCellCursor, position.col, position.row, records]);
+
   const virtualItems = virtualizer.getVirtualItems();
   // jsdom 没有布局：量不到滚动容器时虚拟器给不出区间。
   // 退化到「按视口高度估一个首屏区间」，浏览器里永远走上面那条分支。
@@ -701,6 +720,7 @@ export function Grid({
                   description === null
                     ? undefined
                     : gridId + "-cell-" + item.index + "-" + colIndex;
+                const cursorUsers = remoteCursors?.(record.id, field.id) ?? NO_CURSORS;
                 return (
                   <div
                     key={field.id}
@@ -713,7 +733,7 @@ export function Grid({
                     data-col={colIndex}
                     tabIndex={-1}
                     className={[
-                      "flex shrink-0 items-center border-b border-r border-border px-3 text-cell",
+                      "relative flex shrink-0 items-center border-b border-r border-border px-3 text-cell",
                       "group-hover/row:bg-row-hover",
                       isFrozenColumn(colIndex) ? "sticky z-panel shadow-sticky" : "",
                       // 已知只读只用弱化文字，不整块灰底：灰底会被读成「不可用」，而这里只是不可编辑。
@@ -731,6 +751,13 @@ export function Grid({
                       <span id={descriptionId} className="sr-only">
                         {description}
                       </span>
+                    )}
+                    {cursorUsers.length === 0 ? null : (
+                      <span
+                        aria-hidden="true"
+                        title={"协作者：" + cursorUsers.join("、")}
+                        className="pointer-events-none absolute inset-0 border-2 border-ring"
+                      />
                     )}
                     {isEditing || isSubmitting ? (
                       inlineControl === undefined ? null : (
