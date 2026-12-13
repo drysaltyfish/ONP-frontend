@@ -159,6 +159,24 @@ describe("聚合汇总", () => {
     queryClient.clear();
   });
 
+  it("清空后的空筛选不带 filter，避免服务端把 {} 当非法筛选", async () => {
+    const { wrapper, calls, queryClient } = setup();
+    const { result, unmount } = renderHook(
+      () => useAggregate("tbl-1", { groupBy: ["status"], field: "amount", filter: {} }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.buckets).toHaveLength(2));
+    const call = calls.find((entry) => entry.path === "/tables/tbl-1/records:aggregate");
+    expect(JSON.parse(call?.body ?? "{}")).toEqual({
+      group_by: ["status"],
+      metrics: [{ fn: "sum", field: "amount" }],
+    });
+
+    unmount();
+    queryClient.clear();
+  });
+
   it("没选汇总字段或没有分组维度时不发请求", async () => {
     const { wrapper, calls, queryClient } = setup();
     const { result, unmount } = renderHook(
