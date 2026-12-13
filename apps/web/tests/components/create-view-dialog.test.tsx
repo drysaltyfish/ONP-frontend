@@ -63,7 +63,7 @@ describe("创建视图的类型与配置", () => {
     expect(screen.queryByRole("combobox", { name: "日期字段" })).toBeNull();
   });
 
-  it("看板：分组字段只列单选字段，选好后才允许创建，请求体带 group", async () => {
+  it("看板：分组字段列单选与多选字段，选好后才允许创建，请求体带 group", async () => {
     const { onSubmit, onClose } = renderDialog();
 
     chooseType("kanban");
@@ -72,7 +72,7 @@ describe("创建视图的类型与配置", () => {
       within(group)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["未选择", "状态"]);
+    ).toEqual(["未选择", "状态", "标签"]);
     expect(screen.getByRole("button", { name: "创建" })).toBeDisabled();
 
     fireEvent.change(screen.getByRole("textbox", { name: "名称" }), { target: { value: "看板" } });
@@ -87,6 +87,25 @@ describe("创建视图的类型与配置", () => {
       });
     });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("看板：多选字段也能当分组，请求体仍是单元素数组", async () => {
+    const { onSubmit } = renderDialog();
+
+    chooseType("kanban");
+    fireEvent.change(screen.getByRole("textbox", { name: "名称" }), {
+      target: { value: "标签看板" },
+    });
+    selectField("分组字段", "f-tags");
+    submit();
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: "标签看板",
+        type: "kanban",
+        config: { group: ["f-tags"] },
+      });
+    });
   });
 
   it("日历：日期字段只列日期类型，请求体带 date_field", async () => {
