@@ -27,7 +27,7 @@ describe("视图类型注册表", () => {
       ["grid", "表格", true],
       ["kanban", "看板", true],
       ["calendar", "日历", true],
-      ["gantt", "甘特", false],
+      ["gantt", "甘特", true],
     ]);
     expect(viewTypeOf("form")).toBeNull();
     expect(viewTypeOf("kanban")?.configFields.map((field) => [field.key, field.required])).toEqual([
@@ -45,8 +45,13 @@ describe("视图类型注册表", () => {
     ]);
   });
 
-  it("创建候选只列已实现的类型：看板与日历随票 13 / 14 打开", () => {
-    expect(creatableViewTypes().map((view) => view.type)).toEqual(["grid", "kanban", "calendar"]);
+  it("创建候选只列已实现的类型：看板、日历与甘特随票 13 / 14 / 15 打开", () => {
+    expect(creatableViewTypes().map((view) => view.type)).toEqual([
+      "grid",
+      "kanban",
+      "calendar",
+      "gantt",
+    ]);
   });
 
   it("默认配置是每类自己的空草稿，且不共用同一个对象", () => {
