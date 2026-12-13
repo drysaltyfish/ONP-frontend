@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import {
   candidateFieldsOf,
   configFieldErrorOf,
+  configValueOf,
   validateViewConfig,
   type ViewConfigDraft,
   type ViewConfigFieldKey,
@@ -27,12 +28,6 @@ export interface CreateViewDialogProps {
   onClose: () => void;
   /** 提交创建请求；成功返回 null（由调用方切到新视图），失败返回完整原因（含 422 的 details）。 */
   onSubmit: (body: ViewCreateRequest) => Promise<ApiError | null>;
-}
-
-/** 配置草稿里的当前值：分组是单元素数组，其余是字段 id。 */
-function configValueOf(config: ViewConfigDraft, key: ViewConfigFieldKey): string {
-  if (key === "group") return config.group?.[0] ?? "";
-  return config[key] ?? "";
 }
 
 /** 表单控件的选择结果写回草稿：清空分组写成空数组，提交前仍由本地校验拦下。 */

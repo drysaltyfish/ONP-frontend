@@ -40,3 +40,10 @@ export type ViewCreateRequest =
 export type AggregateBucket = NonNullable<
   paths["/tables/{table_id}/records:aggregate"]["post"]["responses"][200]["content"]["application/json"]["buckets"]
 >[number];
+/**
+ * 分组摘要的一条（票 m2-frontend-16）：分组视图的 groups[] 才返回，二维时 key 标识叶子组。
+ * 数据层（useRecords）与分组纯函数（features/records/grouping）共用这一份形状。
+ */
+export type GroupSummary = NonNullable<
+  paths["/views/{view_id}/records"]["get"]["responses"][200]["content"]["application/json"]["groups"]
+>[number];

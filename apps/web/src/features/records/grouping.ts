@@ -11,18 +11,10 @@
  */
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
-import type { AggregateBucket } from "@/lib/contract";
+import type { AggregateBucket, GroupSummary } from "@/lib/contract";
 
 /** 空值组的组名：null 是合法分组值（后端单独成组），界面上要能看到它。 */
 export const EMPTY_GROUP_LABEL = "空值";
-
-/** 服务端 groups 摘要的一条（后端 docs/views.md「视图取数」）：二维时 key 标识叶子组。 */
-export interface GroupSummary {
-  field_id?: string;
-  value?: unknown;
-  key?: Record<string, unknown>;
-  count?: number;
-}
 
 /** 一个组（一维时是叶子；二维时外层带 children）。 */
 export interface GroupNode {
