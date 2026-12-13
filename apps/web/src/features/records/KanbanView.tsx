@@ -9,6 +9,7 @@ import {
   kanbanGroupField,
   type KanbanConfig,
 } from "@/features/records/kanban";
+import { recordTitle } from "@/features/records/recordTitle";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
@@ -44,12 +45,7 @@ function KanbanCard({
   cardFields: readonly CellViewField[];
 }) {
   // 没有主字段时记录 id 是唯一可读标识；有主字段但值为空时注册表会给统一占位（"-"）。
-  const title =
-    primaryField === null
-      ? record.id
-      : fieldRegistry
-          .get(primaryField.type)
-          .render(record.values[primaryField.id] ?? null, primaryField);
+  const title = recordTitle(record, primaryField);
 
   return (
     <li className="flex flex-col gap-1 rounded-md border border-border bg-panel p-3 shadow-sm">
