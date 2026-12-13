@@ -40,7 +40,6 @@ vi.mock("@/hooks/useRecords", () => ({
   useRecords: () => ({
     records: rows.items,
     total: rows.items.length,
-    nextCursor: undefined,
     hasNext: false,
     position: { kind: "offset", offset: 0 },
     loading: false,

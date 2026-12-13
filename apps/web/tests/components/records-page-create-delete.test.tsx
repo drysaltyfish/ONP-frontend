@@ -64,7 +64,6 @@ vi.mock("@/hooks/useRecords", async () => {
     useRecords: () => ({
       records: useSyncExternalStore(table.subscribe, () => table.state.snapshot),
       total: table.state.snapshot.length,
-      nextCursor: undefined,
       hasNext: false,
       position: { kind: "offset", offset: 0 },
       loading: false,

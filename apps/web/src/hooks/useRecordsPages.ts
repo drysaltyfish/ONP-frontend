@@ -9,20 +9,19 @@
  * 因此这里不处理游标；查询形状一变（筛选 + 排序）就回到第一页，旧页不参与拼接。
  */
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { paths } from "@onp/api-types";
 
+import { useRecordsPositions } from "@/hooks/recordsPositions";
 import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
 import type { RecordRow } from "@/lib/contract";
-import { queryKeys, type RecordsPosition } from "@/lib/queryKeys";
+import { queryKeys } from "@/lib/queryKeys";
 import { offsetHasNext, RECORDS_PAGE_SIZE, viewRecordsPath } from "@/lib/recordsQuery";
 import { viewWarningsText } from "@/lib/viewWarnings";
 
 type RecordsResponse =
   paths["/views/{view_id}/records"]["get"]["responses"][200]["content"]["application/json"];
-
-const FIRST_PAGE: RecordsPosition = { kind: "offset", offset: 0 };
 
 export interface RecordsPagesOptions {
   /** 当前视图：分组视图的取数入口；看板没有「表格入口」这一种形态。 */
@@ -51,13 +50,6 @@ export interface RecordsPagesState {
   nextPage: () => void;
 }
 
-/** 已加载页的位置与它们所属的网格、查询形状：任一变化，页列表回到第一页。 */
-interface PagesTag {
-  scope: string;
-  revision: string;
-  positions: RecordsPosition[];
-}
-
 export function useRecordsPages(tableId: string, options: RecordsPagesOptions): RecordsPagesState {
   const viewId = options.viewId;
   const enabled = options.enabled ?? true;
@@ -65,18 +57,7 @@ export function useRecordsPages(tableId: string, options: RecordsPagesOptions): 
   const scope = "view:" + viewId;
   const transport = useTransport();
   const queryClient = useQueryClient();
-  const [tagged, setTagged] = useState<PagesTag>({
-    scope,
-    revision: "",
-    positions: [FIRST_PAGE],
-  });
-  // 打标不匹配就回第一页：不 setState、不改缓存，只是这次渲染用第一页。
-  // 记忆化让「同一份页列表」的引用稳定，nextPage 的依赖才不会被每个渲染的新数组带走。
-  const positions = useMemo(
-    () =>
-      tagged.scope === scope && tagged.revision === revision ? tagged.positions : [FIRST_PAGE],
-    [tagged, scope, revision],
-  );
+  const { positions, append } = useRecordsPositions({ scope, revision });
 
   const queries = useQueries({
     queries: positions.map((position) => ({
@@ -107,17 +88,8 @@ export function useRecordsPages(tableId: string, options: RecordsPagesOptions): 
     if (lastPosition?.kind !== "offset" || total === undefined) return;
     const nextOffset = lastPosition.offset + RECORDS_PAGE_SIZE;
     if (nextOffset >= total) return;
-    // 函数式更新：同一帧里连点两次也只会追加同一页（已存在的偏移不再订阅第二份）。
-    setTagged((current) => {
-      const base =
-        current.scope === scope && current.revision === revision ? current.positions : [FIRST_PAGE];
-      const loaded = base.some(
-        (position) => position.kind === "offset" && position.offset === nextOffset,
-      );
-      if (loaded) return current;
-      return { scope, revision, positions: [...base, { kind: "offset", offset: nextOffset }] };
-    });
-  }, [lastPosition, revision, scope, total]);
+    append({ kind: "offset", offset: nextOffset });
+  }, [append, lastPosition, total]);
 
   return {
     records: queries.flatMap((query) => query.data?.items ?? []),
