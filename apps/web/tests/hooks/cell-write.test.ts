@@ -97,9 +97,9 @@ describe("单格写入", () => {
     });
 
     expect(outcome).toEqual({ ok: false, reason: "记录已被他人修改" });
-    expect(result.current.write.feedback).toMatchObject({
-      kind: "conflict",
-      message: "记录已被他人修改",
+    expect(result.current.write.notice).toMatchObject({
+      source: "write",
+      message: "写入冲突：记录已被他人修改，已重新载入当前页",
     });
     expect(result.current.write.readOnlyReason).toBeNull();
     const patch = patches(calls)[0];
@@ -133,7 +133,7 @@ describe("单格写入", () => {
     });
     // 422 不是权限问题：不降级整表，也不当作冲突，只报一次失败事件。
     expect(result.current.write.readOnlyReason).toBeNull();
-    expect(result.current.write.feedback?.kind).toBe("error");
+    expect(result.current.write.notice?.message).toBe("写入失败：请求校验失败，已重新载入当前页");
 
     unmount();
     queryClient.clear();
@@ -179,17 +179,17 @@ describe("单格写入", () => {
     await act(async () => {
       await result.current.write.writeCell("rec-1", 3, "title", "改后");
     });
-    const firstSeq = result.current.write.feedback?.seq ?? 0;
+    const firstSeq = result.current.write.notice?.seq ?? 0;
     expect(firstSeq).toBeGreaterThan(0);
 
     await act(async () => {
       await result.current.write.writeCell("rec-1", 3, "title", "再改");
     });
-    expect(result.current.write.feedback).toMatchObject({
-      kind: "conflict",
-      message: "记录已被他人修改",
+    expect(result.current.write.notice).toMatchObject({
+      source: "write",
+      message: "写入冲突：记录已被他人修改，已重新载入当前页",
     });
-    expect(result.current.write.feedback?.seq ?? 0).toBeGreaterThan(firstSeq);
+    expect(result.current.write.notice?.seq ?? 0).toBeGreaterThan(firstSeq);
 
     unmount();
     queryClient.clear();
@@ -208,11 +208,11 @@ describe("单格写入", () => {
 
     expect(result.current.write.readOnlyReason).toBe("字段不可写");
     // 降级也是一次性事件：用户要看到「这张表已转为只读」，不能只靠工具栏那行常驻状态。
-    expect(result.current.write.feedback).toMatchObject({
-      kind: "forbidden",
-      message: "字段不可写",
+    expect(result.current.write.notice).toMatchObject({
+      source: "write",
+      message: "写入被拒绝：字段不可写，本表已转为只读",
     });
-    expect(result.current.write.feedback?.seq ?? 0).toBeGreaterThan(0);
+    expect(result.current.write.notice?.seq ?? 0).toBeGreaterThan(0);
     const patchesAfterFirst = patches(calls).length;
 
     let second: CellCommitResult | null = null;

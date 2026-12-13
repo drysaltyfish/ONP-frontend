@@ -202,7 +202,6 @@ describe("视图配置写回", () => {
 
     expect(ok).toBe(false);
     expect(result.current.configConflict).toBe("视图已被他人修改");
-    expect(result.current.configFeedbackSeq).toBeGreaterThan(0);
     // 冲突后回到服务端值：乐观写进去的筛选不能留在界面上。
     expect(result.current.current?.config?.filter).toEqual(VIEWS[1]?.config?.filter);
     const listCalls = calls.filter(

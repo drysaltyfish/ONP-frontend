@@ -13,6 +13,7 @@ import type { BridgeEffect, EditingIntent, SubmitResult } from "@onp/collab-clie
 import type { paths } from "@onp/api-types";
 
 import { applyCellToPages } from "@/hooks/collab/recordsCache";
+import type { CellFeedback, CellFeedbackKind } from "@/lib/notices";
 import type { ApiTransport } from "@/hooks/transport";
 import type { CellCommitResult } from "@/grid/types";
 import { cellCommitFailureOf } from "@/grid/write";
@@ -26,14 +27,7 @@ type RecordResponse =
 /** 等不到确认就退回「失败」：不把编辑器吊在提交态，服务端可能已生效的部分靠重取对齐。 */
 const ACK_TIMEOUT_MS = 8_000;
 
-/** 一次提交的结果事件：展示壳只按 kind 决定文案与后果，不再拼两个计数器的序号。 */
-export type CellFeedbackKind = "conflict" | "overwritten" | "error" | "forbidden" | "timeout";
-
-export interface CellFeedback {
-  readonly seq: number;
-  readonly kind: CellFeedbackKind;
-  readonly message: string;
-}
+export type { CellFeedback, CellFeedbackKind } from "@/lib/notices";
 
 /** 文本单元格需要的最小 Yjs 能力：桥的 CellTextDoc 结构上满足它。 */
 export interface CellTextDraft {

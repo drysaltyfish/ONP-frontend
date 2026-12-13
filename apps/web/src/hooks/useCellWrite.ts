@@ -8,7 +8,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { CellCommitChannel, type CellFeedback } from "@/hooks/collab/cellChannel";
+import { CellCommitChannel } from "@/hooks/collab/cellChannel";
+import { writeNoticeOf, type Notice } from "@/lib/notices";
 import { applyCollabEffect } from "@/hooks/collab/recordsCache";
 import { useReadOnlyGate } from "@/hooks/useReadOnlyGate";
 import type { CollabConnectionState } from "@/hooks/useCollabConnection";
@@ -24,19 +25,19 @@ export interface CellWriteState {
   ) => Promise<CellCommitResult>;
   /** 服务端 403 之后的整表只读原因；null 表示可写性未知（docs/adr/0010）。 */
   readOnlyReason: string | null;
-  /** 最近一次一次性事件；展示壳按 seq 去重，不按文案。 */
-  feedback: CellFeedback | null;
+  /** 最近一次一次性提示；展示壳按 source+seq 去重，不按文案。 */
+  notice: Notice | null;
   /** 长文本合并降级的常驻说明；下一次成功提交时清空。 */
-  notice: string | null;
+  mergeNotice: string | null;
   /** 文本编辑会话开始/结束：这段时间里持有 Y.Doc（票 m2-frontend-22）。 */
   beginText: (recordId: string, fieldId: string) => void;
   endText: (recordId: string, fieldId: string) => void;
 }
 
 /** 事件与通道实例绑定：换表后旧通道的事件不再显示，也不需要在 effect 里清 state。 */
-interface ScopedFeedback {
+interface ScopedNoticeEvent {
   channel: CellCommitChannel;
-  event: CellFeedback;
+  notice: Notice;
 }
 
 interface ScopedNotice {
@@ -52,8 +53,8 @@ export function useCellWrite(
   const queryClient = useQueryClient();
   // 降级记在本页会话里，组件 state 不持有它（hooks/useReadOnlyGate.ts）。
   const { reason: readOnlyReason, remember } = useReadOnlyGate(tableId);
-  const [feedback, setFeedback] = useState<ScopedFeedback | null>(null);
-  const [notice, setNotice] = useState<ScopedNotice | null>(null);
+  const [noticeEvent, setNoticeEvent] = useState<ScopedNoticeEvent | null>(null);
+  const [mergeNotice, setMergeNotice] = useState<ScopedNotice | null>(null);
 
   const writer = connection?.writer ?? null;
   // 实时可写性只有一个来源（连接层的 writeMode）：补齐期间也走 REST，
@@ -72,8 +73,10 @@ export function useCellWrite(
   );
 
   useEffect(() => {
-    const offFeedback = channel.onFeedback((event) => setFeedback({ channel, event }));
-    const offNotice = channel.onNotice((message) => setNotice({ channel, message }));
+    const offFeedback = channel.onFeedback((event) =>
+      setNoticeEvent({ channel, notice: writeNoticeOf(event) }),
+    );
+    const offNotice = channel.onNotice((message) => setMergeNotice({ channel, message }));
     return () => {
       offFeedback();
       offNotice();
@@ -116,8 +119,9 @@ export function useCellWrite(
   return {
     writeCell,
     readOnlyReason,
-    feedback: feedback !== null && feedback.channel === channel ? feedback.event : null,
-    notice: notice !== null && notice.channel === channel ? notice.message : null,
+    notice: noticeEvent !== null && noticeEvent.channel === channel ? noticeEvent.notice : null,
+    mergeNotice:
+      mergeNotice !== null && mergeNotice.channel === channel ? mergeNotice.message : null,
     beginText,
     endText,
   };
