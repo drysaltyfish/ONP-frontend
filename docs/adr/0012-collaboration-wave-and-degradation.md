@@ -52,3 +52,11 @@ W3 交付六件事：
 - 测试新增在 hooks 与 `packages/collab-client`：fake socket、fake transport，不连真服务端（约定第 6 条）。
 - 双客户端验收是人工项，逐条列在收口票；单实例、段落级合并、超长降级写进 README 的已知限制。
 - 契约覆盖账本不变：协同帧不走 OpenAPI，`contract-coverage.json` 不因 W3 增加条目。
+
+## 落地结果（W3 收口）
+
+- 连接与状态：`apps/web/src/hooks/collab/` 的 socket 与 store、`useCollabConnection`；一元/退避/4403/令牌刷新/hello 超时都有 fake socket 用例。
+- 写入与补齐：`useCollabCellWrite` 走 op 确认，确认超时结算失败并重取；重连带最后序号 `resume`，快照完成后整页重取；同步期间与断线退回 REST。
+- 在线与视图：`useCollabPresence` 走外部 store（不在 effect 里逐帧 setState）；`useViews` 接收 view 帧并按版本收敛，重连后重取视图快照。
+- 长文本：`CellTextDoc.replaceText` 按公共前后缀合并草稿，`updateSince` 取增量；`op_applied.merge_report.degraded` 显示常驻降级说明。
+- 未覆盖：窄屏弹层长文本、多实例广播、视图事件重放；双客户端与 50 订阅者帧率仍是人工验收项（`docs/agents/collab-acceptance.md`）。
