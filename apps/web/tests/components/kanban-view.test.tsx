@@ -84,7 +84,8 @@ describe("看板按分组字段分列", () => {
 
     const todo = column("待开始");
     expect(within(todo).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(todo).getByRole("heading", { name: /待开始/ })).toHaveTextContent("2");
+    // 列头只报已加载条数：看板按本页 items 分桶，不知道全量总数（贡献摘要的 groups 不参与计数）。
+    expect(within(todo).getByRole("heading", { name: /待开始/ })).toHaveTextContent("已加载 2 条");
     expect(within(todo).getByRole("heading", { name: "项目一" })).toBeInTheDocument();
     expect(within(todo).getByRole("heading", { name: "项目二" })).toBeInTheDocument();
 

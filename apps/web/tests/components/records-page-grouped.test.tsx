@@ -132,7 +132,8 @@ describe("记录页接上分组视图", () => {
       "已完成，1 条",
     ]);
     expect(screen.queryByRole("grid")).toBeNull();
-    expect(within(headers[0] as HTMLElement).getByText("2")).toBeInTheDocument();
+    // 组头条数与表体同一口径：摘要总数与页面条数一致时只写总量。
+    expect(within(headers[0] as HTMLElement).getByText("2 条")).toBeInTheDocument();
   });
 
   it("视图入口仍在，分组视图不给新建与行操作入口", () => {

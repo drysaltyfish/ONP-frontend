@@ -195,3 +195,22 @@ describe("组头小计与降级", () => {
     expect(screen.getByText("视图引用的字段已删除，相关配置已忽略")).toBeInTheDocument();
   });
 });
+
+describe("组头条数与表体口径", () => {
+  it("组头显示摘要总数并注明本页条数；没有摘要时只写本页", () => {
+    const withTotals = buildGroups(FIELDS, ["status"], RECORDS, [
+      { field_id: "status", value: "todo", count: 10 },
+      { field_id: "status", value: "done", count: 2 },
+      { field_id: "status", value: null, count: 1 },
+    ]);
+    const { rerender } = render(<GroupedView {...props({ groups: withTotals })} />);
+    expect(
+      screen.getAllByRole("rowheader").map((header) => header.getAttribute("aria-label")),
+    ).toEqual(["待开始，10 条 · 本页 2 条", "已完成，2 条", "空值，1 条"]);
+
+    // 摘要缺失（groups 为空）时组头只写本页，不把本页当总数。
+    const pageOnly = buildGroups(FIELDS, ["status"], RECORDS, []);
+    rerender(<GroupedView {...props({ groups: pageOnly })} />);
+    expect(screen.getAllByRole("rowheader")[0]).toHaveAttribute("aria-label", "待开始，本页 2 条");
+  });
+});
