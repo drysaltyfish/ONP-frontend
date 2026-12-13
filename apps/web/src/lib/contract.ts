@@ -27,3 +27,9 @@ export type FieldCreateRequest =
   paths["/tables/{table_id}/fields"]["post"]["requestBody"]["content"]["application/json"];
 export type FieldPatchRequest =
   paths["/tables/{table_id}/fields/{field_id}"]["patch"]["requestBody"]["content"]["application/json"];
+/**
+ * 创建视图的线格式（票 m2-frontend-12）：名称、类型与服务端逐类型校验的配置。
+ * 类型专属配置由 features/records/viewTypes 的注册表构造，数据层不解释类型。
+ */
+export type ViewCreateRequest =
+  paths["/tables/{table_id}/views"]["post"]["requestBody"]["content"]["application/json"];
