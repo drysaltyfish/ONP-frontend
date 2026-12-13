@@ -131,7 +131,7 @@ function weekMondayOf(date: string): string {
 
 /**
  * 配置指向的起止日期字段。任一端缺失、字段已被删除或两端指向同一字段时返回 null：
- * 起止同字段画出来永远是 1 天的点，与甘特的语义不符，给「未配置」空态而不是假装能排期。
+ * 起止同字段画出来永远是 1 天的点，与甘特的语义不符，渲染方按「未配置」空态处理。
  */
 export function ganttDateFields(
   fields: readonly CellViewField[],
