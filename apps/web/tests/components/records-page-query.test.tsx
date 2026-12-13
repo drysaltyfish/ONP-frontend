@@ -44,18 +44,10 @@ vi.mock("@/hooks/useRecords", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCollabCellWrite", () => ({
-  useCollabCellWrite: () => ({
-    writeCell: async () => ({ ok: true }),
-    conflict: null,
-    readOnlyReason: null,
-    error: null,
-    feedbackSeq: 0,
-    pending: false,
-    mode: "rest",
-    collabStatus: "offline",
-  }),
-}));
+vi.mock("@/hooks/useCollabCellWrite", async () => {
+  const { collabCellWriteMock } = await import("../helpers/collabMocks");
+  return collabCellWriteMock();
+});
 
 // 本票（m2-frontend-04）的记录写入：这批用例只验证筛选排序接线，写入给空实现。
 vi.mock("@/hooks/useRecordMutations", () => ({
