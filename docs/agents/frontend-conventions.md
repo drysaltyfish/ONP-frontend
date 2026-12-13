@@ -19,7 +19,7 @@
 规则：
 
 - 三层：`views/`（路由级页面，只做编排）→ `components/`（纯展示，props 进、事件出，不发请求）→ `hooks/`（**唯一数据源**：请求、加载与错误状态、协同连接生命周期、变更后重载）。
-- 纯函数放 `lib/`；传输层只有 `lib/api.ts` 一个请求入口，统一加前缀、凭据、Bearer 与 401 单次刷新。
+- 纯函数的目录归属按 [ADR-0003](../adr/0003-workspace-and-directory-boundaries.md)：域内私有纯函数留在 `features/<domain>/`（例如记录页的 `kanban.ts`、`calendar.ts`、`gantt.ts`、`grouping.ts`、`recordTitle.ts`），被两个以上 feature 消费、或属于数据访问与传输层的才进 `lib/`。传输层只有 `lib/api.ts` 一个请求入口，统一加前缀、凭据、Bearer 与 401 单次刷新。
 - 组件里禁止：`fetch(`、`new WebSocket(`、`new EventSource(`、`localStorage` / `sessionStorage` / `indexedDB` / `document.cookie`、直接 `import` `yjs` 或协同 provider。
 - 组件可以从 `lib/api` **只**导入 `ApiError`（取 `message` 渲染）。想新增可从组件直接导入的导出，先判断它是不是数据访问——是就放进 hook。
 - 组件允许给 hook 暴露的错误位赋值（预置写回同一个渲染位），但数据层不需要知道 UI 的前置条件。
