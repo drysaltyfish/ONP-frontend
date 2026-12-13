@@ -108,6 +108,7 @@ export type BridgeEffect =
   /** 版本回退：配置被丢弃，调用方据此拉一次视图快照对齐（协议文档「补齐语义：快照一致」）。 */
   | { kind: "view-stale"; viewId: string; version: number; localVersion: number }
   | { kind: "presence"; users: { userId: string; state: "active" | "away" }[]; at: string }
+  | { kind: "cursor"; userId: string; recordId: string; fieldId: string; offset: number }
   | { kind: "limit"; limit: "frame-bytes"; bytes: number; maxBytes: number }
   | { kind: "limit"; limit: "rate"; deferred: number }
   | { kind: "limit"; limit: "queue"; depth: number; maxQueue: number };
@@ -272,6 +273,15 @@ export class CollabBridge {
     this.session.resume(since);
   }
 
+  /** 光标与在线状态是瞬时帧：不排队确认，未就绪时由传输层直接丢弃。 */
+  sendCursor(recordId: string, fieldId: string, offset = 0): void {
+    this.session.sendCursor(recordId, fieldId, offset);
+  }
+
+  sendPresence(state: "active" | "away"): void {
+    this.session.sendPresence(state);
+  }
+
   /** 文本补齐：带上本地状态向量，服务端只回增量或快照。 */
   requestText(recordId: string, fieldId: string): void {
     const doc = this.textCell(recordId, fieldId);
@@ -429,7 +439,13 @@ export class CollabBridge {
         this.translateView(event.frame);
         return;
       case "cursor":
-        // 光标是 UI 接线那一票的事，桥只转发会进页面状态的影响。
+        this.emit({
+          kind: "cursor",
+          userId: event.frame.user_id,
+          recordId: event.frame.record_id,
+          fieldId: event.frame.field_id,
+          offset: event.frame.offset,
+        });
         return;
     }
   }
