@@ -1,7 +1,7 @@
 # ONP-frontend
 
 ONP-backend 的对应前端：React + TypeScript 的维枢表格界面；网格内核自研（DOM 虚拟化），Yjs 只用于长文本单元格。
-第二里程碑 W2「多视图」已交付：建应用 / 建表 / 加字段 / 录数据 / 粘贴 / 筛选排序 / 列配置，以及表格、看板、日历、甘特与分组视图都能在界面上走完；协同排在最后一波 W3。阶段与已知限制以 README 为准，取舍见 `docs/adr/0011`。
+第二里程碑 W3「协同」已交付：建应用 / 建表 / 加字段 / 录数据 / 粘贴 / 筛选排序 / 列配置，表格、看板、日历、甘特与分组视图，以及双客户端实时写入、断线补齐、在线光标、长文本 Yjs 与视图配置同步都能在界面上走完。阶段与已知限制以 README 为准，取舍见 `docs/adr/0011` 与 `docs/adr/0012`。
 
 ## 非目标（不要「顺手」实现）
 
@@ -55,14 +55,15 @@ single-context：`GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/domain.md`。
 | `apps/web/src/lib/` | 纯函数与传输层（`api.ts`、`session.ts`、契约别名） |
 | `apps/web/src/styles/` | 视觉 token 的唯一来源（`tokens.css`） |
 | `packages/api-types/` | 后端 OpenAPI 生成的类型与契约锁，不手改 |
-| `packages/collab-client/` | 协同帧、会话状态机、Yjs 文档装配（WebSocket 适配未接） |
+| `packages/collab-client/` | 协同帧、会话状态机、Yjs 文档与桥（连接与 UI 在 `apps/web` 的 hooks） |
 | `scripts/` | 5 个守门脚本与它们的自测、契约工具 |
 | `docs/` | 约定（`agents/`）、决策（`adr/`）、后端缺口、踩坑 |
 
 关键文件：
 
 - `apps/web/src/lib/api.ts`：唯一请求入口（前缀、Bearer、401 单次刷新、错误信封）。
-- `apps/web/src/hooks/useRecords.ts` / `useCellWrite.ts`：记录读取与单格写入。
+- `apps/web/src/hooks/useRecords.ts` / `useCollabCellWrite.ts`：记录读取与单格写入（协同就绪走 op，否则退回 REST）。
+- `apps/web/src/hooks/useCollabConnection.ts` / `hooks/collab/store.ts`：一张表的连接生命周期、状态与背压计数。
 - `apps/web/src/grid/access.ts`：可写性判定的唯一入口（`docs/adr/0010`）。
 - `apps/web/src/styles/tokens.css`：L1 原语与 L2 语义 token。
 - `packages/api-types/src/generated.ts` 与 `contract.lock`：契约身份，只由 `pnpm contract:sync` 改写。
