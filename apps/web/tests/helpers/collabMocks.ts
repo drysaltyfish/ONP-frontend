@@ -15,7 +15,6 @@ export function collabCellWrite(
     feedbackSeq: 0,
     pending: false,
     mode: "rest",
-    collabStatus: "offline",
     notice: null,
     beginText: () => {},
     endText: () => {},

@@ -27,8 +27,7 @@ interface PendingWrite {
 export interface CollabCellWriteState extends CellWriteState {
   /** realtime = 提交走协同并等待确认；rest = 退回 PATCH + version。 */
   mode: "realtime" | "rest";
-  collabStatus: CollabConnectionState["status"];
-  /** 长文本合并降级的常驻说明；成功提交或换格后清空。 */
+  /** 长文本合并降级的常驻说明；下一次成功提交时清空。 */
   notice: string | null;
   /** 编辑会话开始/结束：文本单元格在这段时间里持有 Y.Doc（票 m2-frontend-22）。 */
   beginText: (recordId: string, fieldId: string) => void;
@@ -248,7 +247,6 @@ export function useCollabCellWrite(
     error: rest.error ?? error,
     feedbackSeq: rest.feedbackSeq + feedbackSeq,
     mode: realtime ? "realtime" : "rest",
-    collabStatus: connection.status,
     notice,
     beginText,
     endText,
