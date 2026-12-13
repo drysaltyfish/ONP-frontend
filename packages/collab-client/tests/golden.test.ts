@@ -30,7 +30,11 @@ function open() {
   });
   const effects: BridgeEffect[] = [];
   bridge.on((effect) => effects.push(effect));
-  const step = (frame: string) => bridge.receive(frame);
+  const step = (frame: string) => {
+    effects.length = 0;
+    bridge.receive(frame);
+    return [...effects];
+  };
   return { bridge, sent, effects, step };
 }
 
@@ -44,7 +48,6 @@ const CELL = (
   value: unknown,
   version: number,
   opId?: string,
-  previousValue?: unknown,
   overwritten = false,
   mergeReport?: Extract<BridgeEffect, { kind: "cell" }>["mergeReport"],
 ): BridgeEffect => ({
@@ -56,18 +59,11 @@ const CELL = (
   actorId: ACTOR_ID,
   ...(opId === undefined ? {} : { opId }),
   overwritten,
-  ...(previousValue === undefined ? {} : { previousValue }),
   ...(mergeReport === undefined ? {} : { mergeReport }),
 });
 
 /** 握手帧的两条影响：hello（心跳）先于 ready，渲染层两者都要能看见。 */
-const HELLO: BridgeEffect = {
-  kind: "hello",
-  seq: 12,
-  heartbeatSeconds: 20,
-  sessionId: "01JGZ7Z9K4QW3T5B8N2M6P1RZG",
-  resumeFrom: null,
-};
+const HELLO: BridgeEffect = { kind: "hello", heartbeatSeconds: 20, resumeFrom: null };
 
 describe("协同桥的黄金样例", () => {
   it("场景清单覆盖握手、单条、分块、空洞、快照、冲突、错误、视图与在线状态", () => {
@@ -89,15 +85,15 @@ describe("协同桥的黄金样例", () => {
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(singleOp!)).toEqual([
       { kind: "acknowledged", opId: "c1" },
-      CELL("a\nb", 7, "c1", "a", false, {
+      CELL("a\nb", 7, "c1", false, {
         conflict_count: 1,
         conflicts: [{ paragraph: 1, base: "x", client: "y", server: "z" }],
       }),
     ]);
-    expect(bridge.state.lastSeq).toBe(13);
+    expect(bridge.session.lastSeq).toBe(13);
 
     expect(step(duplicate!)).toEqual([]);
-    expect(bridge.state.lastSeq).toBe(13);
+    expect(bridge.session.lastSeq).toBe(13);
     expect(bridge.status).toBe("ready");
   });
 
@@ -107,17 +103,17 @@ describe("协同桥的黄金样例", () => {
 
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(chunkOne!)).toEqual([
-      CELL("b", 8, undefined, "a", true),
+      CELL("b", 8, undefined, true),
       { kind: "record-deleted", recordId: OTHER_RECORD_ID, version: 2, actorId: ACTOR_ID },
       { kind: "status", status: "catching-up" },
     ]);
-    expect(bridge.state.lastSeq).toBe(14);
+    expect(bridge.session.lastSeq).toBe(14);
 
     expect(step(chunkTwo!)).toEqual([
       { kind: "record-restored", recordId: OTHER_RECORD_ID, version: 3, actorId: ACTOR_ID },
       { kind: "status", status: "ready" },
     ]);
-    expect(bridge.state.lastSeq).toBe(15);
+    expect(bridge.session.lastSeq).toBe(15);
   });
 
   it("空洞触发补齐：越序帧不应用，从最后序号 resume 后按序补回", () => {
@@ -126,23 +122,22 @@ describe("协同桥的黄金样例", () => {
 
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
     expect(step(ahead!)).toEqual([
-      { kind: "gap", from: 13 },
       { kind: "status", status: "gap" },
       { kind: "status", status: "catching-up" },
     ]);
     // 越序帧没有被应用，序号停在 12。
-    expect(bridge.state.lastSeq).toBe(12);
+    expect(bridge.session.lastSeq).toBe(12);
     // 协议要求客户端从最后收到的序号续上，而不是从头开始。
     expect(sent).toEqual([{ type: "resume", since: 12 }]);
 
     expect(step(fill!)).toEqual([
-      CELL("b", 8, undefined, "a"),
-      CELL("c", 9, undefined, "b"),
+      CELL("b", 8),
+      CELL("c", 9),
       { kind: "acknowledged", opId: "c9" },
-      CELL("d", 10, "c9", "c"),
+      CELL("d", 10, "c9"),
       { kind: "status", status: "ready" },
     ]);
-    expect(bridge.state.lastSeq).toBe(15);
+    expect(bridge.session.lastSeq).toBe(15);
   });
 
   it("超窗转快照：snapshot_required 后分块快照，最后一块才推进序号", () => {
@@ -150,10 +145,7 @@ describe("协同桥的黄金样例", () => {
     const { bridge, step } = open();
 
     expect(step(handshake!)).toEqual([HELLO, { kind: "status", status: "ready" }]);
-    expect(step(required!)).toEqual([
-      { kind: "snapshot-required", since: 12, oldestSeq: 40 },
-      { kind: "status", status: "catching-up" },
-    ]);
+    expect(step(required!)).toEqual([{ kind: "status", status: "catching-up" }]);
     expect(step(chunkOne!)).toEqual([
       {
         kind: "snapshot",
@@ -164,7 +156,7 @@ describe("协同桥的黄金样例", () => {
         done: false,
       },
     ]);
-    expect(bridge.state.lastSeq).toBe(12);
+    expect(bridge.session.lastSeq).toBe(12);
 
     expect(step(chunkTwo!)).toEqual([
       {
@@ -179,7 +171,7 @@ describe("协同桥的黄金样例", () => {
       },
       { kind: "status", status: "ready" },
     ]);
-    expect(bridge.state.lastSeq).toBe(60);
+    expect(bridge.session.lastSeq).toBe(60);
   });
 
   it("冲突与错误：冲突有明确结果，随后对齐的帧让状态回到就绪", () => {
@@ -200,14 +192,14 @@ describe("协同桥的黄金样例", () => {
     ]);
     expect(step(later!)).toEqual([
       { kind: "acknowledged", opId: "c2" },
-      CELL("c", 9, "c2", "b"),
+      CELL("c", 9, "c2"),
       { kind: "status", status: "ready" },
     ]);
     expect(step(error!)).toEqual([
       { kind: "error", code: "validation.invalid", message: "unknown frame type" },
       { kind: "status", status: "error" },
     ]);
-    expect(bridge.state.lastSeq).toBe(13);
+    expect(bridge.session.lastSeq).toBe(13);
   });
 
   it("视图配置与删除：按自身版本收敛，删除不递增版本也生效", () => {
@@ -234,7 +226,7 @@ describe("协同桥的黄金样例", () => {
     expect(step(deletion!)).toEqual([{ kind: "view", viewId: VIEW_ID, version: 8, config: null }]);
     expect(bridge.viewState(VIEW_ID)).toEqual({ version: 8, config: null });
     // 视图帧不占表序号。
-    expect(bridge.state.lastSeq).toBe(12);
+    expect(bridge.session.lastSeq).toBe(12);
   });
 
   it("在线状态：按用户聚合的 presence 直接成为本地影响", () => {

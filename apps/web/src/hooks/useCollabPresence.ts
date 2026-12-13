@@ -106,7 +106,10 @@ class PresenceStore {
   }
 }
 
-export interface CollabPresenceState extends PresenceSnapshot {
+export interface CollabPresenceState {
+  users: PresenceSnapshot["users"];
+  /** 键是 `${recordId}:${fieldId}`：网格逐格读取时不新建数组。 */
+  userIdsByCell: PresenceSnapshot["userIdsByCell"];
   /** 把当前选中的单元格告诉别人：同格 100ms 内只发一次，期间移动只保留最后一个位置。 */
   sendCursor: (recordId: string, fieldId: string) => void;
 }
@@ -199,7 +202,6 @@ export function useCollabPresence(connection: CollabConnectionState): CollabPres
 
   return {
     users: snapshot.users,
-    cursors: snapshot.cursors,
     userIdsByCell: snapshot.userIdsByCell,
     sendCursor,
   };

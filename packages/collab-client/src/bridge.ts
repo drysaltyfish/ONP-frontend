@@ -77,9 +77,7 @@ export type SubmitResult =
 export type BridgeEffect =
   | {
       kind: "hello";
-      seq: number;
       heartbeatSeconds: number;
-      sessionId: string;
       /** 重连时本地最后收到的序号；首次建连或没有缺口时为 null。 */
       resumeFrom: number | null;
     }
@@ -95,11 +93,10 @@ export type BridgeEffect =
       opId?: string;
       /** 本次写入覆盖了他人同时提交的值（LWW 的后写胜）。 */
       overwritten?: boolean;
-      previousValue?: unknown;
       /** 文本合并的瞬时结果：降级时带原因，渲染层据此提示。 */
       mergeReport?: MergeReport;
     }
-  | { kind: "text"; recordId: string; fieldId: string; value: string; replaced: boolean }
+  | { kind: "text"; recordId: string; fieldId: string; value: string }
   | { kind: "record-deleted"; recordId: string; version: number; actorId: string }
   | { kind: "record-restored"; recordId: string; version: number; actorId: string }
   | {
@@ -110,8 +107,6 @@ export type BridgeEffect =
       records: Record<string, unknown>[];
       done: boolean;
     }
-  | { kind: "snapshot-required"; since: number; oldestSeq: number }
-  | { kind: "gap"; from: number }
   | {
       kind: "conflict";
       recordId: string;
@@ -125,15 +120,7 @@ export type BridgeEffect =
   /** 版本回退：配置被丢弃，调用方据此拉一次视图快照对齐（协议文档「补齐语义：快照一致」）。 */
   | { kind: "view-stale"; viewId: string; version: number; localVersion: number }
   | { kind: "presence"; users: { userId: string; state: "active" | "away" }[]; at: string }
-  | { kind: "cursor"; userId: string; recordId: string; fieldId: string; offset: number }
-  | { kind: "limit"; limit: "frame-bytes"; bytes: number; maxBytes: number }
-  | { kind: "limit"; limit: "queue"; depth: number; maxQueue: number };
-
-/** 桥对外暴露的只读状态；渲染层与测试都从这里读，不反射内部字段。 */
-export interface BridgeState {
-  readonly status: BridgeStatus;
-  readonly lastSeq: number | null;
-}
+  | { kind: "cursor"; userId: string; recordId: string; fieldId: string };
 
 export interface CollabBridgeOptions {
   /** 传输由调用方注入：连接层拥有队列与限额，桥只转交并读发送结果。 */
@@ -157,7 +144,6 @@ export class CollabBridge {
   private readonly viewVersions = new Map<string, number>();
   private readonly viewConfigs = new Map<string, Record<string, unknown> | null>();
   private statusValue: BridgeStatus = "connecting";
-  private collecting: BridgeEffect[] | null = null;
   private resumeFromValue: number | null = null;
 
   constructor(options: CollabBridgeOptions) {
@@ -169,10 +155,6 @@ export class CollabBridge {
       },
     });
     this.session.on((event) => this.translate(event));
-  }
-
-  get state(): BridgeState {
-    return { status: this.statusValue, lastSeq: this.session.lastSeq };
   }
 
   get status(): BridgeStatus {
@@ -204,24 +186,8 @@ export class CollabBridge {
     if (intent.textUpdate !== undefined) frame.text_update = intent.textUpdate;
 
     const sent = this.transport.send(frame);
-    if (!sent.ok) {
-      if (sent.reason === "frame-too-large") {
-        this.emit({
-          kind: "limit",
-          limit: "frame-bytes",
-          bytes: sent.bytes ?? 0,
-          maxBytes: sent.maxBytes ?? 0,
-        });
-      } else if (sent.reason === "queue-overflow") {
-        this.emit({
-          kind: "limit",
-          limit: "queue",
-          depth: sent.depth ?? 0,
-          maxQueue: sent.maxQueue ?? 0,
-        });
-      }
-      return { accepted: false, reason: sent.reason };
-    }
+    // 拒绝原因本身就是契约（调用方据此退回 REST）；限额事件不再重复一遍。
+    if (!sent.ok) return { accepted: false, reason: sent.reason };
     const pending: PendingOperation = { opId };
     return { accepted: true, pending };
   }
@@ -284,30 +250,23 @@ export class CollabBridge {
     return { version, config: this.viewConfigs.get(viewId) ?? null };
   }
 
-  /** 入站：把一条服务端帧翻译成本地影响列表；状态变化也在这条返回里。 */
-  receive(raw: string | ServerFrame): BridgeEffect[] {
+  /** 入站：把一条服务端帧翻译成本地影响；订阅者与测试走同一个出口。 */
+  receive(raw: string | ServerFrame): void {
     const frame = typeof raw === "string" ? parseServerFrame(raw) : raw;
     if (frame.type === "hello") {
       // 握手前先记下本地最后序号：CollabSession 收到 hello 会把 seq 覆盖成服务端序号。
       const last = this.session.lastSeq;
       this.resumeFromValue = last !== null && frame.seq > last ? last : null;
     }
-    this.collecting = [];
-    try {
-      if (this.aheadOfHole(frame)) {
-        // 越序的记录帧不应用：先补齐，否则补回来的缺帧会被当成重复丢掉（协议「序号、补齐与快照」）。
-        this.emit({ kind: "gap", from: (this.session.lastSeq ?? 0) + 1 });
-        this.setStatus("gap");
-        this.resume(this.session.lastSeq ?? 0);
-        return this.collecting;
-      }
-      this.session.handleFrame(frame);
-      // 会话只把「补到哪了」交给分块帧本身：ops 的 has_more 决定是否还在补齐。
-      if (frame.type === "ops") this.setStatus(frame.has_more ? "catching-up" : "ready");
-      return this.collecting ?? [];
-    } finally {
-      this.collecting = null;
+    if (this.aheadOfHole(frame)) {
+      // 越序的记录帧不应用：先补齐，否则补回来的缺帧会被当成重复丢掉（协议「序号、补齐与快照」）。
+      this.setStatus("gap");
+      this.resume(this.session.lastSeq ?? 0);
+      return;
     }
+    this.session.handleFrame(frame);
+    // 会话只把「补到哪了」交给分块帧本身：ops 的 has_more 决定是否还在补齐。
+    if (frame.type === "ops") this.setStatus(frame.has_more ? "catching-up" : "ready");
   }
 
   dispose(): void {
@@ -320,13 +279,7 @@ export class CollabBridge {
     switch (event.kind) {
       case "hello": {
         const resumeFrom = this.resumeFromValue;
-        this.emit({
-          kind: "hello",
-          seq: event.frame.seq,
-          heartbeatSeconds: event.frame.heartbeat_seconds,
-          sessionId: event.frame.session_id,
-          resumeFrom,
-        });
+        this.emit({ kind: "hello", heartbeatSeconds: event.frame.heartbeat_seconds, resumeFrom });
         this.resumeFromValue = null;
         // 有缺口时先停在补齐态：ops 收完才回到 ready，期间的写入由调用方退回 REST。
         this.setStatus(resumeFrom === null ? "ready" : "catching-up");
@@ -336,7 +289,6 @@ export class CollabBridge {
         // 重放：序号已经应用过，不产生第二次影响。
         return;
       case "gap":
-        this.emit({ kind: "gap", from: event.from });
         this.setStatus("gap");
         // 协议：客户端发现空洞应主动 resume，从最后收到的序号续上。
         this.resume(this.session.lastSeq ?? 0);
@@ -350,11 +302,6 @@ export class CollabBridge {
         this.advance();
         return;
       case "snapshot_required":
-        this.emit({
-          kind: "snapshot-required",
-          since: event.frame.since,
-          oldestSeq: event.frame.oldest_seq,
-        });
         this.setStatus("catching-up");
         return;
       case "snapshot":
@@ -378,7 +325,6 @@ export class CollabBridge {
           userId: event.frame.user_id,
           recordId: event.frame.record_id,
           fieldId: event.frame.field_id,
-          offset: event.frame.offset,
         });
         return;
     }
@@ -415,7 +361,6 @@ export class CollabBridge {
           recordId: frame.record_id,
           fieldId: frame.field_id,
           value: doc.value,
-          replaced: false,
         });
       }
     }
@@ -428,7 +373,6 @@ export class CollabBridge {
       actorId: frame.actor_id,
       ...(frame.op_id === undefined ? {} : { opId: frame.op_id }),
       ...(frame.overwritten === undefined ? {} : { overwritten: frame.overwritten }),
-      ...(frame.previous_value === undefined ? {} : { previousValue: frame.previous_value }),
       ...(frame.merge_report === undefined ? {} : { mergeReport: frame.merge_report }),
     });
   }
@@ -436,15 +380,13 @@ export class CollabBridge {
   private translateText(frame: TextUpdateFrame | TextSnapshotFrame): void {
     const doc = this.textDocument(frame.record_id, frame.field_id);
     if (doc === undefined) return;
-    const replaced = frame.type === "text_snapshot";
-    if (replaced) doc.replaceWithSnapshot(frame.update);
+    if (frame.type === "text_snapshot") doc.replaceWithSnapshot(frame.update);
     else doc.applyUpdate(frame.update);
     this.emit({
       kind: "text",
       recordId: frame.record_id,
       fieldId: frame.field_id,
       value: doc.value,
-      replaced,
     });
   }
 
@@ -554,7 +496,6 @@ export class CollabBridge {
   }
 
   private emit(effect: BridgeEffect): void {
-    this.collecting?.push(effect);
     for (const listener of this.listeners) listener(effect);
   }
 }

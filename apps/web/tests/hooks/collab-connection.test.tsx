@@ -61,7 +61,7 @@ describe("协同连接 hook", () => {
     act(() => sockets[0]?.message(hello("tbl-1")));
     expect(result.current.status).toBe("ready");
     expect(result.current.ready).toBe(true);
-    expect(result.current.heartbeatSeconds).toBe(20);
+    expect(result.current.writeMode).toBe("realtime");
   });
 
   it("桥把帧翻成影响交给订阅者，订阅随表切换重建", async () => {

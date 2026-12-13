@@ -85,7 +85,7 @@ describe("在线状态与光标", () => {
         }),
       ),
     );
-    expect(result.current.presence.cursors.size).toBe(1);
+    expect(result.current.presence.userIdsByCell.get("rec-1:f-1")).toEqual(["u-2"]);
 
     act(() =>
       sockets[0]?.message(
@@ -98,10 +98,7 @@ describe("在线状态与光标", () => {
         }),
       ),
     );
-    expect(result.current.presence.cursors.get("rec-1:f-1")).toEqual([
-      { userId: "u-2", recordId: "rec-1", fieldId: "f-1" },
-      { userId: "u-1", recordId: "rec-1", fieldId: "f-1" },
-    ]);
+    expect(result.current.presence.userIdsByCell.get("rec-1:f-1")).toEqual(["u-2", "u-1"]);
 
     // 同一用户移到另一格：旧格不再留下残影。
     act(() =>
@@ -115,12 +112,8 @@ describe("在线状态与光标", () => {
         }),
       ),
     );
-    expect(result.current.presence.cursors.get("rec-1:f-1")).toEqual([
-      { userId: "u-2", recordId: "rec-1", fieldId: "f-1" },
-    ]);
-    expect(result.current.presence.cursors.get("rec-2:f-1")).toEqual([
-      { userId: "u-1", recordId: "rec-2", fieldId: "f-1" },
-    ]);
+    expect(result.current.presence.userIdsByCell.get("rec-1:f-1")).toEqual(["u-2"]);
+    expect(result.current.presence.userIdsByCell.get("rec-2:f-1")).toEqual(["u-1"]);
   });
 
   it("发送光标按 100ms 节流，同格连点只发一次", async () => {
@@ -159,6 +152,6 @@ describe("在线状态与光标", () => {
 
     act(() => sockets[0]?.serverClose(1001, "idle.timeout"));
     expect(result.current.presence.users).toHaveLength(0);
-    expect(result.current.presence.cursors.size).toBe(0);
+    expect(result.current.presence.userIdsByCell.size).toBe(0);
   });
 });

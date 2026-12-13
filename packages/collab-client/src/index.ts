@@ -5,7 +5,6 @@
 export { CollabBridge } from "./bridge";
 export type {
   BridgeEffect,
-  BridgeState,
   BridgeStatus,
   ClientTransport,
   EditingIntent,

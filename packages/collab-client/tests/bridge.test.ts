@@ -5,6 +5,15 @@ import { CellTextDoc } from "../src/doc";
 import type { ClientFrame, ServerFrame } from "../src/frames";
 import { createMockServer } from "./mock-server";
 
+/** 订阅者与生产走同一个出口：一次性收集一条帧翻出的影响。 */
+function receive(bridge: CollabBridge, frame: ServerFrame): BridgeEffect[] {
+  const effects: BridgeEffect[] = [];
+  const off = bridge.on((effect) => effects.push(effect));
+  bridge.receive(frame);
+  off();
+  return effects;
+}
+
 /** 新接缝：调用方只提交意图、只消费本地影响，不认识帧。 */
 function openBridge() {
   const server = createMockServer();
@@ -126,7 +135,7 @@ describe("协同桥的提交侧", () => {
       },
     ]);
 
-    const effects = bridge.receive({
+    const effects = receive(bridge, {
       type: "op_applied",
       seq: 11,
       record_id: RECORD_ID,
@@ -146,7 +155,7 @@ describe("协同桥的提交侧", () => {
     });
     bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "b", baseVersion: 2 });
 
-    const effects = bridge.receive({
+    const effects = receive(bridge, {
       type: "error",
       code: "validation.invalid",
       message: "base_version 必须是整数",
@@ -167,7 +176,7 @@ describe("协同桥的提交侧", () => {
     });
     bridge.submit({ recordId: RECORD_ID, fieldId: FIELD_ID, value: "mine", baseVersion: 2 });
 
-    bridge.receive({
+    receive(bridge, {
       type: "conflict",
       record_id: RECORD_ID,
       field_id: FIELD_ID,
@@ -218,7 +227,7 @@ describe("协同桥的文本单元格", () => {
     source.onUpdate((update) => updates.push(update));
     source.insert("服务端值");
 
-    const effects = bridge.receive({
+    const effects = receive(bridge, {
       type: "text_update",
       record_id: RECORD_ID,
       field_id: FIELD_ID,
@@ -234,15 +243,12 @@ describe("协同桥的文本单元格", () => {
 });
 
 describe("协同桥的限额翻译", () => {
-  it("连接层拒绝单帧过大时，桥把拒绝与限额事件一起交出去", () => {
+  it("连接层拒绝单帧过大时，桥把拒绝交给调用方", () => {
     const bridge = new CollabBridge({
       transport: {
         send: () => ({ ok: false, reason: "frame-too-large", bytes: 70000, maxBytes: 65536 }),
       },
     });
-    const effects: BridgeEffect[] = [];
-    bridge.on((effect) => effects.push(effect));
-
     const result = bridge.submit({
       recordId: RECORD_ID,
       fieldId: FIELD_ID,
@@ -250,8 +256,6 @@ describe("协同桥的限额翻译", () => {
       baseVersion: 1,
     });
     expect(result).toEqual({ accepted: false, reason: "frame-too-large" });
-    expect(effects).toHaveLength(1);
-    expect(effects[0]).toMatchObject({ kind: "limit", limit: "frame-bytes", maxBytes: 65536 });
   });
 
   it("连接层队列满时，桥拒绝提交而不是静默丢帧", () => {
@@ -260,9 +264,6 @@ describe("协同桥的限额翻译", () => {
         send: () => ({ ok: false, reason: "queue-overflow", depth: 1, maxQueue: 1 }),
       },
     });
-    const effects: BridgeEffect[] = [];
-    bridge.on((effect) => effects.push(effect));
-
     const result = bridge.submit({
       recordId: RECORD_ID,
       fieldId: FIELD_ID,
@@ -270,7 +271,6 @@ describe("协同桥的限额翻译", () => {
       baseVersion: 3,
     });
     expect(result).toEqual({ accepted: false, reason: "queue-overflow" });
-    expect(effects.at(-1)).toEqual({ kind: "limit", limit: "queue", depth: 1, maxQueue: 1 });
   });
 
   it("连接层未就绪时，桥把 not-ready 交给调用方退回 REST", () => {
