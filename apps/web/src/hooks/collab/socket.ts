@@ -80,6 +80,7 @@ const BUFFERABLE = new Set<ClientFrame["type"]>(["op", "text_state", "resume"]);
 export function collabSocketUrl(tableId: string, token: string, origin: string): string {
   const secure = origin.startsWith("https:") || origin.startsWith("wss:");
   const host = origin.replace(/^(?:https?|wss?):\/\//, "");
+  // 浏览器无法给 WebSocket 握手加自定义头，令牌只能进查询串；协议约定访问日志不记录查询串。
   const query =
     "?table_id=" + encodeURIComponent(tableId) + "&access_token=" + encodeURIComponent(token);
   return (secure ? "wss://" : "ws://") + host + "/v1/collab" + query;
@@ -148,10 +149,6 @@ export class CollabSocket {
     if (socket !== null && socket.readyState < 2) socket.close(1000, "client closed");
     this.bufferedFrames = [];
     this.setStatus("idle");
-  }
-
-  dispose(): void {
-    this.stop();
   }
 
   /** 收到 hello 之后调用：此刻服务端才开始处理业务帧。 */
