@@ -48,10 +48,11 @@
 - 建议：确认「一次粘贴」的推荐形态——是前端把 op 合并成尽量少的帧（每帧多大），还是走 REST 的 `records:batchUpdate` 而不是协同通道；并给出单帧可承载的最大单元格数。
 - 降级：前端自行切块（例如每帧 ≤50 格、间隔 ≥100ms），代价是延迟与部分成功时的回滚。
 
-### G7 `view_op` 覆盖的写路径（待确认·首屏）
+### G7 `view_op` 覆盖的写路径（已解决·W3）
 
-- 现象：视图配置变更走 `view_op`（整份 config、独立版本空间、不进序号）。文档只列了 `PATCH /views/{id}` 与 `DELETE /views/{id}`，其它会改视图配置的路径（分组/排序/字段显隐是否都走这一个 PATCH？`/views/{id}/form`、`/sharing` 是否也发帧？）没有明确。
-- 建议：给一张「哪些 HTTP 写路径会广播 `view_op`」的表；前端据此决定什么时候乐观更新、什么时候等帧。
+- 结论：`ONP-backend/docs/api/collab-protocol.md` 的「视图配置通道」明确 `PATCH /v1/views/{id}`、`PATCH /v1/views/{id}/form` 与 `DELETE /v1/views/{id}` 在提交成功后广播 `view_op` / `view_deleted`；其余路径不在协议列表内，前端不假设会广播。
+- 前端落法：本地 PATCH 成功后以响应替换缓存，远端帧按 `version` 收敛；断线后 `GET /v1/views/{id}` 对齐，不做事件重放（[ADR-0012](adr/0012-collaboration-wave-and-degradation.md)）。
+- 原「待确认」已由协议回答，不再作为后端需求；若将来新增改视图配置的路径，先补协议文档再改前端。
 
 ## C. 契约细节
 

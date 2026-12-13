@@ -3,6 +3,7 @@ import type {
   ClientFrame,
   ConflictFrame,
   ErrorFrame,
+  MergeReport,
   OpFrame,
   PresenceServerFrame,
   RecordOpFrame,
@@ -32,7 +33,8 @@ export type BridgeStatus = "connecting" | "catching-up" | "ready" | "gap" | "con
 export interface EditingIntent {
   recordId: string;
   fieldId: string;
-  value: string;
+  /** 后端接受的原始 JSON 值（文本、数字、布尔、多选数组）。 */
+  value: unknown;
   baseVersion: number;
   /** 长文本单元格的 Yjs 增量（base64）；带它时服务端走字符级 CRDT 合并。 */
   textUpdate?: string;
@@ -43,7 +45,7 @@ export interface PendingOperation {
   readonly opId: string;
   readonly recordId: string;
   readonly fieldId: string;
-  readonly value: string;
+  readonly value: unknown;
   readonly baseVersion: number;
 }
 
@@ -59,16 +61,29 @@ export type SubmitResult =
  * 状态变化也是影响：它不是隐式副作用。
  */
 export type BridgeEffect =
+  | {
+      kind: "hello";
+      seq: number;
+      heartbeatSeconds: number;
+      sessionId: string;
+      /** 重连时本地最后收到的序号；首次建连或没有缺口时为 null。 */
+      resumeFrom: number | null;
+    }
   | { kind: "status"; status: BridgeStatus }
   | { kind: "acknowledged"; opId: string }
   | {
       kind: "cell";
       recordId: string;
       fieldId: string;
-      value: string | null;
+      value: unknown;
       version: number;
       actorId: string;
       opId?: string;
+      /** 本次写入覆盖了他人同时提交的值（LWW 的后写胜）。 */
+      overwritten?: boolean;
+      previousValue?: unknown;
+      /** 文本合并的瞬时结果：降级时带原因，渲染层据此提示。 */
+      mergeReport?: MergeReport;
     }
   | { kind: "text"; recordId: string; fieldId: string; value: string; replaced: boolean }
   | { kind: "record-deleted"; recordId: string; version: number; actorId: string }
@@ -89,13 +104,14 @@ export type BridgeEffect =
       fieldId: string;
       reason: ConflictFrame["reason"];
       currentVersion: number;
-      currentValue: string | null;
+      currentValue: unknown;
     }
   | { kind: "error"; code: string; message: string; opId?: string }
   | { kind: "view"; viewId: string; version: number; config: Record<string, unknown> | null }
   /** 版本回退：配置被丢弃，调用方据此拉一次视图快照对齐（协议文档「补齐语义：快照一致」）。 */
   | { kind: "view-stale"; viewId: string; version: number; localVersion: number }
   | { kind: "presence"; users: { userId: string; state: "active" | "away" }[]; at: string }
+  | { kind: "cursor"; userId: string; recordId: string; fieldId: string; offset: number }
   | { kind: "limit"; limit: "frame-bytes"; bytes: number; maxBytes: number }
   | { kind: "limit"; limit: "rate"; deferred: number }
   | { kind: "limit"; limit: "queue"; depth: number; maxQueue: number };
@@ -162,6 +178,7 @@ export class CollabBridge {
   private refillTimer: ReturnType<typeof setTimeout> | null = null;
   private statusValue: BridgeStatus = "connecting";
   private collecting: BridgeEffect[] | null = null;
+  private resumeFromValue: number | null = null;
 
   constructor(options: CollabBridgeOptions) {
     this.transport = options.transport;
@@ -259,6 +276,15 @@ export class CollabBridge {
     this.session.resume(since);
   }
 
+  /** 光标与在线状态是瞬时帧：不排队确认，未就绪时由传输层直接丢弃。 */
+  sendCursor(recordId: string, fieldId: string, offset = 0): void {
+    this.session.sendCursor(recordId, fieldId, offset);
+  }
+
+  sendPresence(state: "active" | "away"): void {
+    this.session.sendPresence(state);
+  }
+
   /** 文本补齐：带上本地状态向量，服务端只回增量或快照。 */
   requestText(recordId: string, fieldId: string): void {
     const doc = this.textCell(recordId, fieldId);
@@ -276,6 +302,11 @@ export class CollabBridge {
     const created = new CellTextDoc();
     this.docs.set(key, created);
     return created;
+  }
+
+  /** 已打开的单元格文档；远端帧不得为没在编辑的格新建文档（约定第 13 条第 3 款）。 */
+  textDocument(recordId: string, fieldId: string): CellTextDoc | undefined {
+    return this.docs.get(recordId + ":" + fieldId);
   }
 
   /**
@@ -297,9 +328,19 @@ export class CollabBridge {
     return { version, config: this.viewConfigs.get(viewId) ?? null };
   }
 
+  /** 放弃等待某条 op 的确认（确认超时）：只清本地待确认表，不撤销服务端可能已生效的写入。 */
+  abandon(opId: string): boolean {
+    return this.pendingOps.delete(opId);
+  }
+
   /** 入站：把一条服务端帧翻译成本地影响列表；状态变化也在这条返回里。 */
   receive(raw: string | ServerFrame): BridgeEffect[] {
     const frame = typeof raw === "string" ? parseServerFrame(raw) : raw;
+    if (frame.type === "hello") {
+      // 握手前先记下本地最后序号：CollabSession 收到 hello 会把 seq 覆盖成服务端序号。
+      const last = this.session.lastSeq;
+      this.resumeFromValue = last !== null && frame.seq > last ? last : null;
+    }
     this.collecting = [];
     try {
       if (this.aheadOfHole(frame)) {
@@ -354,9 +395,20 @@ export class CollabBridge {
 
   private translate(event: SessionEvent): void {
     switch (event.kind) {
-      case "hello":
-        this.setStatus("ready");
+      case "hello": {
+        const resumeFrom = this.resumeFromValue;
+        this.emit({
+          kind: "hello",
+          seq: event.frame.seq,
+          heartbeatSeconds: event.frame.heartbeat_seconds,
+          sessionId: event.frame.session_id,
+          resumeFrom,
+        });
+        this.resumeFromValue = null;
+        // 有缺口时先停在补齐态：ops 收完才回到 ready，期间的写入由调用方退回 REST。
+        this.setStatus(resumeFrom === null ? "ready" : "catching-up");
         return;
+      }
       case "duplicate":
         // 重放：序号已经应用过，不产生第二次影响。
         return;
@@ -398,7 +450,13 @@ export class CollabBridge {
         this.translateView(event.frame);
         return;
       case "cursor":
-        // 光标是 UI 接线那一票的事，桥只转发会进页面状态的影响。
+        this.emit({
+          kind: "cursor",
+          userId: event.frame.user_id,
+          recordId: event.frame.record_id,
+          fieldId: event.frame.field_id,
+          offset: event.frame.offset,
+        });
         return;
     }
   }
@@ -427,15 +485,17 @@ export class CollabBridge {
       this.emit({ kind: "acknowledged", opId: frame.op_id });
     }
     if (frame.text_update !== undefined) {
-      const doc = this.textCell(frame.record_id, frame.field_id);
-      doc.applyUpdate(frame.text_update);
-      this.emit({
-        kind: "text",
-        recordId: frame.record_id,
-        fieldId: frame.field_id,
-        value: doc.value,
-        replaced: false,
-      });
+      const doc = this.textDocument(frame.record_id, frame.field_id);
+      if (doc !== undefined) {
+        doc.applyUpdate(frame.text_update);
+        this.emit({
+          kind: "text",
+          recordId: frame.record_id,
+          fieldId: frame.field_id,
+          value: doc.value,
+          replaced: false,
+        });
+      }
     }
     this.emit({
       kind: "cell",
@@ -445,11 +505,15 @@ export class CollabBridge {
       version: frame.version,
       actorId: frame.actor_id,
       ...(frame.op_id === undefined ? {} : { opId: frame.op_id }),
+      ...(frame.overwritten === undefined ? {} : { overwritten: frame.overwritten }),
+      ...(frame.previous_value === undefined ? {} : { previousValue: frame.previous_value }),
+      ...(frame.merge_report === undefined ? {} : { mergeReport: frame.merge_report }),
     });
   }
 
   private translateText(frame: TextUpdateFrame | TextSnapshotFrame): void {
-    const doc = this.textCell(frame.record_id, frame.field_id);
+    const doc = this.textDocument(frame.record_id, frame.field_id);
+    if (doc === undefined) return;
     const replaced = frame.type === "text_snapshot";
     if (replaced) doc.replaceWithSnapshot(frame.update);
     else doc.applyUpdate(frame.update);

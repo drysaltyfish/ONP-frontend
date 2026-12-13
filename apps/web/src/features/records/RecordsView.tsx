@@ -1,5 +1,6 @@
 import { EllipsisIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -23,7 +24,13 @@ import { GroupConfigBar, type GroupConfigProps } from "@/features/records/GroupC
 import { ReadOnlyStatus, RecordsToolbar } from "@/features/records/RecordsToolbar";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
-import { Grid, type CellActivation, type CellCommitHandler, type GridPaste } from "@/grid/Grid";
+import {
+  Grid,
+  type CellActivation,
+  type CellCommitHandler,
+  type GridPaste,
+  type GridProps,
+} from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
 import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
@@ -86,6 +93,15 @@ export interface RecordsViewProps {
   /** 粘贴结果；null 表示没有结果可看，结果面板收起。 */
   pasteReport: PasteReport | null;
   onClosePasteReport: () => void;
+  /** 在线成员（票 m2-frontend-21）：窄屏不渲染成员列表，光标层也关掉。 */
+  presence?: ReactNode;
+  /** 远端光标查询：由页面按当前成员的 cursor 帧生成。 */
+  remoteCursors?: GridProps["remoteCursors"];
+  /** 选中格变化：页面据此节流上报自己的光标。 */
+  onCellCursor?: GridProps["onCellCursor"];
+  /** 文本编辑会话的起止：页面据此持有/释放 Y.Doc（票 m2-frontend-22）。 */
+  onEditBegin?: GridProps["onEditBegin"];
+  onEditEnd?: GridProps["onEditEnd"];
 }
 
 /** 弹层正在处理的单元格；returnFocusTo 记下打开前的焦点落点。 */
@@ -187,6 +203,11 @@ export function RecordsView({
   onPaste,
   pasteReport,
   onClosePasteReport,
+  presence = null,
+  remoteCursors,
+  onCellCursor,
+  onEditBegin,
+  onEditEnd,
 }: RecordsViewProps) {
   useWriteFeedback(feedbackSeq, conflict, writeError, readOnlyReason);
   useColumnFeedback(columnFeedback);
@@ -282,6 +303,7 @@ export function RecordsView({
       viewBar
     ) : (
       <div className="flex flex-wrap items-center gap-2">
+        {presence}
         {viewBar}
         {queryBar}
         {groupBar}
@@ -345,6 +367,10 @@ export function RecordsView({
             columnHeaderAction={columnHeaderAction}
             rowActions={rowActions}
             onPaste={onPaste}
+            remoteCursors={narrow ? undefined : remoteCursors}
+            onCellCursor={onCellCursor}
+            onEditBegin={onEditBegin}
+            onEditEnd={onEditEnd}
           />
         </div>
         {createFooter}

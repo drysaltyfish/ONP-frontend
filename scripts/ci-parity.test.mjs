@@ -67,10 +67,12 @@ test("verify job 的校验项只有 pnpm gate 一条，定义只在根 package.j
   assert.deepEqual(gates, ["pnpm gate"]);
 });
 
-test("pnpm gate 覆盖 lint、test、build、契约校验与覆盖账本", () => {
+test("pnpm gate 走摘要包装，gate:full 仍覆盖 lint、test、build、契约校验与覆盖账本", () => {
   const gate = PKG.scripts.gate ?? "";
+  assert.match(gate, /node scripts\/gate\.mjs/, "gate 必须走 scripts/gate.mjs 的摘要包装");
+  const full = PKG.scripts["gate:full"] ?? "";
   for (const step of ["lint", "test", "build", "contract:check", "contract:coverage"]) {
-    assert.ok(gate.includes("pnpm " + step), "gate 里缺少 " + step + "：" + gate);
+    assert.ok(full.includes("pnpm " + step), "gate:full 里缺少 " + step + "：" + full);
   }
   assert.equal(PKG.scripts["contract:coverage"], "node scripts/contract-coverage.mjs");
 });

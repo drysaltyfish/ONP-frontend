@@ -24,6 +24,8 @@ export const queryKeys = {
   /** 表的全部视图：列表即配置，视图维护（新建/改名/删除/写配置）失效这一条（票 m2-frontend-06/08）。 */
   views: (tableId: string) => ["views", tableId] as const,
   records: (tableId: string) => ["records", tableId] as const,
+  /** 聚合汇总的前缀：与记录分页同根，但形状不同，单独给一个键。 */
+  aggregatePrefix: (tableId: string) => ["records", tableId, "aggregate"] as const,
   recordsPage: (tableId: string, position: RecordsPosition) =>
     ["records", tableId, ...positionKey(position)] as const,
   /**
@@ -43,4 +45,9 @@ export const queryKeys = {
 /** 写入成功、冲突或权限降级后都要重取该表的当前页：失效范围与键在同一处定义。 */
 export function invalidateRecords(client: QueryClient, tableId: string): Promise<void> {
   return client.invalidateQueries({ queryKey: queryKeys.records(tableId) });
+}
+
+/** 记录分页与聚合缓存同前缀：只改分页时用它把聚合排除掉。 */
+export function isAggregateQueryKey(key: readonly unknown[]): boolean {
+  return key[0] === "records" && key[2] === "aggregate";
 }

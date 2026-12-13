@@ -70,16 +70,10 @@ vi.mock("@/hooks/useRecords", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCellWrite", () => ({
-  useCellWrite: () => ({
-    writeCell: async () => ({ ok: true }),
-    conflict: null,
-    readOnlyReason: null,
-    error: null,
-    feedbackSeq: 0,
-    pending: false,
-  }),
-}));
+vi.mock("@/hooks/useCollabCellWrite", async () => {
+  const { collabCellWriteMock } = await import("../helpers/collabMocks");
+  return collabCellWriteMock();
+});
 
 // 记录的新建/删除写入（票 m2-frontend-04）同样换成替身：外壳用例不碰记录写路径。
 vi.mock("@/hooks/useRecordMutations", () => ({

@@ -70,7 +70,7 @@ pnpm build       # 生产构建成功，产物在 dist/
    - 踩坑与底层机制 → `docs/pitfalls.md`
 3. 删除之前，先把「最终约定」沉淀到上述位置；不要为了保留历史而留下 `.scratch/` 里的草稿。
 4. `.scratch/` 不入库，所以清理不会产生 git 历史噪音，也不需要额外的「归档」目录。
-5. **里程碑收尾**：更新 README 的能力表与「已知限制」、`docs/agents/frontend-conventions.md` 中受影响条目、`CHANGELOG.md`（存在时）；没有变化的项在留档里注明「无变化」。
+5. **里程碑收尾**：按 [`closeout.md`](closeout.md) 的清单更新 README 能力表与「已知限制」、`docs/agents/frontend-conventions.md`、`docs/adr/`、后端缺口与验收文档；没有变化的项在留档里注明「无变化」。
 6. 脚手架落地后补一条 `pnpm gate` 或 `just` 配方作为收尾闸门；在它存在之前，收尾闸门是人工执行的 `lint + test + build`，并贴命令与输出。
 
 ## Wayfinding 操作

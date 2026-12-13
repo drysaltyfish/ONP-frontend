@@ -19,7 +19,8 @@ export interface OpFrame {
   record_id: string;
   field_id: string;
   base_version: number;
-  value?: string;
+  /** 原始 JSON 值：文本是字符串，数字/布尔/多选是后端接受的原始形态。 */
+  value?: unknown;
   text_update?: string;
 }
 
@@ -83,8 +84,8 @@ export interface OpAppliedFrame {
   seq: number;
   record_id: string;
   field_id: string;
-  value: string | null;
-  previous_value?: string | null;
+  value: unknown;
+  previous_value?: unknown;
   overwritten?: boolean;
   version: number;
   actor_id: string;
@@ -118,7 +119,7 @@ export interface ConflictFrame {
   field_id: string;
   reason: "record_deleted" | "base_version_ahead";
   current_version: number;
-  current_value: string | null;
+  current_value: unknown;
 }
 
 export interface ErrorFrame {

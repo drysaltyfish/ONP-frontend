@@ -42,16 +42,10 @@ vi.mock("@/hooks/useRecords", () => ({
   },
 }));
 
-vi.mock("@/hooks/useCellWrite", () => ({
-  useCellWrite: () => ({
-    writeCell: async () => ({ ok: true }),
-    conflict: null,
-    readOnlyReason: null,
-    error: null,
-    feedbackSeq: 0,
-    pending: false,
-  }),
-}));
+vi.mock("@/hooks/useCollabCellWrite", async () => {
+  const { collabCellWriteMock } = await import("../helpers/collabMocks");
+  return collabCellWriteMock();
+});
 
 // 本票（m2-frontend-04）的记录写入：这批用例只验证视图配置接线，写入给空实现。
 vi.mock("@/hooks/useRecordMutations", () => ({
@@ -242,8 +236,10 @@ describe("记录页按视图配置渲染", () => {
     feed.warnings = ["视图引用的字段已删除，相关配置已忽略"];
     renderPage();
 
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("视图配置已降级");
+    // 协同未就绪时页面还有一条「非实时」状态：按文案挑出视图降级那一条。
+    const status = screen
+      .getAllByRole("status")
+      .find((element) => element.textContent?.includes("视图配置已降级"));
     expect(status).toHaveTextContent("视图引用的字段已删除，相关配置已忽略");
     expect(screen.queryByRole("alert")).toBeNull();
 

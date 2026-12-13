@@ -25,3 +25,15 @@
 13. **生成物与仓库的格式规则天然不一致**：22 个生成 `.tsx` 全部过不了 `.oxfmtrc` 的 `--check`，`input-group.tsx` 另有 4 条 jsx-a11y 错误；只想用 `input` 也会被传递依赖带进 `input-group`。原因：上游按自己的格式与结构分发，不随下游仓库规则走。结论：不逐行例外，三条门禁按 `**/components/ui/**` 整目录忽略；`components/` 其余部分与 `features/**` 不豁免（`docs/adr/0009` 的门禁表；探针 §6.3/§6.4）。
 14. **生成件 dialog 的默认关闭按钮把无障碍名称写死成英文 `Close`**：`showCloseButton`（默认开）渲染的是 `<span class="sr-only">Close</span>`，中文界面里读屏会念英文，而 `components/ui/**` 不手改。结论：仓库统一从 `components/common/AppDialogContent.tsx` 进弹层，它关掉生成件的按钮并换成中文「关闭」；`tests/components/dialog-close.test.tsx` 钉住名称（票 ui-foundation-14 第 6 条）。
 
+## 协同
+
+15. **浏览器读不到 WebSocket 握手失败的原因**：握手被 403 拒绝时只有 `error` + `close(code=1006)`，没有 HTTP 状态或错误码，和断网、代理错误长得一样。结论：适配层在连续两次握手失败后主动走一次 REST 令牌刷新，刷新失败只标记离线并继续退避；会话是否结束仍由 REST 的 401 判定（票 m2-frontend-18）。
+16. **`Y.encodeStateAsUpdate(doc, 空状态向量)` 会抛 `Unexpected end of array`**：空字节不是「空状态向量」，Yjs 会当损坏的编码解码。取全量要调用不带第二个参数的 `encodeStateAsUpdate(doc)`；`CellTextDoc.updateSince("")` 已按这条实现（票 m2-frontend-22）。
+17. **`text_snapshot` 是替换，`text_update` 是合并**：把快照当增量应用会叠出一份重复文本；服务端只在补齐全量时发快照（票 m2-frontend-22）。
+18. **高频协同帧不要逐帧 setState**：`presence` / `cursor` 每秒最多十条，逐帧 setState 会让记录页跟着重渲染。做法是 `useSyncExternalStore` + 外部 store（连接、presence），页面对快照做稳定比较（票 m2-frontend-18/21）。
+19. **服务端 presence 聚合包含自己，光标只发给其它订阅者**：成员列表出现自己是正常的；不要用「过滤自己」当作光标去重的实现，自己光标的缺席来自服务端投递范围（票 m2-frontend-21）。
+
+## 代理工具
+
+20. **Windows 上 `apply_patch` 偶发 `ReplaceFileW EIO (1175)`**：同一路径刚被读写时替换失败，重试一次即成功。不要把它当代码错误，也不要退回 `write` 覆盖（会绕过补丁的整包校验）；间隔后重试或把大补丁拆小。工具层若支持，应对 `EIO` 自动重试一次。
+21. **回合开始时的 Timeline 计划可能是调用前的快照**：工具返回的 `progress` 才是当前值；不要因为系统快照显示 pending 就重复写一遍已完成的任务，先 `timeline_read` 或看最近一次 `timeline_tasks` 的回执。
