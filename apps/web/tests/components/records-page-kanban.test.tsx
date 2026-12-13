@@ -74,14 +74,16 @@ vi.mock("@/hooks/useRecordsPages", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useCellWrite", () => ({
-  useCellWrite: () => ({
+vi.mock("@/hooks/useCollabCellWrite", () => ({
+  useCollabCellWrite: () => ({
     writeCell: async () => ({ ok: true }),
     conflict: null,
     readOnlyReason: null,
     error: null,
     feedbackSeq: 0,
     pending: false,
+    mode: "rest",
+    collabStatus: "offline",
   }),
 }));
 

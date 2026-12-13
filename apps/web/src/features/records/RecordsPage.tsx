@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
+import { Notice } from "@/components/common/Notice";
 import {
   columnPatch,
   hideColumn,
@@ -35,7 +36,8 @@ import type { FilterDraft } from "@/lib/filter";
 import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
 import type { SortKey } from "@/lib/contract";
 import { isSortableField, sortFromConfig } from "@/lib/sort";
-import { useCellWrite } from "@/hooks/useCellWrite";
+import { useCollabCellWrite } from "@/hooks/useCollabCellWrite";
+import { useCollabConnection } from "@/hooks/useCollabConnection";
 import { useFields } from "@/hooks/useFields";
 import { useRecordMutations } from "@/hooks/useRecordMutations";
 import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
@@ -103,7 +105,9 @@ export function RecordsPage() {
     enabled: !views.loading && viewRenderer === null && !groupedView && !viewUnsupported,
     configRevision: queryShape,
   });
-  const write = useCellWrite(tableId);
+  // 协同连接只在这里建一次；写入、在线状态与视图同步都复用它。
+  const collab = useCollabConnection(tableId);
+  const write = useCollabCellWrite(tableId, collab);
   const { writeCell } = write;
   // 批量粘贴（票 m2-frontend-05）：解析与映射在纯函数里算，这里只把计划交给写入 hook。
   const pasteWrite = usePasteWrite(tableId);
@@ -449,6 +453,11 @@ export function RecordsPage() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
       <ViewWarnings warnings={records.warnings} />
+      {write.mode === "rest" ? (
+        <Notice tone="info" title="非实时">
+          修改按普通保存提交
+        </Notice>
+      ) : null}
       <RecordsView
         // 换表换视图换网格的 key：本地宽度覆盖与选区随网格归零（Grid 不带表标识）。
         gridKey={gridKey}
