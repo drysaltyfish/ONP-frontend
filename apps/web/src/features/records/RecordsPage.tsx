@@ -475,15 +475,17 @@ export function RecordsPage() {
           {write.notice}
         </Notice>
       )}
-      {collab.forbiddenReason !== null ? (
+      {collab.writeMode === "forbidden" ? (
         <Notice tone="destructive" title="协同已断开">
-          {COLLAB_FORBIDDEN_TEXT[collab.forbiddenReason] ?? collab.forbiddenReason}
+          {COLLAB_FORBIDDEN_TEXT[collab.forbiddenReason ?? ""] ??
+            collab.forbiddenReason ??
+            "协同连接已被服务端拒绝"}
         </Notice>
-      ) : collab.sync === "catching-up" || collab.sync === "gap" ? (
+      ) : collab.writeMode === "catching-up" ? (
         <Notice tone="info" title="同步中">
           补齐完成前修改按普通保存提交
         </Notice>
-      ) : write.mode === "rest" ? (
+      ) : collab.writeMode === "rest" ? (
         <Notice tone="info" title="非实时">
           修改按普通保存提交
         </Notice>

@@ -60,6 +60,7 @@ describe("协同连接状态容器", () => {
     sockets[0]?.message(hello(12));
     sockets[0]?.message(OP_13);
     expect(store.getSnapshot().sync).toBe("ready");
+    expect(store.getSnapshot().writeMode).toBe("realtime");
 
     sockets[0]?.serverClose(1001, "idle.timeout");
     await vi.advanceTimersByTimeAsync(20);
@@ -72,8 +73,10 @@ describe("协同连接状态容器", () => {
     expect(JSON.parse(sockets[1]?.sent[0] ?? "{}")).toEqual({ type: "resume", since: 13 });
     // 补齐完成前停在 catching-up：写入由调用方退回 REST。
     expect(store.getSnapshot().sync).toBe("catching-up");
+    expect(store.getSnapshot().writeMode).toBe("catching-up");
     sockets[1]?.message(JSON.stringify({ type: "ops", ops: [], has_more: false }));
     expect(store.getSnapshot().sync).toBe("ready");
+    expect(store.getSnapshot().writeMode).toBe("realtime");
     expect(store.getSnapshot().status).toBe("ready");
     store.stop();
   });
@@ -114,6 +117,7 @@ describe("协同连接状态容器", () => {
     expect(store.getSnapshot()).toMatchObject({
       status: "forbidden",
       forbiddenReason: "perm.revoked",
+      writeMode: "forbidden",
     });
     store.stop();
   });

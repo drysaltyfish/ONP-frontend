@@ -100,7 +100,7 @@ describe("单元格写入走协同", () => {
     act(() => sockets[0]?.open());
     act(() => sockets[0]?.message(hello()));
     expect(result.current.collab.ready).toBe(true);
-    expect(result.current.write.mode).toBe("realtime");
+    expect(result.current.collab.writeMode).toBe("realtime");
 
     let outcome: Promise<CellCommitResult> | null = null;
     act(() => {
@@ -150,7 +150,7 @@ describe("单元格写入走协同", () => {
 
   it("未就绪时退回 REST，并在状态里标成非实时", async () => {
     const { result, calls } = setup();
-    expect(result.current.write.mode).toBe("rest");
+    expect(result.current.collab.writeMode).toBe("rest");
 
     let outcome: CellCommitResult | null = null;
     await act(async () => {
@@ -223,7 +223,7 @@ describe("单元格写入走协同", () => {
 
     expect(page(queryClient).items[0]?.data.title).toBe("别人改的");
     expect(page(queryClient).items[0]?.version).toBe(7);
-    expect(result.current.write.mode).toBe("realtime");
+    expect(result.current.collab.writeMode).toBe("realtime");
   });
 
   it("自己的写入覆盖了他人同时提交的值时给出提示", async () => {

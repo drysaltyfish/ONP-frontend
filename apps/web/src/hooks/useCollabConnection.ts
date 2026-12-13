@@ -20,13 +20,14 @@ const NOOP_EFFECT_UNSUBSCRIBE = (): void => {};
 const idleSubscribe = (): (() => void) => NOOP_UNSUBSCRIBE;
 const idleGetSnapshot = (): CollabConnectionSnapshot => IDLE_COLLAB_SNAPSHOT;
 const noopSubscribeEffects = (): (() => void) => NOOP_EFFECT_UNSUBSCRIBE;
-const noopResume = (): void => {};
 
 export interface CollabConnectionState extends CollabConnectionSnapshot {
-  bridge: CollabConnectionStore["bridge"];
+  /** 写入端口：通道只拿这五个方法，不拿整个桥。 */
+  writer: CollabConnectionStore["writer"];
+  /** 光标与在线状态端口。 */
+  presence: CollabConnectionStore["presence"];
   /** 订阅桥翻译出的本地影响；换表或卸载时自动退订。 */
   subscribe: (listener: (effect: BridgeEffect) => void) => () => void;
-  resume: () => void;
 }
 
 export type { CollabConnectionOptions };
@@ -59,8 +60,8 @@ export function useCollabConnection(
 
   return {
     ...snapshot,
-    bridge: store?.bridge ?? null,
+    writer: store?.writer ?? null,
+    presence: store?.presence ?? null,
     subscribe: store?.subscribeEffects ?? noopSubscribeEffects,
-    resume: store?.resume ?? noopResume,
   };
 }
