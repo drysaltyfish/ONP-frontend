@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RecordsPage } from "@/features/records/RecordsPage";
 
+/** 表格取数的服务端降级说明：按用例改写，验证四类视图共用的 warnings 通道（票 m2-frontend-17）。 */
+const feed = vi.hoisted(() => ({ warnings: [] as string[] }));
+
 // 记录页的视图接线：字段与记录来自 hooks，视图列表换成可切换的替身，
 // 断言的是「config 决定列与行高」以及「切换视图重挂网格」（票 m2-frontend-06）。
 vi.mock("@/hooks/useFields", () => ({
@@ -22,6 +25,7 @@ vi.mock("@/hooks/useRecords", () => ({
   useRecords: () => ({
     records: [{ id: "rec-1", values: { name: "项目一", budget: "100" } }],
     total: 1,
+    warnings: feed.warnings,
     hasNext: false,
     loading: false,
     error: null,
@@ -217,5 +221,17 @@ describe("记录页按视图配置渲染", () => {
       switchTo("v1");
     });
     expect(screen.getByRole("grid")).toBeInTheDocument();
+  });
+
+  it("表格视图把服务端 warnings 呈现为独立的 status 提示，不混进错误态", () => {
+    feed.warnings = ["视图引用的字段已删除，相关配置已忽略"];
+    renderPage();
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("视图配置已降级");
+    expect(status).toHaveTextContent("视图引用的字段已删除，相关配置已忽略");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    feed.warnings = [];
   });
 });

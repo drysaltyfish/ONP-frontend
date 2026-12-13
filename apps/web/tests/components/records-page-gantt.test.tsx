@@ -10,6 +10,7 @@ import { RecordsPage } from "@/features/records/RecordsPage";
  */
 const feed = vi.hoisted(() => ({
   config: { start_field: "start", end_field: "end" } as Record<string, unknown>,
+  warnings: [] as string[],
 }));
 
 vi.mock("@/hooks/useFields", () => ({
@@ -51,6 +52,7 @@ vi.mock("@/hooks/useRecordsPages", () => ({
     ],
     total: 2,
     groupsTruncated: false,
+    warnings: feed.warnings,
     hasNext: true,
     loading: false,
     pending: false,
@@ -163,5 +165,17 @@ describe("记录页接上甘特视图", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { name: "甘特视图未配置起止日期字段" })).toBeInTheDocument();
+  });
+
+  it("甘特呈现服务端 warnings：独立的 status 提示，时间轴照常渲染", () => {
+    feed.config = { start_field: "start", end_field: "end" };
+    feed.warnings = ["视图引用的字段已删除，相关配置已忽略"];
+    renderPage();
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("视图配置已降级");
+    expect(screen.getByRole("button", { name: "周" })).toBeInTheDocument();
+
+    feed.warnings = [];
   });
 });

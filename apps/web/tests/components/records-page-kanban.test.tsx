@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RecordsPage } from "@/features/records/RecordsPage";
 
+/** 服务端视图降级说明：按用例改写，验证四类视图共用的 warnings 通道（票 m2-frontend-17）。 */
+const viewWarnings = vi.hoisted(() => ({ items: [] as string[] }));
+
 /**
  * 记录页对看板的渲染分派（票 m2-frontend-13）：页面只做编排，
  * 把当前视图的 config、表级字段与分页结果交给看板，自己不再写第二套分列逻辑。
@@ -52,6 +55,7 @@ vi.mock("@/hooks/useRecordsPages", () => ({
     ],
     total: 4,
     groupsTruncated: false,
+    warnings: viewWarnings.items,
     hasNext: true,
     loading: false,
     pending: false,
@@ -154,5 +158,15 @@ describe("记录页接上看板视图", () => {
     expect(screen.getByRole("combobox", { name: "视图" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "加载更多（待开始）" }));
     expect(nextPage).toHaveBeenCalledTimes(1);
+  });
+  it("看板呈现服务端 warnings：独立的 status 提示，记录照常渲染", () => {
+    viewWarnings.items = ["视图引用的字段已删除，相关配置已忽略"];
+    renderPage();
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("视图配置已降级");
+    expect(screen.getByRole("region", { name: "待开始" })).toBeInTheDocument();
+
+    viewWarnings.items = [];
   });
 });

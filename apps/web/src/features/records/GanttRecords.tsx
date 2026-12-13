@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { GanttConfig } from "@/features/records/gantt";
 import { GanttView } from "@/features/records/GanttView";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
+import { ViewWarnings } from "@/features/records/ViewWarnings";
 import { toViewModel } from "@/grid/adapters/dto";
 import { useRecordsPages } from "@/hooks/useRecordsPages";
 import type { Field } from "@/lib/contract";
@@ -56,6 +57,7 @@ export function GanttRecords({
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
       <ViewBar {...views} />
+      <ViewWarnings warnings={gantt.warnings} />
       <GanttView
         fields={model.fields}
         records={model.records}

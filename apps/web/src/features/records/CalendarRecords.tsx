@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { CalendarConfig } from "@/features/records/calendar";
 import { CalendarView } from "@/features/records/CalendarView";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
+import { ViewWarnings } from "@/features/records/ViewWarnings";
 import { toViewModel } from "@/grid/adapters/dto";
 import { useRecordsPages } from "@/hooks/useRecordsPages";
 import type { Field } from "@/lib/contract";
@@ -55,6 +56,7 @@ export function CalendarRecords({
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
       <ViewBar {...views} />
+      <ViewWarnings warnings={calendar.warnings} />
       <CalendarView
         fields={model.fields}
         records={model.records}

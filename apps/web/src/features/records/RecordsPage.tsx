@@ -18,6 +18,7 @@ import { KanbanRecords } from "@/features/records/KanbanRecords";
 import { RecordsView } from "@/features/records/RecordsView";
 import type { FilterSortBarProps } from "@/features/records/FilterSortBar";
 import { useColumnWrite } from "@/features/records/useColumnWrite";
+import { ViewWarnings } from "@/features/records/ViewWarnings";
 import { implementedViewTypes, viewTypeOf } from "@/features/records/viewTypes";
 import type { ViewBarProps } from "@/features/records/ViewBar";
 import { useGridAreaHeight } from "@/features/records/useGridAreaHeight";
@@ -475,6 +476,7 @@ export function RecordsPage() {
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-4 px-4 py-4">
+      <ViewWarnings warnings={records.warnings} />
       <RecordsView
         // 换表换视图换网格的 key：本地宽度覆盖与选区随网格归零（Grid 不带表标识）。
         gridKey={gridKey}

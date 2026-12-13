@@ -17,11 +17,13 @@ import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
 import type { RecordRow } from "@/lib/contract";
 import { queryKeys, type RecordsPosition } from "@/lib/queryKeys";
+import { viewWarningText } from "@/lib/viewWarnings";
 
 type RecordsResponse =
   paths["/views/{view_id}/records"]["get"]["responses"][200]["content"]["application/json"];
 
 const FIRST_PAGE: RecordsPosition = { kind: "offset", offset: 0 };
+const NO_WARNINGS: NonNullable<RecordsResponse["warnings"]> = [];
 
 export interface RecordsPagesOptions {
   /** 当前视图：分组视图的取数入口；看板没有「表格入口」这一种形态。 */
@@ -38,6 +40,8 @@ export interface RecordsPagesState {
   total: number | undefined;
   /** 服务端分组摘要被截断：只用于降级提示，计数仍从 records 分桶。 */
   groupsTruncated: boolean;
+  /** 视图配置降级的可读说明（已翻译）；与错误是两条通道，没有降级时为空。 */
+  warnings: string[];
   hasNext: boolean;
   /** 首页加载中：界面给骨架而不是空态。 */
   loading: boolean;
@@ -87,6 +91,11 @@ export function useRecordsPages(tableId: string, options: RecordsPagesOptions): 
   const first = queries[0];
   const lastPosition = positions[positions.length - 1];
   const total = first?.data?.total;
+  // 降级说明按 code 翻成中文（与 useRecords 同一条投影）：首页的 warnings 代表这批页的配置状态。
+  const warnings = useMemo(
+    () => (first?.data?.warnings ?? NO_WARNINGS).map((warning) => viewWarningText(warning.code)),
+    [first?.data?.warnings],
+  );
   const hasNext =
     enabled &&
     lastPosition?.kind === "offset" &&
@@ -122,6 +131,7 @@ export function useRecordsPages(tableId: string, options: RecordsPagesOptions): 
     records: queries.flatMap((query) => query.data?.items ?? []),
     total,
     groupsTruncated: first?.data?.groups_truncated === true,
+    warnings,
     hasNext,
     loading,
     pending,

@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { Notice } from "@/components/common/Notice";
 import { Skeleton } from "@/components/common/Skeleton";
 import type { GroupNode } from "@/features/records/grouping";
+import { ViewWarnings } from "@/features/records/ViewWarnings";
 import { clampColumnWidth, DEFAULT_COLUMN_WIDTH } from "@/grid/columns";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
@@ -249,11 +250,7 @@ export function GroupedView({
     <div className="flex min-h-0 w-full flex-1 flex-col gap-2">
       {/* 常驻说明：分组视图本期只读，编辑能力留在未分组视图（票面「只读边界」）。 */}
       <Notice tone="info" title="分组视图只读，编辑请切回未分组视图" />
-      {warnings.length === 0 ? null : (
-        <Notice tone="info" title="视图配置已降级">
-          {warnings.join("；")}
-        </Notice>
-      )}
+      <ViewWarnings warnings={warnings} />
       {groupsTruncated ? <Notice tone="info" title="分组摘要已截断，仅展示前 1000 组" /> : null}
       {body}
     </div>
