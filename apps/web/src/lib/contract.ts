@@ -33,3 +33,10 @@ export type FieldPatchRequest =
  */
 export type ViewCreateRequest =
   paths["/tables/{table_id}/views"]["post"]["requestBody"]["content"]["application/json"];
+/**
+ * 聚合响应的一条桶（票 m2-frontend-16）：key 是分组键、metrics 是指标键（`count` / `<fn>:<字段>`）。
+ * 生成契约把两者都写成开放对象，这里只做投影，不手写字段。
+ */
+export type AggregateBucket = NonNullable<
+  paths["/tables/{table_id}/records:aggregate"]["post"]["responses"][200]["content"]["application/json"]["buckets"]
+>[number];
