@@ -10,7 +10,7 @@ import type { paths } from "@onp/api-types";
 
 import { useTransport } from "@/hooks/transport";
 import { asApiError, type ApiError } from "@/lib/api";
-import type { AggregateBucket } from "@/lib/contract";
+import type { AggregateBucket, Filter } from "@/lib/contract";
 import { queryKeys } from "@/lib/queryKeys";
 
 type AggregateResponse =
@@ -21,6 +21,8 @@ export interface AggregateOptions {
   groupBy: readonly string[];
   /** 求和字段；null 表示用户没选汇总，不发请求。 */
   field: string | null;
+  /** 视图筛选：小计必须与组头条数同一口径（票 16 收口）。 */
+  filter?: Filter;
   /** 前置数据未到位时先不发（例如字段列表还在加载）。 */
   enabled?: boolean;
 }
@@ -37,20 +39,22 @@ const NO_BUCKETS: AggregateBucket[] = [];
 
 export function useAggregate(tableId: string, options: AggregateOptions): AggregateState {
   const transport = useTransport();
-  const { groupBy, field } = options;
+  const { groupBy, field, filter } = options;
   const ready = (options.enabled ?? true) && field !== null && groupBy.length > 0;
+  const filterKey = filter === undefined ? "" : JSON.stringify(filter);
 
   const query = useQuery({
     queryKey:
       field === null
         ? (["records", tableId, "aggregate", "none"] as const)
-        : queryKeys.aggregate(tableId, groupBy, field),
+        : queryKeys.aggregate(tableId, groupBy, field, filterKey),
     queryFn: () =>
       transport<AggregateResponse>(
         "/tables/" + encodeURIComponent(tableId) + "/records:aggregate",
         {
           method: "POST",
           body: JSON.stringify({
+            ...(filter === undefined ? {} : { filter }),
             group_by: [...groupBy],
             metrics: [{ fn: "sum", field }],
           }),
