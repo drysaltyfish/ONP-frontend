@@ -2,12 +2,12 @@
  * 协同帧落到记录缓存（票 m2-frontend-19）。
  *
  * 记录页的所有分页都在 `records` 前缀下；协同的单元格确认与远端写入只改命中的那几条，
- * 不重取整页——否则每个字符的确认都会换来一次网络请求。分组聚合另走失效，因为求和会变。
+ * 不重取整页——否则每次提交的确认都会换来一次网络请求。分组聚合另走失效，因为求和会变。
  */
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { RecordRow } from "@/lib/contract";
-import { queryKeys } from "@/lib/queryKeys";
+import { isAggregateQueryKey, queryKeys } from "@/lib/queryKeys";
 
 /** 记录分页响应的最小形状：items 是唯一必须的，其余字段原样保留。 */
 interface CachedRecordsPage {
@@ -25,7 +25,7 @@ function updatePages(
     {
       queryKey: queryKeys.records(tableId),
       // 聚合缓存与记录分页同前缀，但没有 items；它由 invalidateAggregate 单独刷新。
-      predicate: (query) => query.queryKey[2] !== "aggregate",
+      predicate: (query) => !isAggregateQueryKey(query.queryKey),
     },
     (previous) => {
       if (previous === undefined || !Array.isArray(previous.items)) return previous;
@@ -75,7 +75,7 @@ export function applyCellToPages(
   // 乐观写入先不失效（提交还没确认），服务端值落地时再算一次。
   if (invalidateAggregate) {
     void queryClient.invalidateQueries({
-      queryKey: [...queryKeys.records(tableId), "aggregate"],
+      queryKey: queryKeys.aggregatePrefix(tableId),
     });
   }
 }
@@ -88,6 +88,6 @@ export function removeRecordFromPages(
 ): void {
   updatePages(queryClient, tableId, (row) => (row.id === recordId ? null : row));
   void queryClient.invalidateQueries({
-    queryKey: [...queryKeys.records(tableId), "aggregate"],
+    queryKey: queryKeys.aggregatePrefix(tableId),
   });
 }
