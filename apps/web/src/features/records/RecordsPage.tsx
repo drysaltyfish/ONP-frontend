@@ -67,8 +67,13 @@ export function RecordsPage() {
   const { tableId = "" } = useParams();
   const narrow = useNarrowScreen();
   const fields = useFields(tableId);
+  // 协同连接只在这里建一次；视图同步、写入、在线状态与光标都复用它。
+  const collab = useCollabConnection(tableId);
   // 默认入口：表格优先；列表里没有表格视图时回落到已实现渲染器的类型（票 m2-frontend-17）。
-  const views = useViews(tableId, { implementedTypes: implementedViewTypes() });
+  const views = useViews(tableId, {
+    implementedTypes: implementedViewTypes(),
+    collab,
+  });
   // 写配置的回调在 hook 里是稳定引用，单独取出后 useCallback 的依赖才不会被整个 views 对象带走。
   const { updateViewConfig } = views;
   const currentViewId = views.current?.id ?? null;
@@ -107,8 +112,6 @@ export function RecordsPage() {
     enabled: !views.loading && viewRenderer === null && !groupedView && !viewUnsupported,
     configRevision: queryShape,
   });
-  // 协同连接只在这里建一次；写入、在线状态与视图同步都复用它。
-  const collab = useCollabConnection(tableId);
   const write = useCollabCellWrite(tableId, collab);
   const presence = useCollabPresence(collab);
   const cursorUsers = useCallback(
