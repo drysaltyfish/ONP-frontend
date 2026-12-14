@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { FieldPanel, type FieldDeleteOutcome } from "@/features/workspace/FieldPanel";
-import type { FieldDraft, FieldErrorCopy } from "@/features/workspace/fieldRules";
+import type { FieldDraft, FieldErrorCopy } from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 
 function field(overrides: Partial<Field> & { id: string }): Field {

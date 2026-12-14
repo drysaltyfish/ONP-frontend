@@ -18,7 +18,7 @@ import {
   type FieldDraft,
   type FieldErrorCopy,
   type FieldTypeName,
-} from "@/features/workspace/fieldRules";
+} from "@/lib/fieldRules";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { Field } from "@/lib/contract";
 

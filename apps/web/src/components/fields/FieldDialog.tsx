@@ -1,7 +1,7 @@
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FieldForm } from "@/features/workspace/FieldForm";
-import type { FieldDraft, FieldErrorCopy } from "@/features/workspace/fieldRules";
+import { FieldForm } from "@/components/fields/FieldForm";
+import type { FieldDraft, FieldErrorCopy } from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 
 export interface FieldDialogProps {

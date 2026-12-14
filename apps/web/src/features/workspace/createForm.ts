@@ -6,7 +6,7 @@ import {
   CREATABLE_FIELD_TYPE_NAMES,
   FIELD_TYPE_LABELS,
   type CreatableFieldTypeName,
-} from "@/features/workspace/fieldRules";
+} from "@/lib/fieldRules";
 import type { ApiError } from "@/lib/api";
 import { describeApiError, type ErrorCopy, type ErrorCopyBuilder } from "@/lib/errorCopy";
 import { MAX_NAME_LENGTH } from "@/lib/limits";

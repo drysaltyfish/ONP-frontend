@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { FieldDialog } from "@/features/workspace/FieldDialog";
-import type { FieldDraft, FieldErrorCopy } from "@/features/workspace/fieldRules";
+import { FieldDialog } from "@/components/fields/FieldDialog";
+import type { FieldDraft, FieldErrorCopy } from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 
 function field(overrides: Partial<Field> & { id: string }): Field {

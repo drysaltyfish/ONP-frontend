@@ -7,13 +7,13 @@ import { Notice } from "@/components/common/Notice";
 import { Skeleton } from "@/components/common/Skeleton";
 import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FieldForm } from "@/features/workspace/FieldForm";
+import { FieldForm } from "@/components/fields/FieldForm";
 import {
   FIELD_TYPE_LABELS,
   isSystemField,
   type FieldDraft,
   type FieldErrorCopy,
-} from "@/features/workspace/fieldRules";
+} from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 
 /** 删除字段后视图的降级提示：来自 GET /views/{id} 的 warnings，由数据层取回。 */

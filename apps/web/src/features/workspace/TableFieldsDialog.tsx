@@ -8,7 +8,7 @@ import {
   moveFieldIds,
   type FieldDraft,
   type FieldErrorCopy,
-} from "@/features/workspace/fieldRules";
+} from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 
 export interface TableFieldsDialogProps {

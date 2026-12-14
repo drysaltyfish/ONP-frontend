@@ -1,7 +1,7 @@
 // 只读状态行要能被键盘聚焦：带延迟的 tooltip 是这条状态的唯一展开说明，
 // 而 `role=status`（`<output>`）本身不是可交互元素，规则表里没有「可聚焦的状态活区」这一档。
 // oxlint-disable jsx-a11y/no-noninteractive-tabindex
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, Columns3Icon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AppButton } from "@/components/common/AppButton";
@@ -23,6 +23,8 @@ export interface RecordsToolbarProps {
   onNextPage: () => void;
   /** 新建记录的主操作（票 m2-frontend-04）：空表的入口在空态里，非空表才给工具栏入口。 */
   onCreateRecord?: () => void;
+  /** 新建字段（ui-improve-10）：记录页就地加字段，不必退回表列表页的字段管理。 */
+  onCreateField?: () => void;
   /** 整表已降级只读时禁用新建入口；按钮状态只是提示，服务端仍是边界。 */
   createDisabled?: boolean;
   /** 工具栏左侧的额外入口（记录页放视图切换与筛选排序）：工具栏只管位置，不解释它的语义。 */
@@ -63,6 +65,7 @@ export function RecordsToolbar({
   hasNext,
   onNextPage,
   onCreateRecord,
+  onCreateField,
   createDisabled = false,
   leading = null,
 }: RecordsToolbarProps) {
@@ -75,6 +78,12 @@ export function RecordsToolbar({
         aria-label="记录工具栏"
         className="ml-auto flex flex-wrap items-center gap-2"
       >
+        {onCreateField === undefined ? null : (
+          <AppButton variant="ghost" size="sm" onClick={onCreateField}>
+            <Columns3Icon aria-hidden="true" />
+            新建字段
+          </AppButton>
+        )}
         {onCreateRecord === undefined ? null : (
           <AppButton size="sm" disabled={createDisabled} onClick={onCreateRecord}>
             <PlusIcon aria-hidden="true" />

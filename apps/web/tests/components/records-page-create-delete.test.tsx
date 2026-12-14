@@ -262,3 +262,49 @@ describe("记录页删除记录", () => {
     expect(screen.getByText("没有记录")).toBeInTheDocument();
   });
 });
+
+// 记录页就地新建字段（ui-improve-10）：与字段管理面板共用同一份表单与请求体。
+const fieldWrites = vi.hoisted(() => ({ calls: [] as Array<Record<string, unknown>> }));
+vi.mock("@/hooks/useFieldMutations", () => ({
+  useFieldMutations: () => ({
+    createField: async (input: Record<string, unknown>) => {
+      fieldWrites.calls.push(input);
+      return { ok: true, field: { id: "f-new", name: String(input.name) } };
+    },
+    updateField: async () => ({ ok: false, error: new Error("unused") }),
+    deleteField: async () => ({ ok: false, error: new Error("unused") }),
+    restoreField: async () => ({ ok: false, error: new Error("unused") }),
+    reorderFields: async () => ({ ok: false, error: new Error("unused") }),
+    mutating: false,
+  }),
+}));
+
+describe("记录页新建字段", () => {
+  it("就地建一个单选字段：类型与选项都进请求体", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "新建字段" }));
+    const dialog = await screen.findByRole("dialog");
+
+    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "阶段" } });
+    fireEvent.change(within(dialog).getByLabelText("类型"), {
+      target: { value: "single_select" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "添加选项" }));
+    fireEvent.change(within(dialog).getAllByLabelText("选项名")[0]!, {
+      target: { value: "待开始" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    await waitFor(() => {
+      expect(fieldWrites.calls).toHaveLength(1);
+    });
+    expect(fieldWrites.calls[0]).toEqual({
+      name: "阶段",
+      type: "single_select",
+      required: false,
+      unique: false,
+      options: [{ name: "待开始" }],
+    });
+  });
+});
