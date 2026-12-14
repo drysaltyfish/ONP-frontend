@@ -212,6 +212,7 @@ describe("协同桥的黄金样例", () => {
         kind: "view",
         viewId: VIEW_ID,
         version: 7,
+        actorId: ACTOR_ID,
         config: {
           row_height: "tall",
           fields: [{ field: FIELD_ID, hidden: false }],
@@ -223,7 +224,9 @@ describe("协同桥的黄金样例", () => {
     expect(bridge.viewState(VIEW_ID)).toMatchObject({ version: 7 });
 
     expect(step(second!)).toMatchObject([{ kind: "view", version: 8 }]);
-    expect(step(deletion!)).toEqual([{ kind: "view", viewId: VIEW_ID, version: 8, config: null }]);
+    expect(step(deletion!)).toEqual([
+      { kind: "view", viewId: VIEW_ID, version: 8, config: null, actorId: ACTOR_ID },
+    ]);
     expect(bridge.viewState(VIEW_ID)).toEqual({ version: 8, config: null });
     // 视图帧不占表序号。
     expect(bridge.session.lastSeq).toBe(12);

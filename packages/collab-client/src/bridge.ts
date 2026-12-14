@@ -116,7 +116,17 @@ export type BridgeEffect =
       currentValue: unknown;
     }
   | { kind: "error"; code: string; message: string; opId?: string }
-  | { kind: "view"; viewId: string; version: number; config: Record<string, unknown> | null }
+  /**
+   * 视图帧的 actor_id 原样带出来：写配置的客户端也会收到自己的回显，
+   * 调用方靠它区分「别人改的」与「自己刚发的」（票 ui-improve 体验修复）。
+   */
+  | {
+      kind: "view";
+      viewId: string;
+      version: number;
+      config: Record<string, unknown> | null;
+      actorId: string;
+    }
   /** 版本回退：配置被丢弃，调用方据此拉一次视图快照对齐（协议文档「补齐语义：快照一致」）。 */
   | { kind: "view-stale"; viewId: string; version: number; localVersion: number }
   | { kind: "presence"; users: { userId: string; state: "active" | "away" }[]; at: string }
@@ -458,7 +468,13 @@ export class CollabBridge {
     this.viewVersions.set(frame.view_id, frame.version);
     if (frame.type === "view_deleted") {
       this.viewConfigs.set(frame.view_id, null);
-      this.emit({ kind: "view", viewId: frame.view_id, version: frame.version, config: null });
+      this.emit({
+        kind: "view",
+        viewId: frame.view_id,
+        version: frame.version,
+        config: null,
+        actorId: frame.actor_id,
+      });
       return;
     }
     this.viewConfigs.set(frame.view_id, frame.config);
@@ -467,6 +483,7 @@ export class CollabBridge {
       viewId: frame.view_id,
       version: frame.version,
       config: frame.config,
+      actorId: frame.actor_id,
     });
   }
 

@@ -235,7 +235,13 @@ export function useViews(tableId: string, options: ViewsOptions = {}): ViewsStat
       });
       // 筛选、排序、分组、显隐都可能变：当前页按视图取数的结果必须重取。
       void invalidateRecords(queryClient, tableId);
-      if (writingView.current === effect.viewId) {
+      // 自己的回显不提示：服务端把 view_op 也广播给写入者本人，靠帧上的 actor_id
+      // 与当前登录用户比。身份取 /auth/me 的缓存（外壳启动时已取），
+      // 读不到身份时保持旧行为——宁可多提示一次，也不静默吞掉别人的改动。
+      const selfId =
+        queryClient.getQueryData<{ user?: { id?: string } }>(queryKeys.identity)?.user?.id ?? null;
+      const ownEcho = selfId !== null && effect.actorId === selfId;
+      if (writingView.current === effect.viewId && !ownEcho) {
         setConfigConflict("他人已更新该视图，已采用最新配置");
       }
     });
