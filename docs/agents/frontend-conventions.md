@@ -57,6 +57,10 @@ L2 别名（引入组件底座时新增，取舍见 [ADR-0009](../adr/0009-ui-co
 
 圆角按上游刻度展开：`lg` 等于基准、`md` 为基准 × 0.8；基准取 0.625rem，使现有 `rounded-md` 仍是 0.5rem。按钮的 6px 圆角不靠改基准（生成件的圆角刻度由契约用例钉住），而是 `components/common/AppButton.tsx` 在生成件外面统一收一次（约定第 10 条：不手改 `components/ui/**`）。字体走 `--app-font-sans`（含 `Noto Sans SC` 回退）并映射为 `font-sans`。
 
+弹层圆角 12px 也落在刻度上：`xl` 从上游的 ×1.4 压到 ×1.2，生成件的弹层直接用 `rounded-xl` 就吃到这一档；卡片用 `md`（8px），控件用 `sm`（6px）。不在包装层另起一个自定义圆角类——它与圆角工具类不在同一组，`cn` 合并时不会消解，谁生效取决于 CSS 生成顺序。
+
+暗色只重指一遍 L2 语义名，取值全部来自同一份 L1：`gray-750/800/850/950`、`blue-400/950`、`red-400/950` 是暗侧刻度，只被 `.dark` 引用，亮色的 L2 不碰它们。
+
 语义变量块**只允许**出现在 `tokens.css`：`styles/index.css` 里出现 `:root` 变量块视为违规，因为生成工具的默认写法会覆盖主题。
 
 强制机制（已强制）：`scripts/check-design-tokens.mjs`，并入 `pnpm lint`。

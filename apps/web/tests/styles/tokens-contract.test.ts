@@ -41,6 +41,8 @@ describe("tokens.css 的契约名", () => {
     }
     expect(CSS).toMatch(/--radius:\s*0\.625rem/);
     expect(CSS).toMatch(/--radius-md:\s*calc\(var\(--radius\) \* 0\.8\)/);
+    // 弹层圆角按规格收到 12px：xl 从上游的 ×1.4 压到 ×1.2（票 ui-improve 评审收口）。
+    expect(CSS).toMatch(/--radius-xl:\s*calc\(var\(--radius\) \* 1\.2\)/);
   });
 
   it("字体栈有中文回退，并被映射成 font-sans", () => {

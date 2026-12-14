@@ -17,15 +17,25 @@
   --gray-150: #f2f3f5;
   --gray-200: #eff0f1;
   --gray-300: #dee0e3;
+  --gray-400: #a9aeb8;
   --gray-500: #8f959e;
   --gray-600: #646a73;
+  /* 暗侧刻度：只被 .dark 的语义名引用，亮色的 L2 不碰它们。 */
+  --gray-750: #373c44;
+  --gray-800: #2e3238;
+  --gray-850: #262a30;
   --gray-900: #1f2329;
+  --gray-950: #14161a;
   /* L1 原语：飞书蓝与危险红，各带一个浅底给选中与提示条用。 */
+  --blue-400: #4c88ff;
   --blue-50: #ebf2ff;
   --blue-500: #3370ff;
   --blue-600: #245bdb;
+  --blue-950: #1d2b4d;
+  --red-400: #f76560;
   --red-50: #ffeceb;
   --red-500: #f54a45;
+  --red-950: #3a2224;
 
   /* 页面底色与面板分开：页面灰、面板白，卡片才浮得起来（飞书工作台的层级方式）。 */
   --page: var(--gray-100);
@@ -103,27 +113,27 @@
 }
 
 .dark {
-  /* 暗色沿用同一套灰阶的语义位置：页面最暗、面板略亮，边框比亮色更弱。 */
-  --page: #14161a;
-  --surface: #1f2329;
-  --surface-muted: #262a30;
-  --panel: #1f2329;
-  --foreground: #f5f6f7;
-  --muted-foreground: #a9aeb8;
-  --tertiary-foreground: #8f959e;
-  --border: #373c44;
-  --border-subtle: #2e3238;
-  --primary: #4c88ff;
-  --primary-hover: #3370ff;
-  --primary-foreground: #14161a;
-  --primary-soft: #1d2b4d;
-  --accent: #2e3238;
-  --accent-foreground: #f5f6f7;
-  --destructive: #f76560;
-  --destructive-hover: #f54a45;
-  --destructive-foreground: #14161a;
-  --destructive-soft: #3a2224;
-  --ring: #4c88ff;
+  /* 暗色只重指一遍语义名，取值仍来自 L1：页面最暗、面板略亮，边框比亮色更弱。 */
+  --page: var(--gray-950);
+  --surface: var(--gray-900);
+  --surface-muted: var(--gray-850);
+  --panel: var(--gray-900);
+  --foreground: var(--gray-100);
+  --muted-foreground: var(--gray-400);
+  --tertiary-foreground: var(--gray-500);
+  --border: var(--gray-750);
+  --border-subtle: var(--gray-800);
+  --primary: var(--blue-400);
+  --primary-hover: var(--blue-500);
+  --primary-foreground: var(--gray-950);
+  --primary-soft: var(--blue-950);
+  --accent: var(--gray-800);
+  --accent-foreground: var(--gray-100);
+  --destructive: var(--red-400);
+  --destructive-hover: var(--red-500);
+  --destructive-foreground: var(--gray-950);
+  --destructive-soft: var(--red-950);
+  --ring: var(--blue-400);
 
   /* 别名与亮色共用一处定义：它们指向的值在暗色里已经换过。 */
   --background: var(--surface);
@@ -178,7 +188,10 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  /* 弹层圆角按规格收到 12px：xl 从上游的 ×1.4 压到 ×1.2。生成件的弹层直接用 rounded-xl，
+   * 在这里改刻度比在包装层叠一个自定义类可靠——后者与圆角工具类不在同一组，合并不会消解。
+   * 卡片用 md（8px），控件用 sm（6px）。 */
+  --radius-xl: calc(var(--radius) * 1.2);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
