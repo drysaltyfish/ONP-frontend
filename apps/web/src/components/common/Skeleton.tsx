@@ -27,7 +27,8 @@ export function Skeleton({
   return (
     <output aria-busy="true" className="flex flex-col gap-2">
       <span className="sr-only">加载中</span>
-      {/* 占位块整行一块、彼此不贴边：与真实行高对齐，载入完成时不会跳一下。 */}
+      {/* 表格的表头按列切块（列宽信息真实存在），数据行整行一块：
+       * 行内不再按列切分，视觉上就是一条连续的占位条。 */}
       <div aria-hidden="true" className="flex flex-col gap-1.5">
         {variant === "table" ? (
           <div className="flex gap-3">
@@ -37,14 +38,7 @@ export function Skeleton({
           </div>
         ) : null}
         {Array.from({ length: rows }, (_, rowIndex) => (
-          <div key={rowIndex} className="flex gap-3">
-            {Array.from({ length: variant === "table" ? columns : 1 }, (_, columnIndex) => (
-              <div
-                key={columnIndex}
-                className="h-8 flex-1 animate-pulse rounded-sm bg-surface-muted"
-              />
-            ))}
-          </div>
+          <div key={rowIndex} className="h-8 w-full animate-pulse rounded-sm bg-surface-muted" />
         ))}
       </div>
     </output>
