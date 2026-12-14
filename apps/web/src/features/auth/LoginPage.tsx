@@ -27,7 +27,7 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-svh w-full items-center justify-center bg-page px-4 py-10">
-      <section className="flex w-full max-w-sm flex-col gap-5 rounded-xl bg-panel p-8 shadow-card">
+      <section className="flex w-full max-w-sm flex-col gap-5 rounded-md bg-panel p-8 shadow-card">
         <div className="flex items-center gap-2">
           <span
             aria-hidden="true"
