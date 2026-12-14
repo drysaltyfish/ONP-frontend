@@ -243,8 +243,10 @@ export class CollabSocket {
     if (this.stopped) return;
     const token = this.options.getToken();
     if (token === null || token === "") {
-      // 没有令牌重试也没有意义：等界面重新登录后由调用方重新 start。
-      this.setStatus("offline");
+      // 刷新页面后 access 令牌还没回到内存（docs/adr/0004：access 只驻内存、refresh 进
+      // sessionStorage）。先拿 refresh 换一次再连：REST 层自己续期成功也不会回来叫这个 socket，
+      // 不在这里补一次，界面就会一直停在「非实时」。
+      this.refreshThenConnect();
       return;
     }
     this.setStatus(this.attempt === 0 && !this.opened ? "connecting" : "reconnecting");
@@ -307,6 +309,33 @@ export class CollabSocket {
       this.setStatus("reconnecting");
       this.scheduleReconnect();
     };
+  }
+
+  /**
+   * 缺 access 令牌时的补救：先续一次再连。
+   * 与 401 的静默续期共用同一次在飞请求（lib/api 的单飞），不会并发轮换 refresh 令牌；
+   * 续不上（未登录或 refresh 失效）就停在 offline，等调用方重新 start。
+   */
+  private refreshThenConnect(): void {
+    const refresh = this.options.refreshToken;
+    if (refresh === undefined || this.refreshTried) {
+      this.setStatus("offline");
+      return;
+    }
+    this.refreshTried = true;
+    this.setStatus("connecting");
+    void refresh()
+      .then((refreshed) => {
+        if (this.stopped) return;
+        if (!refreshed) {
+          this.setStatus("offline");
+          return;
+        }
+        this.connect();
+      })
+      .catch(() => {
+        if (!this.stopped) this.setStatus("offline");
+      });
   }
 
   private scheduleReconnect(): void {
