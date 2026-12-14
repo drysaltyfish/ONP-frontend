@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
@@ -35,7 +35,7 @@ export function GroupConfigBar({ fields, group, busy, onApply }: GroupConfigProp
 
   return (
     <>
-      <Button
+      <AppButton
         variant="outline"
         size="sm"
         disabled={busy || !canGroup}
@@ -43,7 +43,7 @@ export function GroupConfigBar({ fields, group, busy, onApply }: GroupConfigProp
         onClick={() => setOpen(true)}
       >
         分组
-      </Button>
+      </AppButton>
       {/* 禁用原因常驻可见：ADR-0008 要求不依赖 hover。 */}
       {canGroup ? null : (
         <span id={reasonId} className="text-xs text-muted-foreground">
@@ -128,7 +128,7 @@ function GroupConfigDialog({ fields, group, busy, onClose, onApply }: GroupConfi
             );
           })}
           <div className="flex">
-            <Button
+            <AppButton
               type="button"
               variant="outline"
               size="sm"
@@ -139,14 +139,14 @@ function GroupConfigDialog({ fields, group, busy, onClose, onApply }: GroupConfi
               }}
             >
               添加分组
-            </Button>
+            </AppButton>
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          <AppButton type="button" variant="outline" size="sm" onClick={onClose}>
             取消
-          </Button>
-          <Button
+          </AppButton>
+          <AppButton
             type="button"
             variant="outline"
             size="sm"
@@ -154,10 +154,10 @@ function GroupConfigDialog({ fields, group, busy, onClose, onApply }: GroupConfi
             onClick={() => setDraft([])}
           >
             清除分组
-          </Button>
-          <Button type="button" size="sm" disabled={busy} onClick={() => onApply(draft)}>
+          </AppButton>
+          <AppButton type="button" size="sm" disabled={busy} onClick={() => onApply(draft)}>
             应用
-          </Button>
+          </AppButton>
         </DialogFooter>
       </AppDialogContent>
     </Dialog>

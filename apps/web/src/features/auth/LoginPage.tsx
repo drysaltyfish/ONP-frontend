@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 
 import { Notice } from "@/components/common/Notice";
 import { CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/useSession";
 
@@ -64,9 +64,9 @@ export function LoginPage() {
               className={CONTROL_CLASS}
             />
           </div>
-          <Button type="submit" disabled={loading}>
+          <AppButton type="submit" disabled={loading}>
             登录
-          </Button>
+          </AppButton>
         </form>
       </section>
     </main>

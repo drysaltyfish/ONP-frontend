@@ -3,7 +3,7 @@ import { XIcon } from "lucide-react";
 
 import { Notice } from "@/components/common/Notice";
 import { CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Label } from "@/components/ui/label";
 import {
   conversionTargets,
@@ -233,7 +233,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
                     className={CONTROL_CLASS}
                   />
                 </div>
-                <Button
+                <AppButton
                   type="button"
                   variant="ghost"
                   size="icon-sm"
@@ -241,11 +241,11 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
                   onClick={() => removeOption(index)}
                 >
                   <XIcon aria-hidden="true" />
-                </Button>
+                </AppButton>
               </fieldset>
             );
           })}
-          <Button
+          <AppButton
             type="button"
             variant="outline"
             size="sm"
@@ -253,7 +253,7 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
             onClick={addOption}
           >
             添加选项
-          </Button>
+          </AppButton>
         </div>
       ) : null}
 
@@ -264,12 +264,12 @@ export function FieldForm({ field: current, onSubmit, onCancel }: FieldFormProps
       )}
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <AppButton type="button" variant="outline" onClick={onCancel}>
           取消
-        </Button>
-        <Button type="submit" disabled={pending}>
+        </AppButton>
+        <AppButton type="submit" disabled={pending}>
           保存
-        </Button>
+        </AppButton>
       </div>
     </form>
   );

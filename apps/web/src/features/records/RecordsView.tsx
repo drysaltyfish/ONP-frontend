@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -209,9 +209,9 @@ export function RecordsView({
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={"记录操作：" + labelOf(record)}>
+          <AppButton variant="ghost" size="icon-sm" aria-label={"记录操作：" + labelOf(record)}>
             <EllipsisIcon aria-hidden="true" />
-          </Button>
+          </AppButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
@@ -286,9 +286,9 @@ export function RecordsView({
   const createFooter =
     readOnlyReason === null ? (
       <div className="flex items-center">
-        <Button variant="ghost" size="sm" onClick={createOpenEntry}>
+        <AppButton variant="ghost" size="sm" onClick={createOpenEntry}>
           新建记录
-        </Button>
+        </AppButton>
       </div>
     ) : null;
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Notice } from "@/components/common/Notice";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import {
   Dialog,
   DialogDescription,
@@ -87,12 +87,12 @@ export function DeleteRecordDialog({
         <DialogDescription>{DELETE_CONSEQUENCE}</DialogDescription>
         {error === null ? null : <Notice tone="destructive" title={error} />}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+          <AppButton type="button" variant="outline" onClick={() => handleOpenChange(false)}>
             取消
-          </Button>
-          <Button type="button" variant="destructive" disabled={pending} onClick={confirm}>
+          </AppButton>
+          <AppButton type="button" variant="destructive" disabled={pending} onClick={confirm}>
             删除
-          </Button>
+          </AppButton>
         </DialogFooter>
       </AppDialogContent>
     </Dialog>

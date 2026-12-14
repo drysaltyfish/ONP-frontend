@@ -1,5 +1,5 @@
+import { AppButton } from "@/components/common/AppButton";
 import { Notice } from "@/components/common/Notice";
-import { Button } from "@/components/ui/button";
 
 export interface ErrorStateProps {
   /** 原因来自数据层原文，展示层不重写（spec「三态与反馈」）。 */
@@ -14,9 +14,9 @@ export function ErrorState({ message, onRetry }: ErrorStateProps) {
       <Notice tone="destructive" title="加载失败">
         {message}
       </Notice>
-      <Button variant="outline" size="sm" onClick={onRetry}>
+      <AppButton variant="outline" size="sm" onClick={onRetry}>
         重试
-      </Button>
+      </AppButton>
     </div>
   );
 }

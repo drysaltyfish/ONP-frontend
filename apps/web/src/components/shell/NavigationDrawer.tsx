@@ -4,7 +4,7 @@ import { useLocation } from "react-router";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogClose, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 export interface NavigationDrawerProps {
@@ -44,10 +44,10 @@ function NavigationDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {/* 抽屉只在窄屏出现：触发器只留图标，文字留给读屏，顶栏才放得下用户区。 */}
-        <Button variant="ghost" size="icon-sm">
+        <AppButton variant="ghost" size="icon-sm">
           <MenuIcon aria-hidden="true" />
           <span className="sr-only">打开导航</span>
-        </Button>
+        </AppButton>
       </DialogTrigger>
       <AppDialogContent
         aria-describedby={undefined}
@@ -56,9 +56,9 @@ function NavigationDialog({
         <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-3">
           <DialogTitle className="text-sm font-semibold">导航</DialogTitle>
           <DialogClose asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="关闭">
+            <AppButton variant="ghost" size="icon-sm" aria-label="关闭">
               <XIcon aria-hidden="true" />
-            </Button>
+            </AppButton>
           </DialogClose>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">

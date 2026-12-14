@@ -1,6 +1,6 @@
 import { useRouteError } from "react-router";
 
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 
 /**
  * 路由级错误边界：渲染期抛错时给出可读的原因与一个确定的出口，
@@ -28,9 +28,9 @@ export function RouteError() {
         {messageOf(error)}
       </p>
       <div>
-        <Button variant="outline" onClick={() => window.location.reload()}>
+        <AppButton variant="outline" onClick={() => window.location.reload()}>
           重新加载
-        </Button>
+        </AppButton>
       </div>
     </main>
   );

@@ -3,7 +3,7 @@
 // oxlint-disable jsx-a11y/no-noninteractive-tabindex
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
@@ -75,13 +75,13 @@ export function RecordsToolbar({
         className="ml-auto flex flex-wrap items-center gap-2"
       >
         {onCreateRecord === undefined ? null : (
-          <Button size="sm" disabled={createDisabled} onClick={onCreateRecord}>
+          <AppButton size="sm" disabled={createDisabled} onClick={onCreateRecord}>
             新建记录
-          </Button>
+          </AppButton>
         )}
-        <Button variant="outline" size="sm" disabled={!hasNext} onClick={onNextPage}>
+        <AppButton variant="outline" size="sm" disabled={!hasNext} onClick={onNextPage}>
           下一页
-        </Button>
+        </AppButton>
       </div>
     </div>
   );

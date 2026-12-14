@@ -2,7 +2,7 @@ import { useState } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import {
   CALENDAR_WEEKS,
   type CalendarConfig,
@@ -101,16 +101,16 @@ export function CalendarView({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => changeMonth(-1)}>
+        <AppButton variant="outline" size="sm" onClick={() => changeMonth(-1)}>
           上个月
-        </Button>
+        </AppButton>
         <h2 aria-live="polite" className="min-w-24 text-center text-sm font-medium text-foreground">
           {month.year}年{month.month}月
         </h2>
-        <Button variant="outline" size="sm" onClick={() => changeMonth(1)}>
+        <AppButton variant="outline" size="sm" onClick={() => changeMonth(1)}>
           下个月
-        </Button>
-        <Button
+        </AppButton>
+        <AppButton
           variant="ghost"
           size="sm"
           onClick={() => {
@@ -119,7 +119,7 @@ export function CalendarView({
           }}
         >
           今天
-        </Button>
+        </AppButton>
       </div>
 
       {/* 窄屏横向滚动：列宽由表格自身撑开，不压缩格内文字。 */}
@@ -244,9 +244,9 @@ export function CalendarView({
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
         <p className="text-xs text-muted-foreground">仅显示已加载 {records.length} 条</p>
         {hasNext ? (
-          <Button variant="outline" size="sm" disabled={pending} onClick={onNextPage}>
+          <AppButton variant="outline" size="sm" disabled={pending} onClick={onNextPage}>
             加载更多
-          </Button>
+          </AppButton>
         ) : null}
       </footer>
     </div>

@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { COMPACT_CONTROL_CLASS, CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { CreateViewDialog } from "@/features/records/CreateViewDialog";
@@ -116,10 +116,10 @@ export function ViewBar({
           </select>
         </>
       )}
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => setCreateOpen(true)}>
+      <AppButton variant="outline" size="sm" disabled={busy} onClick={() => setCreateOpen(true)}>
         新建视图
-      </Button>
-      <Button
+      </AppButton>
+      <AppButton
         variant="outline"
         size="sm"
         disabled={busy || !hasCurrent}
@@ -128,11 +128,11 @@ export function ViewBar({
         }}
       >
         复制视图
-      </Button>
-      <Button variant="outline" size="sm" disabled={busy || !hasCurrent} onClick={openRename}>
+      </AppButton>
+      <AppButton variant="outline" size="sm" disabled={busy || !hasCurrent} onClick={openRename}>
         重命名
-      </Button>
-      <Button
+      </AppButton>
+      <AppButton
         variant="outline"
         size="sm"
         disabled={busy || !canDelete}
@@ -140,7 +140,7 @@ export function ViewBar({
         onClick={() => setDeleteOpen(true)}
       >
         删除
-      </Button>
+      </AppButton>
       {/* 禁用原因常驻可见：ADR-0008 要求不依赖 hover，读屏也通过 aria-describedby 拿到它。 */}
       {canDelete ? null : (
         <span id={deleteReasonId} className="text-xs text-muted-foreground">
@@ -150,9 +150,9 @@ export function ViewBar({
       {error === null ? null : (
         <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
           <span>{error}</span>
-          <Button variant="ghost" size="sm" onClick={onRetry}>
+          <AppButton variant="ghost" size="sm" onClick={onRetry}>
             重试
-          </Button>
+          </AppButton>
         </div>
       )}
 
@@ -186,17 +186,17 @@ export function ViewBar({
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button
+              <AppButton
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setRenameOpen(false)}
               >
                 取消
-              </Button>
-              <Button type="submit" size="sm" disabled={!canSubmitRename}>
+              </AppButton>
+              <AppButton type="submit" size="sm" disabled={!canSubmitRename}>
                 保存
-              </Button>
+              </AppButton>
             </div>
           </form>
         </AppDialogContent>
@@ -209,10 +209,10 @@ export function ViewBar({
             {current === null ? "" : "「" + current.name + "」将被删除，记录不受影响。"}
           </DialogDescription>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>
+            <AppButton variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>
               取消
-            </Button>
-            <Button
+            </AppButton>
+            <AppButton
               size="sm"
               disabled={busy || current === null}
               onClick={() => {
@@ -221,7 +221,7 @@ export function ViewBar({
               }}
             >
               删除视图
-            </Button>
+            </AppButton>
           </div>
         </AppDialogContent>
       </Dialog>

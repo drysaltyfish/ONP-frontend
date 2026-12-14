@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 
 import { BottomSheet } from "@/features/records/BottomSheet";
 
@@ -19,7 +19,7 @@ export function ViewConfigSheet({ children }: ViewConfigSheetProps) {
 
   return (
     <>
-      <Button
+      <AppButton
         variant="outline"
         size="sm"
         onClick={(event) => {
@@ -28,7 +28,7 @@ export function ViewConfigSheet({ children }: ViewConfigSheetProps) {
         }}
       >
         视图配置
-      </Button>
+      </AppButton>
       <BottomSheet
         open={open}
         onOpenChange={setOpen}

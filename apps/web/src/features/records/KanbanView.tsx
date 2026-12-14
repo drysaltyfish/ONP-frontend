@@ -2,7 +2,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Notice } from "@/components/common/Notice";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import {
   kanbanCardFields,
   kanbanColumns,
@@ -134,7 +134,7 @@ export function KanbanView({
                 <p className="px-1 py-4 text-center text-xs text-muted-foreground">-</p>
               ) : null}
               {hasNext ? (
-                <Button
+                <AppButton
                   variant="ghost"
                   size="sm"
                   disabled={pending}
@@ -142,7 +142,7 @@ export function KanbanView({
                   onClick={onNextPage}
                 >
                   加载更多
-                </Button>
+                </AppButton>
               ) : null}
             </section>
           ))}

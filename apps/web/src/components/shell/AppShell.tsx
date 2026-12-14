@@ -6,7 +6,7 @@ import { NavigationDrawer } from "@/components/shell/NavigationDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 
 export interface AppShellProps {
   apps: ShellNavItem[];
@@ -87,10 +87,10 @@ export function AppShell({
             </span>
             <span className={narrow ? "sr-only" : "max-w-40 truncate"}>{userName ?? "未登录"}</span>
           </span>
-          <Button variant="ghost" size={narrow ? "icon-sm" : "sm"} onClick={onLogout}>
+          <AppButton variant="ghost" size={narrow ? "icon-sm" : "sm"} onClick={onLogout}>
             <LogOutIcon aria-hidden="true" />
             <span className={narrow ? "sr-only" : undefined}>登出</span>
-          </Button>
+          </AppButton>
         </div>
       </header>
       <div className="flex min-h-0 flex-1">

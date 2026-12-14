@@ -5,7 +5,7 @@ import { useState } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { todayKey } from "@/features/records/calendar";
 import {
   GANTT_SCALES,
@@ -101,7 +101,7 @@ export function GanttView({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">刻度</span>
         {GANTT_SCALES.map((option) => (
-          <Button
+          <AppButton
             key={option}
             variant={scale === option ? "default" : "outline"}
             size="sm"
@@ -109,7 +109,7 @@ export function GanttView({
             onClick={() => setScale(option)}
           >
             {GANTT_SCALE_LABELS[option]}
-          </Button>
+          </AppButton>
         ))}
         <span className="text-xs tabular-nums text-muted-foreground">
           {layout.bars.length} / {records.length} 条可排期
@@ -222,9 +222,9 @@ export function GanttView({
           仅显示已加载 {records.length} 条{total === undefined ? null : "，共 " + total + " 条"}
         </p>
         {hasNext ? (
-          <Button variant="outline" size="sm" disabled={pending} onClick={onNextPage}>
+          <AppButton variant="outline" size="sm" disabled={pending} onClick={onNextPage}>
             加载更多
-          </Button>
+          </AppButton>
         ) : null}
       </footer>
     </div>

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 
 /**
  * 工作台与应用内两张列表页共用的展示壳：只接收数据与回调（约定第 1 条）。
@@ -76,9 +76,9 @@ export function ResourceList({
       ) : null}
       {!loading && error === null && linked.length > 0 && action !== null ? (
         <div className="flex justify-end">
-          <Button variant="outline" size="sm" onClick={action.onSelect}>
+          <AppButton variant="outline" size="sm" onClick={action.onSelect}>
             {action.label}
-          </Button>
+          </AppButton>
         </div>
       ) : null}
       {!loading && error === null && linked.length > 0 ? (
@@ -92,14 +92,14 @@ export function ResourceList({
                 {item.name ?? item.id}
               </Link>
               {itemAction === null ? null : (
-                <Button
+                <AppButton
                   variant="ghost"
                   size="xs"
                   aria-label={itemAction.label + "「" + (item.name ?? item.id) + "」"}
                   onClick={() => itemAction.onSelect(item.id)}
                 >
                   {itemAction.label}
-                </Button>
+                </AppButton>
               )}
             </li>
           ))}

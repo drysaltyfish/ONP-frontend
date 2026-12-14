@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CircleAlertIcon, InfoIcon } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 
@@ -10,21 +11,31 @@ interface NoticeProps {
   children?: ReactNode;
 }
 
+/**
+ * 提示条：两档各带一层浅底，标题与正文同一行。
+ * 信息档用主色浅底、危险档用危险浅底——底色区分后果，不只靠文字颜色（约定第 3 条：错误必须保留）。
+ */
 export function Notice({ tone = "info", title, children }: NoticeProps) {
+  const Icon = tone === "info" ? InfoIcon : CircleAlertIcon;
   return (
     <div
       role={tone === "destructive" ? "alert" : "status"}
       className={cn(
-        "rounded-md border px-3 py-2 text-sm",
+        "flex items-start gap-2 rounded-md px-3 py-2 text-sm",
         tone === "info"
-          ? "border-border bg-surface-muted text-foreground"
-          : "border-destructive text-destructive",
+          ? "bg-primary-soft text-foreground"
+          : "bg-destructive-soft text-destructive",
       )}
     >
-      <span className="font-medium">{title}</span>
-      {children === undefined ? null : (
-        <span className="ml-2 text-muted-foreground">{children}</span>
-      )}
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0">
+        <span className="font-medium">{title}</span>
+        {children === undefined ? null : (
+          <span className={cn("ml-2", tone === "info" ? "text-muted-foreground" : undefined)}>
+            {children}
+          </span>
+        )}
+      </span>
     </div>
   );
 }

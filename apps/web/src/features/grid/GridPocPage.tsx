@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { Notice } from "@/components/common/Notice";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { useFrameLatency } from "@/features/grid/useFrameLatency";
 import { useGridRecordStore } from "@/features/grid/useGridRecordStore";
 import { createMockGrid } from "@/grid/adapters/mock";
@@ -40,9 +40,9 @@ export function GridPocPage() {
         <span>
           帧延迟 p50 {p50.toFixed(1)} ms / p95 {p95.toFixed(1)} ms（样本 {samples.length}）
         </span>
-        <Button variant="outline" size="sm" onClick={reset}>
+        <AppButton variant="outline" size="sm" onClick={reset}>
           重置样本
-        </Button>
+        </AppButton>
       </div>
       <Grid
         fields={mock.fields}

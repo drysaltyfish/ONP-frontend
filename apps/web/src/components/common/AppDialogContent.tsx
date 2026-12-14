@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { XIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { DialogClose, DialogContent } from "@/components/ui/dialog";
 
 export interface AppDialogContentProps extends Omit<
@@ -18,25 +18,32 @@ export interface AppDialogContentProps extends Omit<
  * 生成件的默认关闭按钮把无障碍名称写死成英文 `Close`，放进中文界面会被读屏念成英文，
  * 而 `components/ui/**` 不手改（约定第 10 条）。于是这里统一关掉生成件的按钮、换成中文名，
  * 仓库里的弹层都从这个外壳进——将来有人直接用生成件的默认按钮，英文名会重新漏出来。
+ *
+ * 圆角与阴影也在这里收一次：弹层是唯一「离开页面」的东西，阴影只给它。
  */
 export function AppDialogContent({
   showCloseButton = false,
   children,
+  className,
   ...props
 }: AppDialogContentProps) {
   return (
-    <DialogContent {...props} showCloseButton={false}>
+    <DialogContent
+      {...props}
+      className={"rounded-xl shadow-popover " + (className ?? "")}
+      showCloseButton={false}
+    >
       {children}
       {showCloseButton ? (
         <DialogClose asChild>
-          <Button
+          <AppButton
             variant="ghost"
             size="icon-sm"
             aria-label="关闭"
             className="absolute top-2 right-2"
           >
             <XIcon aria-hidden="true" />
-          </Button>
+          </AppButton>
         </DialogClose>
       ) : null}
     </DialogContent>

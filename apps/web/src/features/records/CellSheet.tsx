@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { writeAccess } from "@/grid/access";
 import { draftTextOf, FieldValueRejected, fieldRegistry } from "@/grid/fields/registry";
 import { formatRawCell } from "@/grid/format";
@@ -187,9 +187,9 @@ export function CellSheet({
             </p>
           )}
           <div className="flex justify-end">
-            <Button type="submit" size="sm" disabled={pending}>
+            <AppButton type="submit" size="sm" disabled={pending}>
               保存
-            </Button>
+            </AppButton>
           </div>
         </form>
       ) : (
