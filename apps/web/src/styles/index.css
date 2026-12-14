@@ -9,7 +9,7 @@
 
 @layer base {
   body {
-    @apply antialiased bg-background text-foreground;
+    @apply antialiased bg-page text-foreground;
   }
   * {
     @apply border-border outline-ring/50;
