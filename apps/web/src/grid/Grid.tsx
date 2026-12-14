@@ -142,6 +142,12 @@ export interface GridProps {
    */
   rowActions?: (record: CellViewRecord) => ReactNode;
   /**
+   * 末尾追加的一行（ui-improve-14）：随内容滚动、排在最后一条记录之后，
+   * 节点是这一行的单元格（role=gridcell），行容器与「在末尾」由网格负责。
+   * 新建记录这类「表尾动作行」放在这里，而不是网格外面再钉一条。
+   */
+  trailingRow?: ReactNode;
+  /**
    * 远端光标（票 m2-frontend-21）：按 (record, field) 返回停在该格的用户 id。
    * 网格只画框、不解释颜色与身份；窄屏由调用方决定不传。
    */
@@ -173,6 +179,7 @@ export function Grid({
   describedBy,
   columnHeaderAction,
   rowActions,
+  trailingRow,
   remoteCursors,
   onCellCursor,
   onEditBegin,
@@ -610,7 +617,7 @@ export function Grid({
     <div
       ref={setScrollNode}
       role="grid"
-      aria-rowcount={records.length + 1}
+      aria-rowcount={records.length + (trailingRow === undefined ? 1 : 2)}
       aria-colcount={fields.length + (rowActions === undefined ? 0 : 1)}
       aria-label={label}
       aria-describedby={describedBy}
@@ -690,7 +697,13 @@ export function Grid({
           </div>
         )}
       </div>
-      <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: totalWidth }}>
+      <div
+        style={{
+          height: virtualizer.getTotalSize() + (trailingRow === undefined ? 0 : rowHeightPx),
+          position: "relative",
+          width: totalWidth,
+        }}
+      >
         {items.map((item) => {
           const record = records[item.index];
           if (!record) return null;
@@ -813,6 +826,16 @@ export function Grid({
             </div>
           );
         })}
+        {trailingRow === undefined ? null : (
+          <div
+            role="row"
+            aria-rowindex={records.length + 2}
+            className="absolute left-0 top-0 flex w-full h-cell transition-colors duration-fast hover:bg-row-hover"
+            style={{ transform: "translateY(" + virtualizer.getTotalSize() + "px)" }}
+          >
+            {trailingRow}
+          </div>
+        )}
       </div>
     </div>
   );

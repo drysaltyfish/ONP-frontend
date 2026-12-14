@@ -1,3 +1,5 @@
+// 表尾动作行是 ARIA grid 的一行，网格用 div 拼装（与 grid/Grid.tsx 同一取舍：虚拟行不能用 table）。
+/* oxlint-disable jsx-a11y/prefer-tag-over-role */
 import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -337,27 +339,39 @@ export function RecordsView({
             onCellCursor={onCellCursor}
             onEditBegin={onEditBegin}
             onEditEnd={onEditEnd}
+            // 表尾「+」行：随内容滚动，排在最后一条记录之后（ui-improve-14）。
+            trailingRow={
+              readOnlyReason === null ? (
+                <>
+                  <div
+                    role="gridcell"
+                    aria-colindex={1}
+                    aria-hidden="true"
+                    className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-border-subtle bg-surface"
+                    style={{ width: ROW_NUMBER_WIDTH }}
+                  >
+                    <PlusIcon className="size-4 text-tertiary-foreground" />
+                  </div>
+                  <div
+                    role="gridcell"
+                    aria-colindex={2}
+                    className="flex min-w-0 flex-1 items-center border-b border-border-subtle px-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={createOpenEntry}
+                      // Enter 由按钮自己处理：网格的键盘处理不该把它当成「激活选中格」。
+                      onKeyDown={(event) => event.stopPropagation()}
+                      className="rounded-sm text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      新建记录
+                    </button>
+                  </div>
+                </>
+              ) : undefined
+            }
           />
         </div>
-        {/* 底部「+」行（用户实测反馈）：飞书那条常驻行，点一下就能接着录。
-         * 它不是第二个按钮——没有工具栏主操作的样子，高度与数据行一致，「+」落在行号列里。 */}
-        {readOnlyReason === null ? (
-          <button
-            type="button"
-            data-density={density ?? "compact"}
-            onClick={createOpenEntry}
-            className="grid-density flex h-cell w-full shrink-0 items-center border-b border-border-subtle bg-surface text-sm text-muted-foreground transition-colors duration-fast hover:bg-row-hover hover:text-foreground"
-          >
-            <span
-              aria-hidden="true"
-              className="flex shrink-0 items-center justify-center"
-              style={{ width: ROW_NUMBER_WIDTH }}
-            >
-              <PlusIcon className="size-4" />
-            </span>
-            <span className="px-3">新建记录</span>
-          </button>
-        ) : null}
       </>
     );
   }

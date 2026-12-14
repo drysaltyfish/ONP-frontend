@@ -198,6 +198,18 @@ describe("记录页新建记录", () => {
     expect(within(dialog).getByLabelText("标题")).toHaveValue("");
   });
 
+  it("表尾「+」行在网格里、排在最后一条记录之后（随内容滚动）", () => {
+    table.reset([rowOf("rec-1", "第一条"), rowOf("rec-2", "第二条")]);
+    renderPage();
+
+    const grid = screen.getByRole("grid");
+    const rows = within(grid).getAllByRole("row");
+    const last = rows.at(-1)!;
+    expect(within(last).getByRole("button", { name: "新建记录" })).toBeInTheDocument();
+    // 表头占第 1 行，两条记录占 2、3，表尾行是第 4 行。
+    expect(last).toHaveAttribute("aria-rowindex", "4");
+  });
+
   it("主字段为空时前端先拦下：不发请求，原因挂在主字段上", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "新建记录" }));
