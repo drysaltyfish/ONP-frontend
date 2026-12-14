@@ -179,12 +179,12 @@ describe("记录页新建记录", () => {
     expect(screen.queryByText("没有记录")).toBeNull();
   });
 
-  it("非空表在工具栏与行尾各给一个入口，工具栏的入口打开表单", async () => {
+  it("非空表只在工具栏给新建入口（不再有行尾的第二个）", async () => {
     table.reset([rowOf("rec-1", "第一条")]);
     renderPage();
 
-    // 行尾入口在网格之后，工具栏入口在右侧操作区：两处不是同一个按钮。
-    expect(screen.getAllByRole("button", { name: "新建记录" })).toHaveLength(2);
+    // 一个入口就够了：工具栏那个是主操作，行尾那版重复且简陋（用户实测反馈）。
+    expect(screen.getAllByRole("button", { name: "新建记录" })).toHaveLength(1);
     fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "新建记录" }));
 
     const dialog = await screen.findByRole("dialog");

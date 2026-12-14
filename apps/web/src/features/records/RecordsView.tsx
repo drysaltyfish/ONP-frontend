@@ -301,16 +301,6 @@ export function RecordsView({
   const createOpenEntry = () => setCreateOpen(true);
   const emptyActions =
     readOnlyReason === null ? [{ label: "新建记录", onSelect: createOpenEntry }] : [];
-  // 行尾入口：滚到最后一行时也够得着「新建记录」，不必回到工具栏。
-  const createFooter =
-    readOnlyReason === null ? (
-      <div className="flex items-center">
-        <AppButton variant="ghost" size="sm" onClick={createOpenEntry}>
-          新建记录
-        </AppButton>
-      </div>
-    ) : null;
-
   let content;
   if (viewUnsupported) {
     // 未启用的类型（或别的客户端建的新类型）：只给标题与切回入口，不渲染半成品。
@@ -348,7 +338,6 @@ export function RecordsView({
             onEditEnd={onEditEnd}
           />
         </div>
-        {createFooter}
       </>
     );
   }
