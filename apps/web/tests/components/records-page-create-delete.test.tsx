@@ -210,6 +210,16 @@ describe("记录页新建记录", () => {
     expect(last).toHaveAttribute("aria-rowindex", "4");
   });
 
+  it("表尾行的加号与文字是同一个按钮：整行都可点，不是只有文字", () => {
+    table.reset([rowOf("rec-1", "第一条")]);
+    renderPage();
+
+    const last = within(screen.getByRole("grid")).getAllByRole("row").at(-1)!;
+    const button = within(last).getByRole("button", { name: "新建记录" });
+    // 加号在按钮内部：它不再是按钮旁边一块不可点的装饰。
+    expect(button.querySelector("svg")).not.toBeNull();
+  });
+
   it("主字段为空时前端先拦下：不发请求，原因挂在主字段上", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "新建记录" }));

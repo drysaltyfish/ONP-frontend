@@ -342,32 +342,29 @@ export function RecordsView({
             // 表尾「+」行：随内容滚动，排在最后一条记录之后（ui-improve-14）。
             trailingRow={
               readOnlyReason === null ? (
-                <>
-                  <div
-                    role="gridcell"
-                    aria-colindex={1}
-                    aria-hidden="true"
-                    className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-border-subtle bg-surface"
-                    style={{ width: ROW_NUMBER_WIDTH }}
+                <div
+                  role="gridcell"
+                  aria-colindex={1}
+                  className="flex min-w-0 flex-1 items-center border-b border-border-subtle"
+                >
+                  {/* 整行都是同一个按钮：加号与文字是一体的点击区，不是两个热区。 */}
+                  <button
+                    type="button"
+                    onClick={createOpenEntry}
+                    // Enter 由按钮自己处理：网格的键盘处理不该把它当成「激活选中格」。
+                    onKeyDown={(event) => event.stopPropagation()}
+                    className="flex h-full min-w-0 flex-1 items-center rounded-sm text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
                   >
-                    <PlusIcon className="size-4 text-tertiary-foreground" />
-                  </div>
-                  <div
-                    role="gridcell"
-                    aria-colindex={2}
-                    className="flex min-w-0 flex-1 items-center border-b border-border-subtle px-3"
-                  >
-                    <button
-                      type="button"
-                      onClick={createOpenEntry}
-                      // Enter 由按钮自己处理：网格的键盘处理不该把它当成「激活选中格」。
-                      onKeyDown={(event) => event.stopPropagation()}
-                      className="rounded-sm text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    <span
+                      aria-hidden="true"
+                      className="sticky left-0 z-panel flex shrink-0 items-center justify-center bg-surface group-hover/trail:bg-row-hover"
+                      style={{ width: ROW_NUMBER_WIDTH }}
                     >
-                      新建记录
-                    </button>
-                  </div>
-                </>
+                      <PlusIcon className="size-4" />
+                    </span>
+                    <span className="px-3">新建记录</span>
+                  </button>
+                </div>
               ) : undefined
             }
           />

@@ -830,7 +830,7 @@ export function Grid({
           <div
             role="row"
             aria-rowindex={records.length + 2}
-            className="absolute left-0 top-0 flex w-full h-cell transition-colors duration-fast hover:bg-row-hover"
+            className="group/trail absolute left-0 top-0 flex w-full h-cell transition-colors duration-fast hover:bg-row-hover"
             style={{ transform: "translateY(" + virtualizer.getTotalSize() + "px)" }}
           >
             {trailingRow}
