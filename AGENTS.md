@@ -43,6 +43,7 @@ single-context：`GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/domain.md`。
 - 提交钩子由 `pnpm install` 的 `prepare` 设置 `core.hooksPath=.githooks`；它只检查暂存文件，全量门禁是 `pnpm gate`。
 - 依赖自带的 agent skills 一律不批准：新增带 `skills/` 的依赖要说明为什么需要它，并在 `pnpm-workspace.yaml` 的 `permissions.<pkg>.skills: false` 显式拒绝；`pnpm skills:check`（并入 `pnpm lint`）核对每一个。技能放 `~/.dsh/skills`。
 - 批量改完先 `pnpm format`，再 `pnpm gate`；提交钩子只格式化暂存文件，不能替整棵树补格式。
+- 跨文件死代码用 `pnpm deadcode`（knip，配置在 `knip.json`）；它是收口检查，不在 `pnpm gate` 里（生成物、CLI 与 CSS 导入会误报，白名单新增要写理由）。
 
 ## 去哪找
 
@@ -64,8 +65,8 @@ single-context：`GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/domain.md`。
 关键文件：
 
 - `apps/web/src/lib/api.ts`：唯一请求入口（前缀、Bearer、401 单次刷新、错误信封）。
-- `apps/web/src/hooks/useRecords.ts` / `useCollabCellWrite.ts`：记录读取与单格写入（协同就绪走 op，否则退回 REST）。
-- `apps/web/src/hooks/useCollabConnection.ts` / `hooks/collab/store.ts`：一张表的连接生命周期、状态与背压计数。
+- `apps/web/src/hooks/useRecords.ts` / `useCellWrite.ts`：记录读取与单格写入（协同就绪走 op，否则退回 REST；结算在 `hooks/collab/cellChannel.ts`）。
+- `apps/web/src/hooks/useCollabConnection.ts` / `hooks/collab/store.ts`：一张表的连接生命周期、写入能力（`writeMode`）与窄端口；出站队列在 `hooks/collab/socket.ts`。
 - `apps/web/src/grid/access.ts`：可写性判定的唯一入口（`docs/adr/0010`）。
 - `apps/web/src/styles/tokens.css`：L1 原语与 L2 语义 token。
 - `packages/api-types/src/generated.ts` 与 `contract.lock`：契约身份，只由 `pnpm contract:sync` 改写。

@@ -15,12 +15,14 @@
     "contract:check": "node scripts/contract-check.mjs",
     "contract:coverage": "node scripts/contract-coverage.mjs",
     "review:prepare": "node scripts/review-prepare.mjs",
+    "deadcode": "knip",
     "gate": "node scripts/gate.mjs",
     "gate:full": "pnpm lint && pnpm test && pnpm build && pnpm contract:check && pnpm contract:coverage",
     "prepare": "node scripts/setup-hooks.mjs",
     "docs:check": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
+    "knip": "^5.88.1",
     "openapi-typescript": "^7.13.0"
   },
   "engines": {

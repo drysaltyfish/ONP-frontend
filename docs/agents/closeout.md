@@ -5,6 +5,7 @@
 ## 1. 代码与门禁
 
 - `pnpm gate` 全绿；失败时先看摘要，完整输出在 `.scratch/gate/`。`pnpm contract:coverage` 的覆盖率与账本一致。
+- 收口时跑 `pnpm deadcode`；`knip.json` 白名单有新增时写理由。
 - 两轴评审：先 `pnpm review:prepare <base>` 生成冻结的 diff 与提交清单，再分别派标准轴与规格轴代理（见「评审」一节）。
 - 在收口票里记下可复算的数字：测试数、覆盖率、构建产物体积与 gzip、已知人工项。
 

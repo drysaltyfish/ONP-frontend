@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "ignore": [
+    "apps/web/src/components/ui/**",
+    "apps/web/src/lib/utils.ts",
+    "packages/api-types/src/generated.ts"
+  ],
+  "ignoreDependencies": ["openapi-typescript", "shadcn", "tailwindcss", "tw-animate-css"],
+  "ignoreBinaries": ["tsc"],
+  "ignoreUnresolved": ["vite/client"],
+  "workspaces": {
+    "apps/web": {
+      "entry": ["tests/**/*.test.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"]
+    },
+    "packages/collab-client": {
+      "entry": ["tests/**/*.test.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
+    }
+  }
+}
