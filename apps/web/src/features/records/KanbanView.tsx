@@ -75,7 +75,7 @@ function KanbanCard({
   );
 
   return (
-    <li className="rounded-md bg-surface shadow-card transition-colors duration-fast hover:bg-accent">
+    <li className="rounded-md bg-surface shadow-card transition-colors duration-fast hover:bg-surface-hover">
       {onOpenRecord === undefined ? (
         <div className="flex flex-col gap-1 p-3">{body}</div>
       ) : (

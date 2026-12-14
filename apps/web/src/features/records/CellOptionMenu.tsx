@@ -123,7 +123,7 @@ export function CellOptionMenu({ field, record, anchor, onClose, onSubmit }: Cel
               disabled={pending || !access.writable}
               onClick={() => pick(option.id)}
               className={cn(
-                "flex items-center gap-2 rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-accent disabled:opacity-50",
+                "flex items-center gap-2 rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-surface-hover active:bg-surface-pressed disabled:opacity-50",
                 selected(option.id) && "bg-primary-soft text-primary",
               )}
             >
@@ -143,7 +143,7 @@ export function CellOptionMenu({ field, record, anchor, onClose, onSubmit }: Cel
               setValue(draft);
               void commit(draft);
             }}
-            className="rounded-sm px-2 py-1 text-left text-xs text-tertiary-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="rounded-sm px-2 py-1 text-left text-xs text-tertiary-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground active:bg-surface-pressed disabled:opacity-50"
           >
             清除
           </button>

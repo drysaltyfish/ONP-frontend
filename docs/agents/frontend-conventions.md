@@ -61,6 +61,8 @@ L2 别名（引入组件底座时新增，取舍见 [ADR-0009](../adr/0009-ui-co
 
 暗色只重指一遍 L2 语义名，取值全部来自同一份 L1：`gray-750/800/850/950`、`blue-400/950`、`red-400/950` 是暗侧刻度，只被 `.dark` 引用，亮色的 L2 不碰它们。
 
+按钮的交互底色单独两档：`--surface-hover` 与 `--surface-pressed` 只从 `--surface` 与 `--foreground` 派生（暗色自动翻转），消费方是 `components/common/AppButton.tsx` 对中性档的统一补丁。生成件的 hover 走 `--muted`（等于 `--surface-muted`），在同样灰的页面底上看不出变化，所以仓库自己的按钮一律走这两档，别在业务组件里各写一遍 `hover:bg-…`。
+
 语义变量块**只允许**出现在 `tokens.css`：`styles/index.css` 里出现 `:root` 变量块视为违规，因为生成工具的默认写法会覆盖主题。
 
 强制机制（已强制）：`scripts/check-design-tokens.mjs`，并入 `pnpm lint`。

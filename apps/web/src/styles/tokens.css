@@ -53,7 +53,8 @@
   --primary-hover: var(--blue-600);
   --primary-foreground: var(--gray-50);
   --primary-soft: var(--blue-50);
-  --accent: var(--gray-150);
+  /* 列表与侧栏的悬停底：gray-150 在灰底页面上几乎看不出变化，取深一档的 gray-200。 */
+  --accent: var(--gray-200);
   --accent-foreground: var(--gray-900);
   --destructive: var(--red-500);
   --destructive-hover: var(--red-500);
@@ -85,6 +86,12 @@
   --shadow-popover:
     0 6px 20px 0 color-mix(in oklab, var(--foreground) 12%, transparent),
     0 0 1px 0 color-mix(in oklab, var(--foreground) 16%, transparent);
+
+  /* 按钮的交互底色（ui-improve-16）：hover 与 pressed 只从 surface 与前景派生，暗色自动翻转。
+   * 生成件的 hover 走 --muted（= surface-muted），在同样灰的页面底上几乎看不出来，
+   * 所以仓库自己的按钮外壳统一改用这两档。 */
+  --surface-hover: color-mix(in oklab, var(--surface) 92%, var(--foreground) 8%);
+  --surface-pressed: color-mix(in oklab, var(--surface) 84%, var(--foreground) 16%);
 
   /* 表格密度：紧凑与舒适两档（票 ui-foundation-07）。
    * 行高同时是虚拟器的估算刻度，读数在 grid/density.ts；两边由 tests/grid/density.test.ts 比对。 */
@@ -166,6 +173,8 @@
   --color-primary-soft: var(--primary-soft);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-pressed: var(--surface-pressed);
   --color-destructive: var(--destructive);
   --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);

@@ -56,6 +56,13 @@ describe("tokens.css 的契约名", () => {
     expect(CSS).not.toMatch(/--row-hover:\s*var\(--accent\)/);
   });
 
+  it("按钮的 hover / pressed 是独立两档，且都从 surface 与前景派生", () => {
+    expect(CSS).toMatch(/--surface-hover:\s*color-mix\(in oklab, var\(--surface\)/);
+    expect(CSS).toMatch(/--surface-pressed:\s*color-mix\(in oklab, var\(--surface\)/);
+    expect(CSS).toMatch(/--color-surface-hover:\s*var\(--surface-hover\)/);
+    expect(CSS).toMatch(/--color-surface-pressed:\s*var\(--surface-pressed\)/);
+  });
+
   it("语义名指向既有 L2，不另立取值", () => {
     expect(CSS).toMatch(/--background:\s*var\(--surface\)/);
     expect(CSS).toMatch(/--card:\s*var\(--panel\)/);

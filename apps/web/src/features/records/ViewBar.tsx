@@ -124,7 +124,7 @@ export function ViewBar({
                   "shrink-0 rounded-sm border-b-2 px-2 py-1 text-sm whitespace-nowrap transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
                   selected
                     ? "border-primary font-medium text-primary"
-                    : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
+                    : "border-transparent text-muted-foreground hover:bg-surface-hover hover:text-foreground active:bg-surface-pressed",
                 )}
               >
                 {view.name}
