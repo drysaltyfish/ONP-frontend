@@ -705,7 +705,7 @@ export function Grid({
               {/* 行号：非数据列，既不带 data-row/data-col 也不参与选区与编辑。 */}
               <div
                 role="rowheader"
-                className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-border-subtle bg-surface text-cell text-tertiary-foreground tabular-nums group-hover/row:bg-row-hover"
+                className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-border-subtle bg-table-header text-cell text-tertiary-foreground tabular-nums group-hover/row:bg-row-hover"
                 style={{ width: ROW_NUMBER_WIDTH }}
               >
                 {item.index + 1}

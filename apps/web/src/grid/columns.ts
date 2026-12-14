@@ -6,7 +6,7 @@ export function isFrozenColumn(colIndex: number): boolean {
 }
 
 /** 行号列占的宽度：它不占数据列位次，但占位置（票 ui-foundation-07）。 */
-export const ROW_NUMBER_WIDTH = 48;
+export const ROW_NUMBER_WIDTH = 40;
 
 /**
  * 列宽刻度（票 ui-foundation-08 / m2-frontend-11）：缺省值，以及可拖动的上下限。
