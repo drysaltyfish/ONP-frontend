@@ -179,13 +179,20 @@ describe("记录页新建记录", () => {
     expect(screen.queryByText("没有记录")).toBeNull();
   });
 
-  it("非空表只在工具栏给新建入口（不再有行尾的第二个）", async () => {
+  it("非空表给两个入口：工具栏主操作与网格底部常驻的「+」行", async () => {
     table.reset([rowOf("rec-1", "第一条")]);
     renderPage();
 
-    // 一个入口就够了：工具栏那个是主操作，行尾那版重复且简陋（用户实测反馈）。
-    expect(screen.getAllByRole("button", { name: "新建记录" })).toHaveLength(1);
-    fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "新建记录" }));
+    // 工具栏那个是主操作，另一个是飞书形态的底部「+」行：两者都打开同一个表单。
+    const entries = screen.getAllByRole("button", { name: "新建记录" });
+    expect(entries).toHaveLength(2);
+    const toolbarEntry = within(screen.getByRole("toolbar")).getByRole("button", {
+      name: "新建记录",
+    });
+    const rowEntry = entries.find((entry) => entry !== toolbarEntry);
+    expect(rowEntry).toBeDefined();
+
+    fireEvent.click(rowEntry!);
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("标题")).toHaveValue("");

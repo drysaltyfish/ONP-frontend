@@ -1,4 +1,4 @@
-import { EllipsisIcon } from "lucide-react";
+import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -33,6 +33,7 @@ import {
   type GridProps,
 } from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
+import { ROW_NUMBER_WIDTH } from "@/grid/columns";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
@@ -338,6 +339,25 @@ export function RecordsView({
             onEditEnd={onEditEnd}
           />
         </div>
+        {/* 底部「+」行（用户实测反馈）：飞书那条常驻行，点一下就能接着录。
+         * 它不是第二个按钮——没有工具栏主操作的样子，高度与数据行一致，「+」落在行号列里。 */}
+        {readOnlyReason === null ? (
+          <button
+            type="button"
+            data-density={density ?? "compact"}
+            onClick={createOpenEntry}
+            className="grid-density flex h-cell w-full shrink-0 items-center border-b border-border-subtle bg-surface text-sm text-muted-foreground transition-colors duration-fast hover:bg-row-hover hover:text-foreground"
+          >
+            <span
+              aria-hidden="true"
+              className="flex shrink-0 items-center justify-center"
+              style={{ width: ROW_NUMBER_WIDTH }}
+            >
+              <PlusIcon className="size-4" />
+            </span>
+            <span className="px-3">新建记录</span>
+          </button>
+        ) : null}
       </>
     );
   }
