@@ -2,6 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { COMPACT_CONTROL_CLASS } from "@/components/common/controlClass";
 import { FilterSortBar, type FilterSortBarProps } from "@/features/records/FilterSortBar";
+import { GroupConfigBar, type GroupConfigProps } from "@/features/records/GroupConfigBar";
 import { buildGroups, sumsByGroupKey } from "@/features/records/grouping";
 import { GroupedView } from "@/features/records/GroupedView";
 import { RecordsToolbar } from "@/features/records/RecordsToolbar";
@@ -41,6 +42,11 @@ export interface GroupedRecordsProps {
   views: ViewBarProps;
   /** 筛选与排序面板；null 表示没有当前视图配置可写。 */
   query: Omit<FilterSortBarProps, "narrow"> | null;
+  /**
+   * 分组入口（ui-improve-15）：分组视图自己也要留着它，否则应用分组之后没有任何入口能清空，
+   * 用户被锁在分组视图里。null 表示没有当前视图可写。
+   */
+  group?: GroupConfigProps | null;
   /** 面板重挂标识：换视图或配置变化后草稿归零。 */
   queryRevision: string;
   narrow: boolean;
@@ -71,6 +77,7 @@ export function GroupedRecords({
   fieldsError,
   views,
   query,
+  group = null,
   queryRevision,
   narrow,
   onRetry,
@@ -160,6 +167,7 @@ export function GroupedRecords({
     <div className="flex flex-wrap items-center gap-2">
       {viewBar}
       {filterBar}
+      {group === null ? null : <GroupConfigBar {...group} />}
       {summarySelect}
     </div>
   );
@@ -181,6 +189,7 @@ export function GroupedRecords({
             <div className="flex flex-col gap-4">
               {viewBar}
               {filterBar}
+              {group === null ? null : <GroupConfigBar {...group} />}
               {summarySelect}
               {toolbar(null)}
             </div>

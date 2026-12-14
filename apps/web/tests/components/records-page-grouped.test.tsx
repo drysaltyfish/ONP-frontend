@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -85,6 +85,9 @@ const GROUPED_VIEW = {
   config: { group: ["status"], fields: [{ field: "name" }, { field: "status" }] },
 };
 
+/** 分组写回：分组视图里清空分组必须还能走到 updateViewConfig。 */
+const configCalls = vi.hoisted(() => [] as { viewId: string; patch: unknown }[]);
+
 vi.mock("@/hooks/useViews", () => ({
   useViews: () => ({
     views: [GROUPED_VIEW],
@@ -98,7 +101,10 @@ vi.mock("@/hooks/useViews", () => ({
     duplicateView: async () => false,
     renameView: async () => false,
     deleteView: async () => false,
-    updateViewConfig: async () => true,
+    updateViewConfig: async (viewId: string, patch: unknown) => {
+      configCalls.push({ viewId, patch });
+      return true;
+    },
     mutating: false,
     mutationError: null,
     configConflict: null,
@@ -136,5 +142,18 @@ describe("记录页接上分组视图", () => {
     expect(screen.getByText("分组视图只读，编辑请切回未分组视图")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "新建记录" })).toBeNull();
     expect(screen.queryByRole("button", { name: /记录操作/ })).toBeNull();
+  });
+
+  it("分组视图里分组面板还在：能清空分组，不被锁在分组视图里", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "分组" }));
+    const panel = screen.getByRole("dialog");
+    fireEvent.click(within(panel).getByRole("button", { name: "清除分组" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "应用" }));
+
+    await waitFor(() => {
+      expect(configCalls.at(-1)).toEqual({ viewId: "v-group", patch: { group: [] } });
+    });
   });
 });

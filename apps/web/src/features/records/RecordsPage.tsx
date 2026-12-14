@@ -479,6 +479,7 @@ export function RecordsPage() {
           fieldsError={fields.error?.message ?? null}
           views={viewPanel}
           query={queryPanel}
+          group={groupPanel}
           queryRevision={(currentViewId ?? "none") + ":" + queryShape}
           narrow={narrow}
           onRetry={() => {
