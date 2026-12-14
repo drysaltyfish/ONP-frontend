@@ -181,7 +181,10 @@ describe("应用外壳", () => {
   it("侧栏从应用进到当前应用的表，登出走会话 hook", async () => {
     renderAt("/apps/app-1/tables");
 
-    fireEvent.click(screen.getByRole("button", { name: "登出" }));
+    // 登出不常驻顶栏，收在用户菜单里（票 ui-improve-02「用户区」）。
+    expect(screen.queryByRole("button", { name: "登出" })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "zhangsan" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "登出" }));
     await waitFor(() => {
       expect(logout).toHaveBeenCalledTimes(1);
     });

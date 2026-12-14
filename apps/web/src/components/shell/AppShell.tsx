@@ -1,12 +1,18 @@
-import { LayoutGridIcon, LogOutIcon } from "lucide-react";
+import { ChevronDownIcon, LayoutGridIcon, LogOutIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { AppButton } from "@/components/common/AppButton";
 import { NavigationDrawer } from "@/components/shell/NavigationDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
-import { AppButton } from "@/components/common/AppButton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export interface AppShellProps {
   apps: ShellNavItem[];
@@ -31,7 +37,8 @@ function initialOf(name: string): string {
 }
 
 /**
- * 应用外壳：顶栏（产品名、当前用户、登出）、侧栏与内容区。
+ * 应用外壳：顶栏（产品名、用户菜单、登出）、侧栏与内容区。
+ * 登出是破坏性动作，收进用户菜单，不常驻顶栏（票面「实现范围」第 1 条）。
  * 页面只经 Outlet 进入内容区，不再各自写居中容器（票面「实现范围」）。
  */
 export function AppShell({
@@ -78,19 +85,37 @@ export function AppShell({
           <span className={narrow ? "sr-only" : "whitespace-nowrap"}>维枢表格</span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span
-              aria-hidden="true"
-              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-medium text-muted-foreground"
-            >
-              {userName === null ? "-" : initialOf(userName)}
-            </span>
-            <span className={narrow ? "sr-only" : "max-w-40 truncate"}>{userName ?? "未登录"}</span>
-          </span>
-          <AppButton variant="ghost" size={narrow ? "icon-sm" : "sm"} onClick={onLogout}>
-            <LogOutIcon aria-hidden="true" />
-            <span className={narrow ? "sr-only" : undefined}>登出</span>
-          </AppButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <AppButton
+                variant="ghost"
+                size={narrow ? "icon-sm" : "sm"}
+                className={narrow ? undefined : "gap-2"}
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-medium text-muted-foreground"
+                >
+                  {userName === null ? "-" : initialOf(userName)}
+                </span>
+                <span className={narrow ? "sr-only" : "max-w-40 truncate"}>
+                  {userName ?? "未登录"}
+                </span>
+                {narrow ? null : (
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className="size-3.5 text-tertiary-foreground"
+                  />
+                )}
+              </AppButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-32">
+              <DropdownMenuItem onSelect={onLogout} className="gap-2">
+                <LogOutIcon aria-hidden="true" />
+                登出
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
       <div className="flex min-h-0 flex-1">

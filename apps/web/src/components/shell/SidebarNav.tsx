@@ -89,7 +89,9 @@ export function SidebarNav({
 
           return (
             <li key={app.id}>
-              <div className="flex items-center gap-0.5">
+              {/* 箭头贴在行右缘、与应用行同一片底色：整行是一个连续的可点区域，
+               * 不再有独立的小方块分隔。链接与按钮各自保留可访问名。 */}
+              <div className="relative flex items-center">
                 <NavLink
                   end
                   to={appTablesPath(app.id)}
@@ -98,7 +100,7 @@ export function SidebarNav({
                   // 祖先应用没有对应的 ARIA 状态（aria-current 只给当前页），
                   // 用一个数据属性让样式与用例共用同一个标记；jsdom 看不到视觉样式。
                   data-current-ancestor={ancestor ? "true" : undefined}
-                  className={({ isActive }) => appClass(isActive, ancestor)}
+                  className={({ isActive }) => cn(appClass(isActive, ancestor), "w-full pr-7")}
                 >
                   <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{app.name}</span>
@@ -110,7 +112,7 @@ export function SidebarNav({
                   aria-label={"「" + app.name + "」的表"}
                   onClick={() => onToggleApp(app.id)}
                   onKeyDown={onRowKeyDown}
-                  className="shrink-0 rounded-md p-1 text-tertiary-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground"
+                  className="absolute inset-y-0 right-0 flex w-7 items-center justify-center rounded-md text-tertiary-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
                 >
                   <ChevronRightIcon
                     aria-hidden
