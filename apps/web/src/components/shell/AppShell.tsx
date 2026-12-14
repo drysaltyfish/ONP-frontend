@@ -1,3 +1,4 @@
+import { LayoutGridIcon, LogOutIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -24,6 +25,11 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
+/** 用户名首字：头像位只有这一个字，完整名字仍在旁边（窄屏下头像自己带 title）。 */
+function initialOf(name: string): string {
+  return name.slice(0, 1).toUpperCase();
+}
+
 /**
  * 应用外壳：顶栏（产品名、当前用户、登出）、侧栏与内容区。
  * 页面只经 Outlet 进入内容区，不再各自写居中容器（票面「实现范围」）。
@@ -44,10 +50,10 @@ export function AppShell({
   // 两档各自渲染自己的侧栏，同名导航元素不同时存在，所以没有跨档的 id / aria-controls 关联。
 
   return (
-    <div className="flex min-h-svh flex-col bg-background text-foreground">
+    <div className="flex min-h-svh flex-col bg-page text-foreground">
       <header
         role="banner"
-        className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-4"
+        className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3"
       >
         {narrow ? (
           <NavigationDrawer
@@ -58,15 +64,32 @@ export function AppShell({
             onToggleApp={onToggleApp}
           />
         ) : null}
-        <Link to="/" className="text-sm font-semibold text-foreground">
-          维枢表格
+        <Link
+          to="/"
+          className="flex items-center gap-2 rounded-md px-1 py-1 text-sm font-semibold text-foreground transition-colors duration-fast hover:bg-accent"
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
+          >
+            <LayoutGridIcon className="size-3.5" />
+          </span>
+          {/* 窄屏顶栏只留图标位：文字会挤掉导航与用户区，读屏仍能拿到产品名。 */}
+          <span className={narrow ? "sr-only" : "whitespace-nowrap"}>维枢表格</span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          <span className="max-w-40 truncate text-sm text-muted-foreground">
-            {userName ?? "未登录"}
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span
+              aria-hidden="true"
+              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-medium text-muted-foreground"
+            >
+              {userName === null ? "-" : initialOf(userName)}
+            </span>
+            <span className={narrow ? "sr-only" : "max-w-40 truncate"}>{userName ?? "未登录"}</span>
           </span>
-          <Button variant="outline" size="sm" onClick={onLogout}>
-            登出
+          <Button variant="ghost" size={narrow ? "icon-sm" : "sm"} onClick={onLogout}>
+            <LogOutIcon aria-hidden="true" />
+            <span className={narrow ? "sr-only" : undefined}>登出</span>
           </Button>
         </div>
       </header>

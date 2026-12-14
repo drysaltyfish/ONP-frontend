@@ -238,6 +238,19 @@
   font-size: var(--cell-font-size, var(--cell-font-size-compact));
 }
 
+/* 面包屑层级分隔：画在相邻两项之间，不进 DOM——列表项的文本内容要只有层名，
+ * 读屏与用例读到的层级才干净（分隔符对它们没有意义）。 */
+@utility crumb-item {
+  display: flex;
+  align-items: center;
+
+  & + &::before {
+    content: "›";
+    margin-inline: 0.5rem;
+    color: var(--tertiary-foreground);
+  }
+}
+
 /* 粘列右缘的投影走伪元素：选中环占用 box-shadow，两者抢同一属性会互相覆盖。 */
 @utility shadow-sticky {
   &::after {

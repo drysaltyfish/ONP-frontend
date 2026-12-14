@@ -28,11 +28,12 @@ export function PageHeader({ apps, tables }: PageHeaderProps) {
   if (items.length === 0) return null;
 
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
+    <div className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-1">
       <nav aria-label="面包屑">
-        <ol className="flex flex-wrap items-center divide-x divide-border text-sm">
-          {items.map((item, index) => (
-            <li key={item.key} className={index === 0 ? "pr-2" : "px-2"}>
+        <ol className="flex flex-wrap items-center text-sm">
+          {items.map((item) => (
+            // 层级分隔由 crumb-item 的伪元素画，不进 DOM：列表项的文本内容要只有层名。
+            <li key={item.key} className="crumb-item">
               {item.to === null ? (
                 <h1 aria-current="page" className="text-base font-semibold text-foreground">
                   {item.label}
@@ -40,7 +41,7 @@ export function PageHeader({ apps, tables }: PageHeaderProps) {
               ) : (
                 <Link
                   to={item.to}
-                  className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  className="rounded-sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {item.label}
                 </Link>

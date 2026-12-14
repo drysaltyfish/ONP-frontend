@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { NavLink } from "react-router";
 
@@ -25,16 +25,22 @@ export interface SidebarNavProps {
   onToggleApp: (appId: string) => void;
   /** 点链接后的通知：窄屏抽屉靠它收起（宽屏侧栏不传）。 */
   onNavigate?: () => void;
+  /** 容器类名的补充：抽屉里要撑满宽度、不带右分隔（宽屏侧栏不传）。 */
+  className?: string;
 }
 
-/** 祖先状态用左侧强调条与字重表达；aria-current 只留给当前页那一层（票面「当前项语义」）。 */
+/**
+ * 应用行的三种状态：当前页（浅蓝底 + 蓝色文字）、祖先（只加字重，不占底色）、其余（次要色）。
+ * aria-current 只留给当前页那一层，祖先另用 data 属性（票面「当前项语义」）。
+ */
 function appClass(isActive: boolean, ancestor: boolean): string {
   return cn(
-    "min-w-0 flex-1 truncate rounded-md border-l-2 px-2 py-1 text-sm transition-colors duration-fast",
-    isActive || ancestor
-      ? "border-primary font-medium text-foreground"
-      : "border-transparent text-muted-foreground",
-    isActive ? "bg-surface" : "hover:bg-surface hover:text-foreground",
+    "flex min-w-0 flex-1 items-center gap-2 truncate rounded-md px-2 py-1.5 text-sm transition-colors duration-fast",
+    isActive
+      ? "bg-primary-soft font-medium text-primary"
+      : ancestor
+        ? "font-medium text-foreground hover:bg-accent"
+        : "text-muted-foreground hover:bg-accent hover:text-foreground",
   );
 }
 
@@ -50,6 +56,7 @@ export function SidebarNav({
   renderTables,
   onToggleApp,
   onNavigate,
+  className,
 }: SidebarNavProps) {
   // aria-controls 的目标按应用序号生成：应用 id 里可能有任意字符，不拿它拼元素 id。
   const baseId = useId();
@@ -57,10 +64,13 @@ export function SidebarNav({
   return (
     <nav
       aria-label="应用与数据表"
-      className="w-56 shrink-0 overflow-y-auto border-r border-border bg-surface-muted px-2 py-3"
+      className={cn(
+        "w-60 shrink-0 overflow-y-auto border-r border-border bg-surface-muted px-2 py-3",
+        className,
+      )}
     >
-      <h2 className="px-2 pb-1 text-xs font-medium text-muted-foreground">应用</h2>
-      <ul className="flex flex-col">
+      <h2 className="px-2 pb-1.5 text-xs font-medium text-tertiary-foreground">应用</h2>
+      <ul className="flex flex-col gap-0.5">
         {apps.map((app, index) => {
           const expanded = expandedAppId === app.id;
           const ancestor = ancestorAppId === app.id;
@@ -79,7 +89,7 @@ export function SidebarNav({
 
           return (
             <li key={app.id}>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5">
                 <NavLink
                   end
                   to={appTablesPath(app.id)}
@@ -90,7 +100,8 @@ export function SidebarNav({
                   data-current-ancestor={ancestor ? "true" : undefined}
                   className={({ isActive }) => appClass(isActive, ancestor)}
                 >
-                  {app.name}
+                  <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{app.name}</span>
                 </NavLink>
                 <button
                   type="button"
@@ -99,7 +110,7 @@ export function SidebarNav({
                   aria-label={"「" + app.name + "」的表"}
                   onClick={() => onToggleApp(app.id)}
                   onKeyDown={onRowKeyDown}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors duration-fast hover:bg-surface hover:text-foreground"
+                  className="shrink-0 rounded-md p-1 text-tertiary-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground"
                 >
                   <ChevronRightIcon
                     aria-hidden
@@ -111,11 +122,7 @@ export function SidebarNav({
                 </button>
               </div>
               {/* 收起时只隐藏、不卸载：aria-controls 必须始终有目标（与侧栏自身同一做法）。 */}
-              <ul
-                id={regionId}
-                hidden={!expanded}
-                className="ml-2 flex flex-col border-l border-border pl-2"
-              >
+              <ul id={regionId} hidden={!expanded} className="mt-0.5 flex flex-col gap-0.5 pl-6">
                 {expanded ? renderTables(app.id, onNavigate) : null}
               </ul>
             </li>
