@@ -132,7 +132,7 @@ describe("记录页接上分组视图", () => {
   it("视图入口仍在，分组视图不给新建与行操作入口", () => {
     renderPage();
 
-    expect(screen.getByRole("combobox", { name: "视图" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "视图" })).toBeInTheDocument();
     expect(screen.getByText("分组视图只读，编辑请切回未分组视图")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "新建记录" })).toBeNull();
     expect(screen.queryByRole("button", { name: /记录操作/ })).toBeNull();

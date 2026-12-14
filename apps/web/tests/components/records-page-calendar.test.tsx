@@ -144,7 +144,7 @@ describe("记录页接上日历视图", () => {
     feed.config = { date_field: "due", fields: [{ field: "name" }, { field: "due" }] };
     renderPage();
 
-    expect(screen.getByRole("combobox", { name: "视图" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "视图" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
     expect(nextPage).toHaveBeenCalledTimes(1);
   });

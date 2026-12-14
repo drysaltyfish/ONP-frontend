@@ -1,3 +1,4 @@
+import { ArrowUpDownIcon, ListFilterIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
@@ -74,6 +75,9 @@ export function FilterSortBar({
 }: FilterSortBarProps) {
   const [open, setOpen] = useState<"filter" | "sort" | null>(null);
   const close = () => setOpen(null);
+  // 已有配置的入口带激活态：用户一眼能看出当前视图开着筛选还是排序。
+  const filterActive = filter.conditions.length > 0 || filter.groups.length > 0;
+  const sortActive = sort.length > 0;
   const feedback =
     error === null ? null : (
       <p role="alert" className="text-xs text-destructive">
@@ -112,10 +116,22 @@ export function FilterSortBar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <AppButton variant="outline" size="sm" disabled={busy} onClick={() => setOpen("filter")}>
+      <AppButton
+        variant={filterActive ? "secondary" : "ghost"}
+        size="sm"
+        disabled={busy}
+        onClick={() => setOpen("filter")}
+      >
+        <ListFilterIcon aria-hidden="true" />
         筛选
       </AppButton>
-      <AppButton variant="outline" size="sm" disabled={busy} onClick={() => setOpen("sort")}>
+      <AppButton
+        variant={sortActive ? "secondary" : "ghost"}
+        size="sm"
+        disabled={busy}
+        onClick={() => setOpen("sort")}
+      >
+        <ArrowUpDownIcon aria-hidden="true" />
         排序
       </AppButton>
       {feedback}

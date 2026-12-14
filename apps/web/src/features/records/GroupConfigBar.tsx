@@ -1,3 +1,4 @@
+import { LayersIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
@@ -36,12 +37,13 @@ export function GroupConfigBar({ fields, group, busy, onApply }: GroupConfigProp
   return (
     <>
       <AppButton
-        variant="outline"
+        variant={group.length > 0 ? "secondary" : "ghost"}
         size="sm"
         disabled={busy || !canGroup}
         aria-describedby={canGroup ? undefined : reasonId}
         onClick={() => setOpen(true)}
       >
+        <LayersIcon aria-hidden="true" />
         分组
       </AppButton>
       {/* 禁用原因常驻可见：ADR-0008 要求不依赖 hover。 */}

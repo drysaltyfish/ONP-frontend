@@ -1,6 +1,7 @@
 // 只读状态行要能被键盘聚焦：带延迟的 tooltip 是这条状态的唯一展开说明，
 // 而 `role=status`（`<output>`）本身不是可交互元素，规则表里没有「可聚焦的状态活区」这一档。
 // oxlint-disable jsx-a11y/no-noninteractive-tabindex
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AppButton } from "@/components/common/AppButton";
@@ -76,11 +77,13 @@ export function RecordsToolbar({
       >
         {onCreateRecord === undefined ? null : (
           <AppButton size="sm" disabled={createDisabled} onClick={onCreateRecord}>
+            <PlusIcon aria-hidden="true" />
             新建记录
           </AppButton>
         )}
-        <AppButton variant="outline" size="sm" disabled={!hasNext} onClick={onNextPage}>
+        <AppButton variant="ghost" size="sm" disabled={!hasNext} onClick={onNextPage}>
           下一页
+          <ChevronRightIcon aria-hidden="true" />
         </AppButton>
       </div>
     </div>

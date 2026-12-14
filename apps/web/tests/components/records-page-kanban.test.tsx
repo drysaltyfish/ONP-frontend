@@ -165,7 +165,7 @@ describe("记录页接上看板视图", () => {
   it("视图入口仍在：看板列脚也能翻页，切回表格的入口不被看板吃掉", () => {
     renderPage();
 
-    expect(screen.getByRole("combobox", { name: "视图" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "视图" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "加载更多（待开始）" }));
     expect(nextPage).toHaveBeenCalledTimes(1);
   });
