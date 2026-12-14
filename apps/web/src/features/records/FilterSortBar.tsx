@@ -1,10 +1,8 @@
 import { ArrowUpDownIcon, ListFilterIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { COMPACT_CONTROL_CLASS } from "@/components/common/controlClass";
 import { AppButton } from "@/components/common/AppButton";
-import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { CellViewFieldOption } from "@/grid/types";
 import type { SortKey } from "@/lib/contract";
@@ -74,14 +72,8 @@ export function FilterSortBar({
   onApplyFilter,
   onApplySort,
 }: FilterSortBarProps) {
-  // 两段入口：快捷下拉（panel）与「高级」弹层（dialog）。两者互斥，避免两层浮层抢焦点。
+  // 一次只开一个面板：两个入口各自一个 Popover，开着哪个由 panel 决定。
   const [panel, setPanel] = useState<"filter" | "sort" | null>(null);
-  const [dialog, setDialog] = useState<"filter" | "sort" | null>(null);
-  const closeDialog = () => setDialog(null);
-  const openDialog = (next: "filter" | "sort") => {
-    setPanel(null);
-    setDialog(next);
-  };
   // 已有配置的入口带激活态：用户一眼能看出当前视图开着筛选还是排序。
   const filterActive = filter.conditions.length > 0 || filter.groups.length > 0;
   const sortActive = sort.length > 0;
@@ -121,13 +113,6 @@ export function FilterSortBar({
     );
   }
 
-  const firstField = fields[0];
-  const nameOfField = (fieldId: string) =>
-    fields.find((field) => field.id === fieldId)?.name ?? fieldId;
-  const nameOfSortField = (fieldId: string) =>
-    sortFields.find((field) => field.id === fieldId)?.name ?? fieldId;
-  const nextSortField = sortFields.find((field) => !sort.some((key) => key.field === field.id));
-
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Popover open={panel === "filter"} onOpenChange={(next) => setPanel(next ? "filter" : null)}>
@@ -137,70 +122,20 @@ export function FilterSortBar({
             筛选
           </AppButton>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 gap-1 p-1">
-          <p className="px-2 py-1 text-xs text-tertiary-foreground">筛选</p>
-          {filter.conditions.length === 0 && filter.groups.length === 0 ? (
-            <p className="px-2 py-1 text-xs text-muted-foreground">没有筛选条件</p>
-          ) : null}
-          {filter.conditions.map((condition) => (
-            <div
-              key={condition.id}
-              className="flex items-center gap-2 rounded-sm px-2 py-1 text-sm"
-            >
-              <span className="min-w-0 flex-1 truncate">
-                {nameOfField(condition.field)}
-                {condition.op === "" ? "" : " " + FILTER_OPERATOR_LABELS[condition.op]}
-              </span>
-              <button
-                type="button"
-                aria-label={"删除条件：" + nameOfField(condition.field)}
-                disabled={busy}
-                onClick={() => onApplyFilter(withoutCondition(filter, condition.id))}
-                className="text-xs text-tertiary-foreground transition-colors duration-fast hover:text-foreground disabled:opacity-50"
-              >
-                删除
-              </button>
-            </div>
-          ))}
-          {filter.groups.length > 0 ? (
-            <p className="px-2 py-1 text-xs text-muted-foreground">
-              另有 {filter.groups.length} 个条件组，用高级筛选编辑
-            </p>
-          ) : null}
-          <div className="my-1 border-t border-border-subtle" />
-          <button
-            type="button"
-            disabled={busy || firstField === undefined}
-            onClick={() => {
-              if (firstField === undefined) return;
-              onApplyFilter(addCondition(filter, firstField));
+        {/* 面板就是编辑器本身：条件行就在里面，「添加条件」加一行、改完点「应用」才写回。 */}
+        <PopoverContent align="start" className="max-h-96 w-96 overflow-y-auto">
+          <p className="text-sm font-medium text-foreground">筛选</p>
+          <FilterEditor
+            fields={fields}
+            initial={filter}
+            editable={filterEditable}
+            busy={busy}
+            onApply={(draft) => {
               setPanel(null);
+              onApplyFilter(draft);
             }}
-            className="rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-accent disabled:opacity-50"
-          >
-            添加条件
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => openDialog("filter")}
-            className="rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-accent disabled:opacity-50"
-          >
-            高级筛选…
-          </button>
-          {filterActive ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                onApplyFilter(emptyFilterDraft());
-                setPanel(null);
-              }}
-              className="rounded-sm px-2 py-1 text-left text-sm text-destructive transition-colors duration-fast hover:bg-accent disabled:opacity-50"
-            >
-              清除筛选
-            </button>
-          ) : null}
+            onCancel={() => setPanel(null)}
+          />
         </PopoverContent>
       </Popover>
 
@@ -211,118 +146,21 @@ export function FilterSortBar({
             排序
           </AppButton>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 gap-1 p-1">
-          <p className="px-2 py-1 text-xs text-tertiary-foreground">排序</p>
-          {sort.length === 0 ? (
-            <p className="px-2 py-1 text-xs text-muted-foreground">没有排序</p>
-          ) : null}
-          {sort.map((key) => (
-            <div key={key.field} className="flex items-center gap-1 rounded-sm px-2 py-1 text-sm">
-              <span className="min-w-0 flex-1 truncate">{nameOfSortField(key.field)}</span>
-              <button
-                type="button"
-                aria-label={"切换「" + nameOfSortField(key.field) + "」排序方向"}
-                disabled={busy}
-                onClick={() =>
-                  onApplySort(
-                    withSortDirection(sort, key.field, key.direction === "asc" ? "desc" : "asc"),
-                  )
-                }
-                className="text-xs text-tertiary-foreground transition-colors duration-fast hover:text-foreground disabled:opacity-50"
-              >
-                {key.direction === "asc" ? "升序" : "降序"}
-              </button>
-              <button
-                type="button"
-                aria-label={"删除排序：" + nameOfSortField(key.field)}
-                disabled={busy}
-                onClick={() => onApplySort(sort.filter((item) => item.field !== key.field))}
-                className="text-xs text-tertiary-foreground transition-colors duration-fast hover:text-foreground disabled:opacity-50"
-              >
-                删除
-              </button>
-            </div>
-          ))}
-          <div className="my-1 border-t border-border-subtle" />
-          <button
-            type="button"
-            disabled={busy || !canAddSortKey(sort) || nextSortField === undefined}
-            onClick={() => {
-              if (nextSortField === undefined) return;
-              onApplySort(addSortKey(sort, nextSortField.id));
-              setPanel(null);
-            }}
-            className="rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-accent disabled:opacity-50"
-          >
-            添加排序
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => openDialog("sort")}
-            className="rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-accent disabled:opacity-50"
-          >
-            高级排序…
-          </button>
-          {sortActive ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                onApplySort(clearSort());
-                setPanel(null);
-              }}
-              className="rounded-sm px-2 py-1 text-left text-sm text-destructive transition-colors duration-fast hover:bg-accent disabled:opacity-50"
-            >
-              清除排序
-            </button>
-          ) : null}
-        </PopoverContent>
-      </Popover>
-      {feedback}
-
-      <Dialog
-        open={dialog === "filter"}
-        onOpenChange={(next) => {
-          if (!next) closeDialog();
-        }}
-      >
-        <AppDialogContent aria-describedby={undefined} className="sm:max-w-xl">
-          <DialogTitle>筛选</DialogTitle>
-          <FilterEditor
-            fields={fields}
-            initial={filter}
-            editable={filterEditable}
-            busy={busy}
-            onApply={(draft) => {
-              closeDialog();
-              onApplyFilter(draft);
-            }}
-            onCancel={closeDialog}
-          />
-        </AppDialogContent>
-      </Dialog>
-
-      <Dialog
-        open={dialog === "sort"}
-        onOpenChange={(next) => {
-          if (!next) closeDialog();
-        }}
-      >
-        <AppDialogContent aria-describedby={undefined}>
-          <DialogTitle>排序</DialogTitle>
+        <PopoverContent align="start" className="max-h-96 w-96 overflow-y-auto">
+          <p className="text-sm font-medium text-foreground">排序</p>
           <SortEditor
             fields={sortFields}
             initial={sort}
             busy={busy}
             onApply={(keys) => {
-              closeDialog();
+              setPanel(null);
               onApplySort(keys);
             }}
-            onCancel={closeDialog}
+            onCancel={() => setPanel(null)}
           />
-        </AppDialogContent>
-      </Dialog>
+        </PopoverContent>
+      </Popover>
+      {feedback}
     </div>
   );
 }

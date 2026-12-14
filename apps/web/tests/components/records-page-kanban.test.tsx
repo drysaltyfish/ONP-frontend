@@ -183,8 +183,6 @@ describe("记录页接上看板视图", () => {
   it("看板页也有筛选入口：应用后只写 filter 小节", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "筛选" }));
-    // 快捷下拉先出现，「高级筛选」才开编辑弹层（票 ui-improve 体验修复）。
-    fireEvent.click(screen.getByRole("button", { name: "高级筛选…" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "应用" }));
 

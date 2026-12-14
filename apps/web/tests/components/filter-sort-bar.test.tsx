@@ -60,25 +60,10 @@ function dslOf(draft: FilterDraft) {
 
 function open(trigger: "筛选" | "排序") {
   fireEvent.click(screen.getByRole("button", { name: trigger }));
-  // 快捷下拉先出现，「高级」才开编辑弹层。
-  fireEvent.click(
-    screen.getByRole("button", { name: trigger === "筛选" ? "高级筛选…" : "高级排序…" }),
-  );
   return screen.getByRole("dialog");
 }
 
 describe("筛选面板", () => {
-  it("快捷下拉：添加条件直接写回一条默认条件，不进弹层", () => {
-    const onApplyFilter = vi.fn<(draft: FilterDraft) => void>();
-    render(<FilterSortBar {...props({ onApplyFilter })} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "筛选" }));
-    fireEvent.click(screen.getByRole("button", { name: "添加条件" }));
-
-    expect(onApplyFilter).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
   it("工具栏按钮点开弹层，条件行按字段类型的算子白名单出选项", () => {
     render(<FilterSortBar {...props()} />);
     expect(screen.queryByRole("dialog")).toBeNull();

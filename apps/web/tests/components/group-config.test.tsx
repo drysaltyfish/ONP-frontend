@@ -24,24 +24,10 @@ function props(overrides: Partial<GroupConfigProps> = {}): GroupConfigProps {
 
 function openDialog() {
   fireEvent.click(screen.getByRole("button", { name: "分组" }));
-  // 快捷下拉先出现，「自定义分组」才开编辑弹层。
-  fireEvent.click(screen.getByRole("button", { name: "自定义分组…" }));
   return screen.getByRole("dialog");
 }
 
 describe("分组入口", () => {
-  it("快捷下拉直接切维度：点一下写回一次，不必进弹层", () => {
-    const onApply = vi.fn<(group: string[]) => void>();
-    render(<GroupConfigBar {...props({ onApply })} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "分组" }));
-    fireEvent.click(screen.getByRole("button", { name: "状态" }));
-
-    expect(onApply).toHaveBeenCalledWith(["status"]);
-    // 留在下拉里（还可以接着点第二个维度），但没进「自定义分组」的编辑弹层。
-    expect(screen.queryByRole("combobox", { name: "分组字段 1" })).toBeNull();
-  });
-
   it("选字段并应用：交回字段 id 数组", () => {
     const onApply = vi.fn<(group: string[]) => void>();
     render(<GroupConfigBar {...props({ onApply })} />);
