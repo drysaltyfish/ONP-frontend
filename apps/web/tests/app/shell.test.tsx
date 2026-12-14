@@ -288,6 +288,26 @@ describe("应用外壳", () => {
     expect(within(sidebar()).getByText("没有数据表")).toBeInTheDocument();
   });
 
+  it("收起应用时表区退出无障碍树，但仍保留 aria-controls 的目标（动画期间不卸载）", () => {
+    renderAt("/");
+
+    fireEvent.click(expandButton("市场部"));
+    const regionId = expandButton("市场部").getAttribute("aria-controls");
+    expect(regionId).not.toBeNull();
+    const region = document.getElementById(regionId!);
+    expect(region).not.toBeNull();
+    expect(region).toHaveAttribute("aria-hidden", "false");
+    expect(within(region!).getByRole("link", { name: "客户" })).toBeInTheDocument();
+
+    // 展开另一个应用：手风琴让上一个收起，表区从读屏与 Tab 序里退出，
+    // 但 DOM 还在（高度过渡要动画），aria-controls 的目标始终有效。
+    fireEvent.click(expandButton("研发部"));
+
+    const collapsed = document.getElementById(regionId!);
+    expect(collapsed).toHaveAttribute("aria-hidden", "true");
+    expect(within(collapsed!).queryByRole("link", { name: "客户" })).toBeNull();
+  });
+
   it("点应用名进入该应用时自动展开它", async () => {
     const router = renderAt("/");
 

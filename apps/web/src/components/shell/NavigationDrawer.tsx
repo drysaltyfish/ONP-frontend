@@ -51,7 +51,7 @@ function NavigationDialog({
       </DialogTrigger>
       <AppDialogContent
         aria-describedby={undefined}
-        className="fixed top-0 left-0 flex h-full w-60 max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0"
+        className="fixed top-0 left-0 flex h-full w-60 max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 data-open:slide-in-from-left-4 data-closed:slide-out-to-left-4"
       >
         <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-3">
           <DialogTitle className="text-sm font-semibold">导航</DialogTitle>

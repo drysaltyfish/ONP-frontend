@@ -4,6 +4,7 @@ import { NavLink } from "react-router";
 
 import { cn } from "@/lib/cn";
 import { appTablesPath } from "@/lib/paths";
+import { useDelayedUnmount } from "@/hooks/useDelayedUnmount";
 
 /** 侧栏里的一项：id 必填；名称缺失时已由外壳退化为 id。 */
 export interface ShellNavItem {
@@ -123,14 +124,50 @@ export function SidebarNav({
                   />
                 </button>
               </div>
-              {/* 收起时只隐藏、不卸载：aria-controls 必须始终有目标（与侧栏自身同一做法）。 */}
-              <ul id={regionId} hidden={!expanded} className="mt-0.5 flex flex-col gap-0.5 pl-6">
-                {expanded ? renderTables(app.id, onNavigate) : null}
-              </ul>
+              <TablesRegion
+                id={regionId}
+                expanded={expanded}
+                render={() => renderTables(app.id, onNavigate)}
+              />
             </li>
           );
         })}
       </ul>
     </nav>
+  );
+}
+
+/**
+ * 应用下的表区：展开与收起走高度过渡（票 ui-improve-12）。
+ *
+ * 收起时用 aria-hidden + inert 退出无障碍树与 Tab 序，而不是 display:none——
+ * 后者一换状态就没有动画；同时 aria-controls 的目标元素始终在。
+ * 内容在收起后再留一个过渡窗口才卸载，动画期间不会只是一块空盒子。
+ */
+function TablesRegion({
+  id,
+  expanded,
+  render,
+}: {
+  id: string;
+  expanded: boolean;
+  render: () => ReactNode;
+}) {
+  const mounted = useDelayedUnmount(expanded, 180);
+
+  return (
+    <div
+      className="grid transition-[grid-template-rows] duration-base ease-standard motion-reduce:transition-none"
+      style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}
+    >
+      <ul
+        id={id}
+        aria-hidden={!expanded}
+        inert={!expanded}
+        className="mt-0.5 flex min-h-0 flex-col gap-0.5 overflow-hidden pl-6"
+      >
+        {mounted ? render() : null}
+      </ul>
+    </div>
   );
 }
