@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CellSheet } from "@/features/records/CellSheet";
+import { CellOptionMenu } from "@/features/records/CellOptionMenu";
 import { ColumnMenu, type ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { CreateRecordDialog } from "@/features/records/CreateRecordDialog";
 import { PasteResultDialog } from "@/features/records/PasteResultDialog";
@@ -32,6 +33,7 @@ import {
   type GridProps,
 } from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
+import { fieldRegistry } from "@/grid/fields/registry";
 import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 import { recordTitleText } from "@/features/records/recordTitle";
@@ -106,6 +108,14 @@ interface ActiveCell {
   recordId: string;
   fieldId: string;
   returnFocusTo: HTMLElement | null;
+  /** 被点单元格在视口里的位置：桌面态的选项下拉贴着它出现。 */
+  anchor: DOMRect | null;
+}
+
+/** 选项类字段的编辑控件：桌面给贴着单元格的下拉，窄屏给底部弹层。 */
+function isOptionField(field: CellViewField): boolean {
+  const control = fieldRegistry.get(field.type).editControl;
+  return control === "single_option" || control === "multi_option";
 }
 
 /**
@@ -181,11 +191,13 @@ export function RecordsView({
     // 点按在触屏上不给单元格焦点（activeElement 是 body）；此时回位目标是网格本身，
     // 弹层关闭后键盘与读屏都能接着走（票 ui-foundation-14 第 5 条）。
     const focused = document.activeElement;
+    const onCell = focused instanceof HTMLElement && focused.getAttribute("role") === "gridcell";
     setActiveCell({
       recordId: cell.recordId,
       fieldId: cell.fieldId,
       returnFocusTo:
         focused instanceof HTMLElement && focused !== document.body ? focused : gridRef.current,
+      anchor: onCell ? focused.getBoundingClientRect() : null,
     });
   };
 
@@ -358,16 +370,29 @@ export function RecordsView({
       )}
       {content}
       {activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
-        <CellSheet
-          field={activeField}
-          record={activeRecord}
-          returnFocusTo={activeCell.returnFocusTo}
-          onClose={() => setActiveCell(null)}
-          // 提交结果原样交给弹层：被拒时不关闭、草稿不丢（票 m2-frontend-03 留下的接缝）。
-          onSubmit={(value) =>
-            onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
-          }
-        />
+        // 桌面态的选项字段走贴着单元格的下拉；窄屏与没有锚点时仍用底部弹层。
+        !narrow && isOptionField(activeField) && activeCell.anchor !== null ? (
+          <CellOptionMenu
+            field={activeField}
+            record={activeRecord}
+            anchor={activeCell.anchor}
+            onClose={() => setActiveCell(null)}
+            onSubmit={(value) =>
+              onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
+            }
+          />
+        ) : (
+          <CellSheet
+            field={activeField}
+            record={activeRecord}
+            returnFocusTo={activeCell.returnFocusTo}
+            onClose={() => setActiveCell(null)}
+            // 提交结果原样交给弹层：被拒时不关闭、草稿不丢（票 m2-frontend-03 留下的接缝）。
+            onSubmit={(value) =>
+              onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
+            }
+          />
+        )
       ) : null}
       <CreateRecordDialog
         open={createOpen}
