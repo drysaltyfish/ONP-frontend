@@ -48,7 +48,7 @@ function KanbanCard({
   const title = recordTitle(record, primaryField);
 
   return (
-    <li className="flex flex-col gap-1 rounded-md border border-border bg-panel p-3 shadow-sm">
+    <li className="flex flex-col gap-1 rounded-md bg-surface p-3 shadow-card">
       <h4 className="truncate text-sm font-medium text-foreground">{title}</h4>
       {cardFields.length === 0 ? null : (
         <div className="flex flex-col gap-0.5">
@@ -57,7 +57,7 @@ function KanbanCard({
               key={field.id}
               className="flex min-w-0 items-baseline gap-1 text-xs text-muted-foreground"
             >
-              <span className="shrink-0">{field.name}</span>
+              <span className="shrink-0 text-tertiary-foreground">{field.name}</span>
               <span className="min-w-0 flex-1 truncate">
                 {fieldRegistry.get(field.type).render(record.values[field.id] ?? null, field)}
               </span>
@@ -111,11 +111,11 @@ export function KanbanView({
             <section
               key={column.value ?? "ungrouped"}
               aria-label={column.label}
-              className="flex w-64 shrink-0 flex-col gap-2 rounded-lg border border-border bg-surface-muted p-2"
+              className="flex w-64 shrink-0 flex-col gap-2 rounded-md bg-accent p-2"
             >
               <h3 className="flex items-center justify-between gap-2 px-1 text-sm font-medium text-foreground">
                 <span className="truncate">{column.label}</span>
-                <span className="text-xs tabular-nums text-muted-foreground">
+                <span className="text-xs tabular-nums text-tertiary-foreground">
                   {"已加载 " + column.cards.length + " 条"}
                 </span>
               </h3>

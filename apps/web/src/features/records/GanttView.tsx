@@ -119,9 +119,9 @@ export function GanttView({
       {/* 窄屏横向滚动：时间轴按天撑开，不压缩刻度与条；左侧列 sticky 粘住。 */}
       <div className="min-h-0 flex-1 overflow-x-auto">
         <div style={{ width: LANE_WIDTH + axisWidth }}>
-          <div className="flex border-b border-border">
+          <div className="flex border-b border-border-subtle">
             <div
-              className="sticky left-0 z-panel flex shrink-0 items-center bg-panel px-2 text-xs text-muted-foreground"
+              className="sticky left-0 z-panel flex shrink-0 items-center bg-surface px-2 text-xs text-tertiary-foreground"
               style={{ width: LANE_WIDTH, height: HEADER_HEIGHT }}
             >
               记录
@@ -130,7 +130,7 @@ export function GanttView({
               {ticks.map((tick) => (
                 <div
                   key={tick.key}
-                  className="shrink-0 truncate border-l border-border px-1 text-xs tabular-nums text-muted-foreground"
+                  className="shrink-0 truncate border-l border-border-subtle px-1 text-xs tabular-nums text-tertiary-foreground"
                   style={{ width: tick.days * dayWidth, height: HEADER_HEIGHT }}
                 >
                   {tick.label}
@@ -160,11 +160,11 @@ export function GanttView({
               return (
                 <div
                   key={bar.record.id}
-                  className="flex border-b border-border last:border-b-0"
+                  className="flex border-b border-border-subtle last:border-b-0"
                   style={{ height: ROW_HEIGHT }}
                 >
                   <div
-                    className="sticky left-0 z-panel flex shrink-0 items-center bg-panel px-2"
+                    className="sticky left-0 z-panel flex shrink-0 items-center bg-surface px-2"
                     style={{ width: LANE_WIDTH }}
                   >
                     <span className="truncate text-sm text-foreground">{title}</span>
@@ -175,7 +175,7 @@ export function GanttView({
                       aria-label={label}
                       title={bar.start + " → " + bar.end}
                       data-clipped={clipped}
-                      className="absolute top-1/2 -translate-y-1/2 rounded-sm bg-primary/70"
+                      className="absolute top-1/2 -translate-y-1/2 rounded-sm bg-primary-soft ring-1 ring-primary/40"
                       style={{ left: box.left, width: box.width, height: BAR_HEIGHT }}
                     />
                   </div>
@@ -187,10 +187,7 @@ export function GanttView({
       </div>
 
       {layout.unscheduled.length === 0 ? null : (
-        <section
-          aria-label="未排期"
-          className="rounded-md border border-border bg-surface-muted p-2"
-        >
+        <section aria-label="未排期" className="rounded-md bg-surface-muted p-3">
           <h3 className="text-sm font-medium text-foreground">未排期</h3>
           <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             {layout.unscheduled.map((item) => (
@@ -204,7 +201,7 @@ export function GanttView({
       )}
 
       {layout.anomalies.length === 0 ? null : (
-        <section aria-label="异常" className="rounded-md border border-border bg-surface-muted p-2">
+        <section aria-label="异常" className="rounded-md bg-surface-muted p-3">
           <h3 className="text-sm font-medium text-foreground">异常</h3>
           <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             {layout.anomalies.map((item) => (

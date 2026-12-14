@@ -62,10 +62,7 @@ function RecordRow({
   return (
     <tr className="h-cell hover:bg-row-hover">
       {columns.map((field) => (
-        <td
-          key={field.id}
-          className="border-b border-r border-border px-3 text-cell text-foreground"
-        >
+        <td key={field.id} className="border-b border-border-subtle px-3 text-cell text-foreground">
           {fieldRegistry.get(field.type).render(record.values[field.id] ?? null, field)}
         </td>
       ))}
@@ -131,7 +128,7 @@ export function GroupedView({
           scope="rowgroup"
           colSpan={columns.length}
           aria-label={node.label + "，" + groupCountLabel(node)}
-          className="border-b border-border bg-surface-muted text-left font-medium"
+          className="border-b border-border bg-table-header text-left font-medium"
         >
           <span
             className={
@@ -207,7 +204,7 @@ export function GroupedView({
     body = <EmptyState title="没有记录" actions={[]} />;
   } else {
     body = (
-      <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-surface">
+      <div className="min-h-0 flex-1 overflow-auto bg-surface">
         <div className="grid-density" data-density={density}>
           <table
             aria-label="分组记录"
@@ -225,7 +222,7 @@ export function GroupedView({
                   <th
                     key={field.id}
                     scope="col"
-                    className="sticky top-0 z-panel border-b border-r border-border bg-surface-muted px-3 py-2 text-left text-xs font-medium text-muted-foreground"
+                    className="sticky top-0 z-panel border-b border-r border-border-subtle bg-table-header px-3 py-2 text-left text-xs font-medium text-muted-foreground"
                   >
                     {field.name}
                   </th>
