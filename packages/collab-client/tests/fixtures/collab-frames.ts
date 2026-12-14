@@ -15,7 +15,6 @@ export const ACTOR_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZB";
 export const FIELD_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZC";
 export const RECORD_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZD";
 export const OTHER_RECORD_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZE";
-export const THIRD_RECORD_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZF";
 export const SESSION_ID = "01JGZ7Z9K4QW3T5B8N2M6P1RZG";
 export const AT = "2026-01-02T03:04:05Z";
 
@@ -143,23 +142,12 @@ export const CONFLICT_BASE_AHEAD =
   FIELD_ID +
   '","reason":"base_version_ahead","current_version":9,"current_value":"server"}';
 
-export const CONFLICT_RECORD_DELETED =
-  '{"type":"conflict","record_id":"' +
-  OTHER_RECORD_ID +
-  '","field_id":"' +
-  FIELD_ID +
-  '","reason":"record_deleted","current_version":4,"current_value":null}';
-
 /**
  * 后端测试 TestUnknownFrameTypeKeepsTheConnection：帧级错误不影响连接。
  * message 是后端原文（internal/collab/session.go 的 "unknown frame type" 加上 details.type）。
  */
 export const ERROR_VALIDATION =
   '{"type":"error","code":"validation.invalid","message":"unknown frame type","details":{"type":"nonsense"}}';
-
-/** 协议「幂等与错误」：带 id 的帧级错误关联到那一条提交。 */
-export const ERROR_WITH_OP_ID =
-  '{"type":"error","code":"validation.invalid","message":"base_version 必须是整数","id":"c3"}';
 
 /** 协议「视图配置通道」：config 永远是整份配置，version 是 views.version，不占表序号。 */
 export const VIEW_OP_V7 =
