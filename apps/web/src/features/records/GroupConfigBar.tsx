@@ -1,4 +1,4 @@
-import { LayersIcon } from "lucide-react";
+import { CheckIcon, LayersIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
@@ -6,6 +6,8 @@ import { CONTROL_CLASS } from "@/components/common/controlClass";
 import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/cn";
 import {
   addGroupField,
   type GroupFieldCandidate,
@@ -30,37 +32,100 @@ export interface GroupConfigProps {
  * 配置是服务端视图的唯一权威，这里只产出「下一份 group 小节」交给页面写回。
  */
 export function GroupConfigBar({ fields, group, busy, onApply }: GroupConfigProps) {
+  // 两层：快捷下拉直接切维度（点一下写回一次），「自定义分组」才开弹层。
   const [open, setOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const reasonId = useId();
   const canGroup = fields.length > 0;
+  const current = [...group];
 
   return (
     <>
-      <AppButton
-        variant={group.length > 0 ? "secondary" : "ghost"}
-        size="sm"
-        disabled={busy || !canGroup}
-        aria-describedby={canGroup ? undefined : reasonId}
-        onClick={() => setOpen(true)}
-      >
-        <LayersIcon aria-hidden="true" />
-        分组
-      </AppButton>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <AppButton
+            variant={group.length > 0 ? "secondary" : "ghost"}
+            size="sm"
+            disabled={busy || !canGroup}
+            aria-describedby={canGroup ? undefined : reasonId}
+          >
+            <LayersIcon aria-hidden="true" />
+            分组
+          </AppButton>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-56 gap-1 p-1">
+          <p className="px-2 py-1 text-xs text-tertiary-foreground">按字段分组</p>
+          {fields.map((candidate) => {
+            const index = current.indexOf(candidate.id);
+            const selected = index >= 0;
+            const atLimit = !selected && current.length >= MAX_GROUP_FIELDS;
+            return (
+              <button
+                key={candidate.id}
+                type="button"
+                aria-pressed={selected}
+                disabled={busy || atLimit}
+                onClick={() =>
+                  onApply(
+                    selected
+                      ? withoutGroupField(current, index)
+                      : addGroupField(current, candidate.id, fields),
+                  )
+                }
+                className={cn(
+                  "flex items-center gap-2 rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-accent disabled:opacity-50",
+                  selected && "bg-primary-soft text-primary",
+                )}
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  {selected ? <CheckIcon aria-hidden="true" className="size-3.5" /> : null}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{candidate.name}</span>
+              </button>
+            );
+          })}
+          <div className="my-1 border-t border-border-subtle" />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setOpen(false);
+              setDialogOpen(true);
+            }}
+            className="rounded-sm px-2 py-1 text-left text-sm text-foreground transition-colors duration-fast hover:bg-accent disabled:opacity-50"
+          >
+            自定义分组…
+          </button>
+          {current.length > 0 ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                onApply([]);
+                setOpen(false);
+              }}
+              className="rounded-sm px-2 py-1 text-left text-sm text-destructive transition-colors duration-fast hover:bg-accent disabled:opacity-50"
+            >
+              清除分组
+            </button>
+          ) : null}
+        </PopoverContent>
+      </Popover>
       {/* 禁用原因常驻可见：ADR-0008 要求不依赖 hover。 */}
       {canGroup ? null : (
         <span id={reasonId} className="text-xs text-muted-foreground">
           没有可分组的字段
         </span>
       )}
-      {open ? (
+      {dialogOpen ? (
         <GroupConfigDialog
           fields={fields}
           group={group}
           busy={busy}
-          onClose={() => setOpen(false)}
+          onClose={() => setDialogOpen(false)}
           onApply={(next) => {
             onApply(next);
-            setOpen(false);
+            setDialogOpen(false);
           }}
         />
       ) : null}

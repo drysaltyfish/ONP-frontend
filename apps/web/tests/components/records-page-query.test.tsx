@@ -103,6 +103,8 @@ function renderPage() {
 
 function openFilter() {
   fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  // 快捷下拉先出现，「高级筛选」才开编辑弹层。
+  fireEvent.click(screen.getByRole("button", { name: "高级筛选…" }));
   return screen.getByRole("dialog");
 }
 
@@ -155,6 +157,7 @@ describe("记录页的筛选与排序接线", () => {
   it("排序面板只列可排序字段，应用后写回 sort 键", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "排序" }));
+    fireEvent.click(screen.getByRole("button", { name: "高级排序…" }));
     const dialog = screen.getByRole("dialog");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "添加排序" }));

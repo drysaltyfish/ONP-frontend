@@ -263,6 +263,8 @@ describe("记录页按视图配置渲染", () => {
   it("表格工具栏的分组入口写回 config.group 小节", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "分组" }));
+    // 快捷下拉先出现，「自定义分组」才开编辑弹层（票 ui-improve 体验修复）。
+    fireEvent.click(screen.getByRole("button", { name: "自定义分组…" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "添加分组" }));
     fireEvent.change(within(dialog).getByRole("combobox", { name: "分组字段 1" }), {
