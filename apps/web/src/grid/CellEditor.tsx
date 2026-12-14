@@ -66,7 +66,8 @@ export function CellEditor({
       ref={inputRef}
       type={control}
       aria-label={label}
-      className="w-full bg-surface px-1 text-cell text-foreground"
+      // 行内编辑器与单元格同高同底色：编辑态只多一圈蓝色描边，不改变格子的大小与位置。
+      className="h-full w-full bg-surface px-1 text-cell text-foreground outline-none focus-visible:ring-2 focus-visible:ring-grid-selected focus-visible:ring-inset"
       disabled={disabled}
       value={draft}
       onChange={(event) => onChange(event.target.value)}
