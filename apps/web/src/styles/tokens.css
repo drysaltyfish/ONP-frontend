@@ -221,6 +221,28 @@
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* 页面切换的进场：内容轻微上移淡入（消费方是 components/shell/PageTransition）。
+ * 只有换路由时重启动画，不重挂页面——重挂会让取数重新开始，比不做动画更闪。 */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility page-enter {
+  animation: page-enter var(--duration-base) ease-standard both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 /* 两档阴影：卡片级与弹层级。阴影色随前景翻转，暗色下不另写一份。 */
 @utility shadow-card {
   box-shadow: var(--shadow-card);

@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { AppButton } from "@/components/common/AppButton";
 import { NavigationDrawer } from "@/components/shell/NavigationDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { PageTransition } from "@/components/shell/PageTransition";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
 import {
@@ -130,7 +131,7 @@ export function AppShell({
         )}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           <PageHeader apps={apps} tables={tables} />
-          {children}
+          <PageTransition>{children}</PageTransition>
         </main>
       </div>
     </div>

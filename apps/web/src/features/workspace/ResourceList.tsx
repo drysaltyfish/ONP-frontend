@@ -5,6 +5,7 @@ import { AppButton } from "@/components/common/AppButton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 
 /**
  * 工作台与应用内两张列表页共用的展示壳：只接收数据与回调（约定第 1 条）。
@@ -68,10 +69,12 @@ export function ResourceList({
     (item): item is ResourceListItem & { id: string } => item.id !== undefined,
   );
   const ItemIcon = kind === "app" ? FolderIcon : TableIcon;
+  // 本机取数常在 10ms 内返回：骨架延迟显形，避免进页面闪一下（用户实测反馈）。
+  const showSkeleton = useDelayedLoading(loading);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
-      {loading ? <Skeleton variant="list" /> : null}
+      {showSkeleton ? <Skeleton variant="list" /> : null}
       {!loading && error !== null ? <ErrorState message={error} onRetry={onRetry} /> : null}
       {!loading && error === null && linked.length === 0 ? (
         <EmptyState

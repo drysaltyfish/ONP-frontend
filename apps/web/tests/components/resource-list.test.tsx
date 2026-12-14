@@ -27,13 +27,26 @@ function renderList(overrides: Partial<ResourceListProps> = {}) {
 }
 
 describe("ResourceList", () => {
-  it("加载态给骨架（忙碌状态），不渲染列表", () => {
+  it("加载态给骨架（忙碌状态），不渲染列表", async () => {
     renderList({ loading: true });
 
-    const status = screen.getByRole("status");
+    // 骨架延迟显形（本机取数很快）：等过延迟窗口才出现。
+    const status = await screen.findByRole("status");
     expect(status).toHaveAttribute("aria-busy", "true");
     expect(status).toHaveTextContent("加载中");
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("加载很快时不画骨架：150ms 内返回的取数不该闪一下", () => {
+    const view = renderList({ loading: true });
+    expect(screen.queryByRole("status")).toBeNull();
+
+    view.rerender(
+      <MemoryRouter>
+        <ResourceList {...props({ loading: false, items: [{ id: "app-1", name: "市场部" }] })} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("错误态显示原因并可重试", () => {

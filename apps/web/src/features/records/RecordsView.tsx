@@ -38,6 +38,7 @@ import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 import { recordTitleText } from "@/features/records/recordTitle";
 import type { Notice } from "@/lib/notices";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import type { CreateRecordResult, DeleteRecordResult } from "@/hooks/useRecordMutations";
 import type { PasteReport } from "@/hooks/usePasteWrite";
 
@@ -186,6 +187,8 @@ export function RecordsView({
   const statusId = useId();
   // 网格视口：没有可聚焦锚点时的焦点回位目标。
   const gridRef = useRef<HTMLDivElement | null>(null);
+  // 延迟显形：本机取数很快，立刻画骨架会闪；窗口内先留白（用户实测反馈）。
+  const showSkeleton = useDelayedLoading(loading);
 
   const activateCell = (cell: CellActivation) => {
     // 点按在触屏上不给单元格焦点（activeElement 是 body）；此时回位目标是网格本身，
@@ -309,7 +312,7 @@ export function RecordsView({
     // 未启用的类型（或别的客户端建的新类型）：只给标题与切回入口，不渲染半成品。
     content = <EmptyState title="该视图类型尚未启用" actions={[]} />;
   } else if (loading) {
-    content = <Skeleton variant="table" />;
+    content = showSkeleton ? <Skeleton variant="table" /> : <div className="min-h-0 flex-1" />;
   } else if (error !== null) {
     content = <ErrorState message={error} onRetry={onRetry} />;
   } else if (empty) {
