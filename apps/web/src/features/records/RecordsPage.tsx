@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
 import { Notice } from "@/components/common/Notice";
-import { FieldDialog } from "@/components/fields/FieldDialog";
+import { FieldManagement } from "@/features/records/FieldManagement";
 import {
   columnPatch,
   hideColumn,
@@ -36,19 +36,12 @@ import {
 import type { CellCommitIntent } from "@/grid/session";
 import type { FilterDraft } from "@/lib/filter";
 import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
-import {
-  describeFieldError,
-  fieldCreateBody,
-  type FieldDraft,
-  type FieldErrorCopy,
-} from "@/lib/fieldRules";
 import type { SortKey } from "@/lib/contract";
 import { isSortableField, sortFromConfig } from "@/lib/sort";
 import { useCellWrite } from "@/hooks/useCellWrite";
 import { useCollabConnection } from "@/hooks/useCollabConnection";
 import { useCollabPresence } from "@/hooks/useCollabPresence";
 import { useFields } from "@/hooks/useFields";
-import { useFieldMutations } from "@/hooks/useFieldMutations";
 import { useRecordMutations } from "@/hooks/useRecordMutations";
 import { type PasteReport, usePasteWrite } from "@/hooks/usePasteWrite";
 import { useRecords } from "@/hooks/useRecords";
@@ -83,9 +76,8 @@ export function RecordsPage() {
   const { tableId = "" } = useParams();
   const narrow = useNarrowScreen();
   const fields = useFields(tableId);
-  // 记录页就地新建字段（ui-improve-10）：与字段管理面板共用同一份表单与请求体。
-  const fieldWrites = useFieldMutations(tableId);
-  const [creatingField, setCreatingField] = useState(false);
+  // 字段管理（ui-improve-17）：面板在打开时才挂载，页面本身不为此取数。
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   // 协同连接只在这里建一次；视图同步、写入、在线状态与光标都复用它。
   const collab = useCollabConnection(tableId);
   // 默认入口：表格优先；列表里没有表格视图时回落到已实现渲染器的类型（票 m2-frontend-17）。
@@ -423,15 +415,6 @@ export function RecordsPage() {
     [gridFields, model.records, model.versions, writePaste],
   );
 
-  /** 新建字段：成功后重取字段列表，新列立刻出现在网格里。 */
-  const submitCreateField = async (draft: FieldDraft): Promise<FieldErrorCopy | null> => {
-    const outcome = await fieldWrites.createField(fieldCreateBody(draft));
-    if (!outcome.ok) return describeFieldError(outcome.error);
-    fields.reload();
-    setCreatingField(false);
-    return null;
-  };
-
   const onCellCommit = useCallback(
     (intent: CellCommitIntent) =>
       writeCell(intent.recordId, model.versions.get(intent.recordId), intent.fieldId, intent.value),
@@ -532,7 +515,7 @@ export function RecordsPage() {
         readOnlyReason={write.readOnlyReason}
         notices={notices}
         columnMenu={columnMenu}
-        onCreateField={() => setCreatingField(true)}
+        onManageFields={() => setFieldsOpen(true)}
         onRetry={() => {
           fields.reload();
           records.reload();
@@ -557,12 +540,7 @@ export function RecordsPage() {
         onEditBegin={write.beginText}
         onEditEnd={write.endText}
       />
-      <FieldDialog
-        open={creatingField}
-        onOpenChange={setCreatingField}
-        field={null}
-        onSubmit={submitCreateField}
-      />
+      {fieldsOpen ? <FieldManagement tableId={tableId} open onOpenChange={setFieldsOpen} /> : null}
     </div>
   );
 }

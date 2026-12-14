@@ -29,7 +29,8 @@ export type FieldDeleteOutcome =
 export interface FieldPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  tableName: string;
+  /** 表名只用于标题；记录页拿不到表名时传 null，标题退化为「字段」。 */
+  tableName: string | null;
   fields: Field[];
   loading: boolean;
   loadError: string | null;
@@ -147,7 +148,9 @@ export function FieldPanel({
       ? "新建字段"
       : view.kind === "edit"
         ? "编辑字段「" + fieldName(view.field) + "」"
-        : "「" + tableName + "」的字段";
+        : tableName === null
+          ? "字段"
+          : "「" + tableName + "」的字段";
 
   const warningText =
     receipt === null

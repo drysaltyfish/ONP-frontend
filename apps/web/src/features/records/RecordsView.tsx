@@ -67,8 +67,8 @@ export interface RecordsViewProps {
   gridKey: string;
   /** 列头菜单的动作（票 m2-frontend-08）；null 表示没有可写的视图配置，列头不给菜单入口。 */
   columnMenu: ColumnMenuActions | null;
-  /** 新建字段入口（ui-improve-10）：记录页就地加字段，不传就不出现。 */
-  onCreateField?: () => void;
+  /** 字段管理入口（ui-improve-17）：打开字段管理面板，不传就不出现。 */
+  onManageFields?: () => void;
   /** 视图入口：切换与最简维护（票 m2-frontend-06）。 */
   views: ViewBarProps;
   /** 筛选与排序面板的数据与回调；null 表示没有当前视图，配置无处可写（票 m2-frontend-07）。 */
@@ -159,7 +159,7 @@ export function RecordsView({
   gridAreaRef,
   gridKey,
   columnMenu,
-  onCreateField,
+  onManageFields,
   views,
   query,
   group,
@@ -294,7 +294,7 @@ export function RecordsView({
       hasNext={hasNext}
       onNextPage={onNextPage}
       onCreateRecord={toolbarCreate}
-      onCreateField={onCreateField}
+      onManageFields={onManageFields}
       createDisabled={readOnlyReason !== null}
       leading={narrow ? null : toolbarLeading}
     />

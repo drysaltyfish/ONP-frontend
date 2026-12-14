@@ -308,12 +308,15 @@ vi.mock("@/hooks/useFieldMutations", () => ({
   }),
 }));
 
-describe("记录页新建字段", () => {
-  it("就地建一个单选字段：类型与选项都进请求体", async () => {
+describe("记录页管理字段", () => {
+  it("工具栏「管理字段」打开字段面板，从面板里新建单选字段：类型与选项都进请求体", async () => {
     renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: "新建字段" }));
+    fireEvent.click(screen.getByRole("button", { name: "管理字段" }));
     const dialog = await screen.findByRole("dialog");
+    // 面板先给字段列表，「添加字段」是列表里的入口（与表列表页同一块面板）。
+    expect(within(dialog).getByRole("heading", { name: "字段" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "添加字段" }));
 
     fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "阶段" } });
     fireEvent.change(within(dialog).getByLabelText("类型"), {

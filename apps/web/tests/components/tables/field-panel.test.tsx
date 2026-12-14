@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { FieldPanel, type FieldDeleteOutcome } from "@/features/workspace/FieldPanel";
+import { FieldPanel, type FieldDeleteOutcome } from "@/components/fields/FieldPanel";
 import type { FieldDraft, FieldErrorCopy } from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 
