@@ -202,4 +202,19 @@ describe("记录页接上看板视图", () => {
     expect(within(sheet).getByRole("heading", { name: "筛选" })).toBeTruthy();
     expect(within(sheet).getByRole("heading", { name: "排序" })).toBeTruthy();
   });
+
+  it("点卡片打开这条记录的详情：标题是主字段，正文给当前视图的字段", async () => {
+    renderPage();
+
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "待开始" })).getByRole("button", {
+        name: /项目一/,
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "项目一" })).toBeInTheDocument();
+    expect(within(dialog).getByText("状态")).toBeInTheDocument();
+    expect(within(dialog).getByText("待开始")).toBeInTheDocument();
+  });
 });

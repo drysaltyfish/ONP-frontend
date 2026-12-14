@@ -147,6 +147,15 @@ describe("看板按分组字段分列", () => {
 });
 
 describe("看板卡片", () => {
+  it("点卡片把记录 id 交给容器（打开这条记录的详情）", () => {
+    const onOpenRecord = vi.fn<(recordId: string) => void>();
+    render(<KanbanView {...props({ onOpenRecord })} />);
+
+    // 整张卡是一个按钮：按钮名里带标题，点的是记录而不是某一格。
+    fireEvent.click(within(column("待开始")).getByRole("button", { name: /项目一/ }));
+    expect(onOpenRecord).toHaveBeenCalledWith("r1");
+  });
+
   it("标题是主字段，正文按 config.fields 的可见顺序取前 3 个非分组字段", () => {
     render(
       <KanbanView

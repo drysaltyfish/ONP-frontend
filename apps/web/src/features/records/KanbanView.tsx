@@ -32,23 +32,29 @@ export interface KanbanViewProps {
   /** 翻下一页：分页是全局的，任何一列的入口都走同一次请求。 */
   onNextPage: () => void;
   onRetry: () => void;
+  /** 点卡片打开记录详情；不传则卡片不可点（与只读展示保持一致）。 */
+  onOpenRecord?: (recordId: string) => void;
 }
 
-/** 卡片：主字段当标题，正文是按配置顺序的前 3 个可见字段，值交给字段注册表投影。 */
+/**
+ * 卡片：主字段当标题，正文是按配置顺序的前 3 个可见字段，值交给字段注册表投影。
+ * 接了 onOpenRecord 时整张卡是一个按钮——点开的是这条记录的详情，不是某一格。
+ */
 function KanbanCard({
   record,
   primaryField,
   cardFields,
+  onOpenRecord,
 }: {
   record: CellViewRecord;
   primaryField: CellViewField | null;
   cardFields: readonly CellViewField[];
+  onOpenRecord?: (recordId: string) => void;
 }) {
   // 没有主字段时记录 id 是唯一可读标识；有主字段但值为空时注册表会给统一占位（"-"）。
   const title = recordTitle(record, primaryField);
-
-  return (
-    <li className="flex flex-col gap-1 rounded-md bg-surface p-3 shadow-card">
+  const body = (
+    <>
       <h4 className="truncate text-sm font-medium text-foreground">{title}</h4>
       {cardFields.length === 0 ? null : (
         <div className="flex flex-col gap-0.5">
@@ -65,6 +71,22 @@ function KanbanCard({
           ))}
         </div>
       )}
+    </>
+  );
+
+  return (
+    <li className="rounded-md bg-surface shadow-card transition-colors duration-fast hover:bg-accent">
+      {onOpenRecord === undefined ? (
+        <div className="flex flex-col gap-1 p-3">{body}</div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onOpenRecord(record.id)}
+          className="flex w-full flex-col gap-1 rounded-md p-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+        >
+          {body}
+        </button>
+      )}
     </li>
   );
 }
@@ -72,7 +94,7 @@ function KanbanCard({
 /**
  * 看板视图（票 m2-frontend-13）：按分组字段的选项分列，只读呈现。
  * 不做卡片拖拽与字段内联编辑：行序没有模型（后端缺口 G3），写回与协同留给 W3；
- * 点卡片不打开详情，记录详情入口留给收口票评估。
+ * 点卡片打开记录详情（票 ui-improve-13）：容器负责详情弹层，看板只交出记录 id。
  *
  * 窄屏靠横向滚动：列宽固定，容器横向滚动，不压缩列内卡片。
  */
@@ -88,6 +110,7 @@ export function KanbanView({
   pending,
   onNextPage,
   onRetry,
+  onOpenRecord,
 }: KanbanViewProps) {
   if (loading) return <Skeleton variant="table" />;
   if (error !== null) return <ErrorState message={error} onRetry={onRetry} />;
@@ -126,6 +149,7 @@ export function KanbanView({
                     record={record}
                     primaryField={primaryField}
                     cardFields={cardFields}
+                    onOpenRecord={onOpenRecord}
                   />
                 ))}
               </ul>
