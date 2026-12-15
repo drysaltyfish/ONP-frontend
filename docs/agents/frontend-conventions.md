@@ -53,7 +53,15 @@ L2 别名（引入组件底座时新增，取舍见 [ADR-0009](../adr/0009-ui-co
 
 表格与外壳的语义 token（票 ui-foundation-07/09，名字以 `tokens.css` 为准）：密度两档用 `--row-height-compact` / `--row-height-comfortable` 与 `--cell-font-size-compact` / `--cell-font-size-comfortable`，由 `grid-density` 工具类落到 `--row-height` / `--cell-font-size`；行悬停用 `--row-hover`（由 accent 混入前景派生，可写格与已知只读格同底色，悬停都可见）；粘列右缘阴影用 `--sticky-shadow-width` / `--sticky-shadow-from`，消费方是 `shadow-sticky` 工具类。中间变量（`--row-height`、`--cell-font-size`）只在工具类里赋值，界面代码不直接写。
 
-圆角按上游刻度展开：`lg` 等于基准、`md` 为基准 × 0.8；基准取 0.625rem，使现有 `rounded-md` 仍是 0.5rem。字体走 `--app-font-sans`（含 `Noto Sans SC` 回退）并映射为 `font-sans`。
+飞书风格换肤引入的语义 token（波次 ui-improve-01，名字以 `tokens.css` 为准）：`--page`（页面底，灰）与 `--surface`（面板，白）分开，层级靠「灰底页面 + 白色面板 + 细边框」表达；`--border-subtle` 是行线与列表分隔，比 `--border` 更弱；`--tertiary-foreground` 给行号、计数、时间戳这类「有值但不抢眼」的位置；`--primary-soft` 与 `--destructive-soft` 是选中项与提示条的浅底；`--table-header` 与 `--grid-selected` 由网格与分组表格共用；阴影只有两档 `--shadow-card` / `--shadow-popover`，消费方是 `shadow-card` / `shadow-popover` 工具类，只给「离开页面」的东西用。面包屑层级分隔走 `crumb-item` 工具类的伪元素，不进 DOM——列表项的文本内容要只有层名。
+
+圆角按上游刻度展开：`lg` 等于基准、`md` 为基准 × 0.8；基准取 0.625rem，使现有 `rounded-md` 仍是 0.5rem。按钮的 6px 圆角不靠改基准（生成件的圆角刻度由契约用例钉住），而是 `components/common/AppButton.tsx` 在生成件外面统一收一次（约定第 10 条：不手改 `components/ui/**`）。字体走 `--app-font-sans`（含 `Noto Sans SC` 回退）并映射为 `font-sans`。
+
+弹层圆角 12px 也落在刻度上：`xl` 从上游的 ×1.4 压到 ×1.2，生成件的弹层直接用 `rounded-xl` 就吃到这一档；卡片用 `md`（8px），控件用 `sm`（6px）。不在包装层另起一个自定义圆角类——它与圆角工具类不在同一组，`cn` 合并时不会消解，谁生效取决于 CSS 生成顺序。
+
+暗色只重指一遍 L2 语义名，取值全部来自同一份 L1：`gray-750/800/850/950`、`blue-400/950`、`red-400/950` 是暗侧刻度，只被 `.dark` 引用，亮色的 L2 不碰它们。
+
+按钮的交互底色单独两档：`--surface-hover` 与 `--surface-pressed` 只从 `--surface` 与 `--foreground` 派生（暗色自动翻转），消费方是 `components/common/AppButton.tsx` 对中性档的统一补丁。生成件的 hover 走 `--muted`（等于 `--surface-muted`），在同样灰的页面底上看不出变化，所以仓库自己的按钮一律走这两档，别在业务组件里各写一遍 `hover:bg-…`。
 
 语义变量块**只允许**出现在 `tokens.css`：`styles/index.css` 里出现 `:root` 变量块视为违规，因为生成工具的默认写法会覆盖主题。
 

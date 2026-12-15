@@ -179,16 +179,45 @@ describe("记录页新建记录", () => {
     expect(screen.queryByText("没有记录")).toBeNull();
   });
 
-  it("非空表在工具栏与行尾各给一个入口，工具栏的入口打开表单", async () => {
+  it("非空表给两个入口：工具栏主操作与网格底部常驻的「+」行", async () => {
     table.reset([rowOf("rec-1", "第一条")]);
     renderPage();
 
-    // 行尾入口在网格之后，工具栏入口在右侧操作区：两处不是同一个按钮。
-    expect(screen.getAllByRole("button", { name: "新建记录" })).toHaveLength(2);
-    fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "新建记录" }));
+    // 工具栏那个是主操作，另一个是飞书形态的底部「+」行：两者都打开同一个表单。
+    const entries = screen.getAllByRole("button", { name: "新建记录" });
+    expect(entries).toHaveLength(2);
+    const toolbarEntry = within(screen.getByRole("toolbar")).getByRole("button", {
+      name: "新建记录",
+    });
+    const rowEntry = entries.find((entry) => entry !== toolbarEntry);
+    expect(rowEntry).toBeDefined();
+
+    fireEvent.click(rowEntry!);
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("标题")).toHaveValue("");
+  });
+
+  it("表尾「+」行在网格里、排在最后一条记录之后（随内容滚动）", () => {
+    table.reset([rowOf("rec-1", "第一条"), rowOf("rec-2", "第二条")]);
+    renderPage();
+
+    const grid = screen.getByRole("grid");
+    const rows = within(grid).getAllByRole("row");
+    const last = rows.at(-1)!;
+    expect(within(last).getByRole("button", { name: "新建记录" })).toBeInTheDocument();
+    // 表头占第 1 行，两条记录占 2、3，表尾行是第 4 行。
+    expect(last).toHaveAttribute("aria-rowindex", "4");
+  });
+
+  it("表尾行的加号与文字是同一个按钮：整行都可点，不是只有文字", () => {
+    table.reset([rowOf("rec-1", "第一条")]);
+    renderPage();
+
+    const last = within(screen.getByRole("grid")).getAllByRole("row").at(-1)!;
+    const button = within(last).getByRole("button", { name: "新建记录" });
+    // 加号在按钮内部：它不再是按钮旁边一块不可点的装饰。
+    expect(button.querySelector("svg")).not.toBeNull();
   });
 
   it("主字段为空时前端先拦下：不发请求，原因挂在主字段上", async () => {
@@ -260,5 +289,54 @@ describe("记录页删除记录", () => {
     expect(table.deleteCalls).toEqual(["rec-1"]);
     // 删掉唯一一条记录后回到空态，入口仍在。
     expect(screen.getByText("没有记录")).toBeInTheDocument();
+  });
+});
+
+// 记录页就地新建字段（ui-improve-10）：与字段管理面板共用同一份表单与请求体。
+const fieldWrites = vi.hoisted(() => ({ calls: [] as Array<Record<string, unknown>> }));
+vi.mock("@/hooks/useFieldMutations", () => ({
+  useFieldMutations: () => ({
+    createField: async (input: Record<string, unknown>) => {
+      fieldWrites.calls.push(input);
+      return { ok: true, field: { id: "f-new", name: String(input.name) } };
+    },
+    updateField: async () => ({ ok: false, error: new Error("unused") }),
+    deleteField: async () => ({ ok: false, error: new Error("unused") }),
+    restoreField: async () => ({ ok: false, error: new Error("unused") }),
+    reorderFields: async () => ({ ok: false, error: new Error("unused") }),
+    mutating: false,
+  }),
+}));
+
+describe("记录页管理字段", () => {
+  it("工具栏「管理字段」打开字段面板，从面板里新建单选字段：类型与选项都进请求体", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "管理字段" }));
+    const dialog = await screen.findByRole("dialog");
+    // 面板先给字段列表，「添加字段」是列表里的入口（与表列表页同一块面板）。
+    expect(within(dialog).getByRole("heading", { name: "字段" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "添加字段" }));
+
+    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "阶段" } });
+    fireEvent.change(within(dialog).getByLabelText("类型"), {
+      target: { value: "single_select" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "添加选项" }));
+    fireEvent.change(within(dialog).getAllByLabelText("选项名")[0]!, {
+      target: { value: "待开始" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+
+    await waitFor(() => {
+      expect(fieldWrites.calls).toHaveLength(1);
+    });
+    expect(fieldWrites.calls[0]).toEqual({
+      name: "阶段",
+      type: "single_select",
+      required: false,
+      unique: false,
+      options: [{ name: "待开始" }],
+    });
   });
 });

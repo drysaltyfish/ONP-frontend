@@ -1,4 +1,6 @@
-import { EllipsisIcon } from "lucide-react";
+// 表尾动作行是 ARIA grid 的一行，网格用 div 拼装（与 grid/Grid.tsx 同一取舍：虚拟行不能用 table）。
+/* oxlint-disable jsx-a11y/prefer-tag-over-role */
+import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -6,7 +8,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CellSheet } from "@/features/records/CellSheet";
+import { CellOptionMenu } from "@/features/records/CellOptionMenu";
 import { ColumnMenu, type ColumnMenuActions } from "@/features/records/ColumnMenu";
 import { CreateRecordDialog } from "@/features/records/CreateRecordDialog";
 import { PasteResultDialog } from "@/features/records/PasteResultDialog";
@@ -32,10 +35,13 @@ import {
   type GridProps,
 } from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
+import { ROW_NUMBER_WIDTH } from "@/grid/columns";
+import { fieldRegistry } from "@/grid/fields/registry";
 import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 import { recordTitleText } from "@/features/records/recordTitle";
 import type { Notice } from "@/lib/notices";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import type { CreateRecordResult, DeleteRecordResult } from "@/hooks/useRecordMutations";
 import type { PasteReport } from "@/hooks/usePasteWrite";
 
@@ -61,6 +67,8 @@ export interface RecordsViewProps {
   gridKey: string;
   /** 列头菜单的动作（票 m2-frontend-08）；null 表示没有可写的视图配置，列头不给菜单入口。 */
   columnMenu: ColumnMenuActions | null;
+  /** 字段管理入口（ui-improve-17）：打开字段管理面板，不传就不出现。 */
+  onManageFields?: () => void;
   /** 视图入口：切换与最简维护（票 m2-frontend-06）。 */
   views: ViewBarProps;
   /** 筛选与排序面板的数据与回调；null 表示没有当前视图，配置无处可写（票 m2-frontend-07）。 */
@@ -106,6 +114,14 @@ interface ActiveCell {
   recordId: string;
   fieldId: string;
   returnFocusTo: HTMLElement | null;
+  /** 被点单元格在视口里的位置：桌面态的选项下拉贴着它出现。 */
+  anchor: DOMRect | null;
+}
+
+/** 选项类字段的编辑控件：桌面给贴着单元格的下拉，窄屏给底部弹层。 */
+function isOptionField(field: CellViewField): boolean {
+  const control = fieldRegistry.get(field.type).editControl;
+  return control === "single_option" || control === "multi_option";
 }
 
 /**
@@ -143,6 +159,7 @@ export function RecordsView({
   gridAreaRef,
   gridKey,
   columnMenu,
+  onManageFields,
   views,
   query,
   group,
@@ -176,16 +193,20 @@ export function RecordsView({
   const statusId = useId();
   // 网格视口：没有可聚焦锚点时的焦点回位目标。
   const gridRef = useRef<HTMLDivElement | null>(null);
+  // 延迟显形：本机取数很快，立刻画骨架会闪；窗口内先留白（用户实测反馈）。
+  const showSkeleton = useDelayedLoading(loading);
 
   const activateCell = (cell: CellActivation) => {
     // 点按在触屏上不给单元格焦点（activeElement 是 body）；此时回位目标是网格本身，
     // 弹层关闭后键盘与读屏都能接着走（票 ui-foundation-14 第 5 条）。
     const focused = document.activeElement;
+    const onCell = focused instanceof HTMLElement && focused.getAttribute("role") === "gridcell";
     setActiveCell({
       recordId: cell.recordId,
       fieldId: cell.fieldId,
       returnFocusTo:
         focused instanceof HTMLElement && focused !== document.body ? focused : gridRef.current,
+      anchor: onCell ? focused.getBoundingClientRect() : null,
     });
   };
 
@@ -209,9 +230,9 @@ export function RecordsView({
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={"记录操作：" + labelOf(record)}>
+          <AppButton variant="ghost" size="icon-sm" aria-label={"记录操作：" + labelOf(record)}>
             <EllipsisIcon aria-hidden="true" />
-          </Button>
+          </AppButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
@@ -273,6 +294,7 @@ export function RecordsView({
       hasNext={hasNext}
       onNextPage={onNextPage}
       onCreateRecord={toolbarCreate}
+      onManageFields={onManageFields}
       createDisabled={readOnlyReason !== null}
       leading={narrow ? null : toolbarLeading}
     />
@@ -282,22 +304,12 @@ export function RecordsView({
   const createOpenEntry = () => setCreateOpen(true);
   const emptyActions =
     readOnlyReason === null ? [{ label: "新建记录", onSelect: createOpenEntry }] : [];
-  // 行尾入口：滚到最后一行时也够得着「新建记录」，不必回到工具栏。
-  const createFooter =
-    readOnlyReason === null ? (
-      <div className="flex items-center">
-        <Button variant="ghost" size="sm" onClick={createOpenEntry}>
-          新建记录
-        </Button>
-      </div>
-    ) : null;
-
   let content;
   if (viewUnsupported) {
     // 未启用的类型（或别的客户端建的新类型）：只给标题与切回入口，不渲染半成品。
     content = <EmptyState title="该视图类型尚未启用" actions={[]} />;
   } else if (loading) {
-    content = <Skeleton variant="table" />;
+    content = showSkeleton ? <Skeleton variant="table" /> : <div className="min-h-0 flex-1" />;
   } else if (error !== null) {
     content = <ErrorState message={error} onRetry={onRetry} />;
   } else if (empty) {
@@ -327,9 +339,36 @@ export function RecordsView({
             onCellCursor={onCellCursor}
             onEditBegin={onEditBegin}
             onEditEnd={onEditEnd}
+            // 表尾「+」行：随内容滚动，排在最后一条记录之后（ui-improve-14）。
+            trailingRow={
+              readOnlyReason === null ? (
+                <div
+                  role="gridcell"
+                  aria-colindex={1}
+                  className="flex min-w-0 flex-1 items-center border-b border-border-subtle"
+                >
+                  {/* 整行都是同一个按钮：加号与文字是一体的点击区，不是两个热区。 */}
+                  <button
+                    type="button"
+                    onClick={createOpenEntry}
+                    // Enter 由按钮自己处理：网格的键盘处理不该把它当成「激活选中格」。
+                    onKeyDown={(event) => event.stopPropagation()}
+                    className="flex h-full min-w-0 flex-1 items-center rounded-sm text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="sticky left-0 z-panel flex shrink-0 items-center justify-center bg-surface group-hover/trail:bg-row-hover"
+                      style={{ width: ROW_NUMBER_WIDTH }}
+                    >
+                      <PlusIcon className="size-4" />
+                    </span>
+                    <span className="px-3">新建记录</span>
+                  </button>
+                </div>
+              ) : undefined
+            }
           />
         </div>
-        {createFooter}
       </>
     );
   }
@@ -358,16 +397,29 @@ export function RecordsView({
       )}
       {content}
       {activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
-        <CellSheet
-          field={activeField}
-          record={activeRecord}
-          returnFocusTo={activeCell.returnFocusTo}
-          onClose={() => setActiveCell(null)}
-          // 提交结果原样交给弹层：被拒时不关闭、草稿不丢（票 m2-frontend-03 留下的接缝）。
-          onSubmit={(value) =>
-            onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
-          }
-        />
+        // 桌面态的选项字段走贴着单元格的下拉；窄屏与没有锚点时仍用底部弹层。
+        !narrow && isOptionField(activeField) && activeCell.anchor !== null ? (
+          <CellOptionMenu
+            field={activeField}
+            record={activeRecord}
+            anchor={activeCell.anchor}
+            onClose={() => setActiveCell(null)}
+            onSubmit={(value) =>
+              onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
+            }
+          />
+        ) : (
+          <CellSheet
+            field={activeField}
+            record={activeRecord}
+            returnFocusTo={activeCell.returnFocusTo}
+            onClose={() => setActiveCell(null)}
+            // 提交结果原样交给弹层：被拒时不关闭、草稿不丢（票 m2-frontend-03 留下的接缝）。
+            onSubmit={(value) =>
+              onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
+            }
+          />
+        )
       ) : null}
       <CreateRecordDialog
         open={createOpen}

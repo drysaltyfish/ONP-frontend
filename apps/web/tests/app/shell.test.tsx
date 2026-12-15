@@ -181,7 +181,10 @@ describe("应用外壳", () => {
   it("侧栏从应用进到当前应用的表，登出走会话 hook", async () => {
     renderAt("/apps/app-1/tables");
 
-    fireEvent.click(screen.getByRole("button", { name: "登出" }));
+    // 登出不常驻顶栏，收在用户菜单里（票 ui-improve-02「用户区」）。
+    expect(screen.queryByRole("button", { name: "登出" })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "zhangsan" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "登出" }));
     await waitFor(() => {
       expect(logout).toHaveBeenCalledTimes(1);
     });
@@ -283,6 +286,26 @@ describe("应用外壳", () => {
     fireEvent.click(expandButton("研发部"));
 
     expect(within(sidebar()).getByText("没有数据表")).toBeInTheDocument();
+  });
+
+  it("收起应用时表区退出无障碍树，但仍保留 aria-controls 的目标（动画期间不卸载）", () => {
+    renderAt("/");
+
+    fireEvent.click(expandButton("市场部"));
+    const regionId = expandButton("市场部").getAttribute("aria-controls");
+    expect(regionId).not.toBeNull();
+    const region = document.getElementById(regionId!);
+    expect(region).not.toBeNull();
+    expect(region).toHaveAttribute("aria-hidden", "false");
+    expect(within(region!).getByRole("link", { name: "客户" })).toBeInTheDocument();
+
+    // 展开另一个应用：手风琴让上一个收起，表区从读屏与 Tab 序里退出，
+    // 但 DOM 还在（高度过渡要动画），aria-controls 的目标始终有效。
+    fireEvent.click(expandButton("研发部"));
+
+    const collapsed = document.getElementById(regionId!);
+    expect(collapsed).toHaveAttribute("aria-hidden", "true");
+    expect(within(collapsed!).queryByRole("link", { name: "客户" })).toBeNull();
   });
 
   it("点应用名进入该应用时自动展开它", async () => {

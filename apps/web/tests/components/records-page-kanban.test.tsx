@@ -165,7 +165,7 @@ describe("记录页接上看板视图", () => {
   it("视图入口仍在：看板列脚也能翻页，切回表格的入口不被看板吃掉", () => {
     renderPage();
 
-    expect(screen.getByRole("combobox", { name: "视图" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "视图" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "加载更多（待开始）" }));
     expect(nextPage).toHaveBeenCalledTimes(1);
   });
@@ -201,5 +201,20 @@ describe("记录页接上看板视图", () => {
     const sheet = screen.getByRole("dialog");
     expect(within(sheet).getByRole("heading", { name: "筛选" })).toBeTruthy();
     expect(within(sheet).getByRole("heading", { name: "排序" })).toBeTruthy();
+  });
+
+  it("点卡片打开这条记录的详情：标题是主字段，正文给当前视图的字段", async () => {
+    renderPage();
+
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "待开始" })).getByRole("button", {
+        name: /项目一/,
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "项目一" })).toBeInTheDocument();
+    expect(within(dialog).getByText("状态")).toBeInTheDocument();
+    expect(within(dialog).getByText("待开始")).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import { Columns3Icon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,9 +57,9 @@ export function ColumnMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={"列操作：" + fieldName}>
+        <AppButton variant="ghost" size="icon-sm" aria-label={"列操作：" + fieldName}>
           <Columns3Icon aria-hidden="true" />
-        </Button>
+        </AppButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem disabled={busy || !canHide} onSelect={onHide}>

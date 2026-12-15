@@ -5,15 +5,15 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Notice } from "@/components/common/Notice";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FieldForm } from "@/features/workspace/FieldForm";
+import { FieldForm } from "@/components/fields/FieldForm";
 import {
   FIELD_TYPE_LABELS,
   isSystemField,
   type FieldDraft,
   type FieldErrorCopy,
-} from "@/features/workspace/fieldRules";
+} from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 
 /** 删除字段后视图的降级提示：来自 GET /views/{id} 的 warnings，由数据层取回。 */
@@ -29,7 +29,8 @@ export type FieldDeleteOutcome =
 export interface FieldPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  tableName: string;
+  /** 表名只用于标题；记录页拿不到表名时传 null，标题退化为「字段」。 */
+  tableName: string | null;
   fields: Field[];
   loading: boolean;
   loadError: string | null;
@@ -147,7 +148,9 @@ export function FieldPanel({
       ? "新建字段"
       : view.kind === "edit"
         ? "编辑字段「" + fieldName(view.field) + "」"
-        : "「" + tableName + "」的字段";
+        : tableName === null
+          ? "字段"
+          : "「" + tableName + "」的字段";
 
   const warningText =
     receipt === null
@@ -208,7 +211,7 @@ export function FieldPanel({
                       {field.required === true ? <Mark>必填</Mark> : null}
                       {field.unique === true ? <Mark>唯一</Mark> : null}
                       <span className="ml-auto flex items-center gap-1">
-                        <Button
+                        <AppButton
                           type="button"
                           variant="ghost"
                           size="xs"
@@ -217,8 +220,8 @@ export function FieldPanel({
                           onClick={() => void move(field, -1)}
                         >
                           上移
-                        </Button>
-                        <Button
+                        </AppButton>
+                        <AppButton
                           type="button"
                           variant="ghost"
                           size="xs"
@@ -227,9 +230,9 @@ export function FieldPanel({
                           onClick={() => void move(field, 1)}
                         >
                           下移
-                        </Button>
+                        </AppButton>
                         {system ? null : (
-                          <Button
+                          <AppButton
                             type="button"
                             variant="ghost"
                             size="xs"
@@ -238,10 +241,10 @@ export function FieldPanel({
                             onClick={() => setView({ kind: "edit", field })}
                           >
                             编辑
-                          </Button>
+                          </AppButton>
                         )}
                         {system ? null : (
-                          <Button
+                          <AppButton
                             type="button"
                             variant="ghost"
                             size="xs"
@@ -250,7 +253,7 @@ export function FieldPanel({
                             onClick={() => setPendingDelete(field)}
                           >
                             删除
-                          </Button>
+                          </AppButton>
                         )}
                       </span>
                     </li>
@@ -267,15 +270,15 @@ export function FieldPanel({
                     "」后，该字段与它的全部值会归档，30 天内可恢复；引用它的视图会给出降级提示。"}
                 </p>
                 <div className="flex gap-2">
-                  <Button
+                  <AppButton
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setPendingDelete(null)}
                   >
                     取消
-                  </Button>
-                  <Button
+                  </AppButton>
+                  <AppButton
                     type="button"
                     variant="destructive"
                     size="sm"
@@ -283,7 +286,7 @@ export function FieldPanel({
                     onClick={() => void remove(pendingDelete)}
                   >
                     删除
-                  </Button>
+                  </AppButton>
                 </div>
               </div>
             )}
@@ -293,7 +296,7 @@ export function FieldPanel({
                 <Notice title={"「" + receipt.name + "」已归档，30 天内可恢复"}>
                   {warningText === null || warningText === "" ? undefined : warningText}
                 </Notice>
-                <Button
+                <AppButton
                   type="button"
                   variant="outline"
                   size="sm"
@@ -303,7 +306,7 @@ export function FieldPanel({
                   onClick={() => void restore(receipt.fieldId)}
                 >
                   恢复
-                </Button>
+                </AppButton>
               </div>
             )}
 
@@ -314,7 +317,7 @@ export function FieldPanel({
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <Button
+              <AppButton
                 type="button"
                 variant="outline"
                 size="sm"
@@ -322,10 +325,15 @@ export function FieldPanel({
                 onClick={() => setView({ kind: "create" })}
               >
                 添加字段
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onOpenChange(false)}
+              >
                 关闭
-              </Button>
+              </AppButton>
             </div>
           </div>
         ) : (

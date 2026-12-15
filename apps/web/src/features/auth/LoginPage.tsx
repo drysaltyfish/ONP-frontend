@@ -1,9 +1,10 @@
+import { LayoutGridIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
+import { AppButton } from "@/components/common/AppButton";
 import { Notice } from "@/components/common/Notice";
 import { CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/useSession";
 
@@ -25,8 +26,17 @@ export function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-svh w-full items-center justify-center bg-surface-muted px-4 py-10">
-      <section className="flex w-full max-w-sm flex-col gap-4 rounded-lg border border-border bg-panel p-6 shadow-sm">
+    <main className="flex min-h-svh w-full items-center justify-center bg-page px-4 py-10">
+      <section className="flex w-full max-w-sm flex-col gap-5 rounded-md bg-panel p-8 shadow-card">
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground"
+          >
+            <LayoutGridIcon className="size-4" />
+          </span>
+          <span className="text-sm font-medium text-muted-foreground">维枢表格</span>
+        </div>
         <h1 id={titleId} className="text-xl font-semibold text-foreground">
           登录
         </h1>
@@ -64,9 +74,9 @@ export function LoginPage() {
               className={CONTROL_CLASS}
             />
           </div>
-          <Button type="submit" disabled={loading}>
+          <AppButton type="submit" disabled={loading}>
             登录
-          </Button>
+          </AppButton>
         </form>
       </section>
     </main>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Skeleton } from "@/components/common/Skeleton";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import {
   CALENDAR_WEEKS,
   type CalendarConfig,
@@ -101,16 +101,16 @@ export function CalendarView({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => changeMonth(-1)}>
+        <AppButton variant="outline" size="sm" onClick={() => changeMonth(-1)}>
           上个月
-        </Button>
+        </AppButton>
         <h2 aria-live="polite" className="min-w-24 text-center text-sm font-medium text-foreground">
           {month.year}年{month.month}月
         </h2>
-        <Button variant="outline" size="sm" onClick={() => changeMonth(1)}>
+        <AppButton variant="outline" size="sm" onClick={() => changeMonth(1)}>
           下个月
-        </Button>
-        <Button
+        </AppButton>
+        <AppButton
           variant="ghost"
           size="sm"
           onClick={() => {
@@ -119,7 +119,7 @@ export function CalendarView({
           }}
         >
           今天
-        </Button>
+        </AppButton>
       </div>
 
       {/* 窄屏横向滚动：列宽由表格自身撑开，不压缩格内文字。 */}
@@ -131,7 +131,7 @@ export function CalendarView({
                 <th
                   key={label}
                   scope="col"
-                  className="px-2 pb-1 text-xs font-normal text-muted-foreground"
+                  className="px-2 pb-1 text-xs font-normal text-tertiary-foreground"
                 >
                   {label}
                 </th>
@@ -146,7 +146,7 @@ export function CalendarView({
                   const isSelected = selected === day.date;
                   const isToday = day.date === today;
                   return (
-                    <td key={day.date} className="border border-border align-top">
+                    <td key={day.date} className="border border-border-subtle align-top">
                       <button
                         type="button"
                         aria-label={day.date + "，" + dayRecords.length + " 条记录"}
@@ -162,14 +162,21 @@ export function CalendarView({
                         className={cn(
                           "flex h-full w-full flex-col items-start gap-1 p-1 text-left",
                           day.inMonth ? "text-foreground" : "text-muted-foreground",
-                          isToday ? "bg-surface-muted font-medium" : "hover:bg-row-hover",
-                          isSelected ? "ring-2 ring-ring ring-inset" : "",
+                          isToday ? "bg-primary-soft" : "hover:bg-row-hover",
+                          isSelected ? "ring-2 ring-grid-selected ring-inset" : "",
                         )}
                       >
                         <span className="flex w-full items-center justify-between gap-1">
-                          <span className="tabular-nums">{day.dayOfMonth}</span>
+                          <span
+                            className={cn(
+                              "tabular-nums",
+                              isToday ? "font-medium text-primary" : undefined,
+                            )}
+                          >
+                            {day.dayOfMonth}
+                          </span>
                           {dayRecords.length === 0 ? null : (
-                            <span className="tabular-nums text-muted-foreground">
+                            <span className="tabular-nums text-tertiary-foreground">
                               {dayRecords.length}
                             </span>
                           )}
@@ -196,10 +203,7 @@ export function CalendarView({
       </div>
 
       {buckets.unscheduled.length === 0 ? null : (
-        <section
-          aria-label="未排期"
-          className="rounded-md border border-border bg-surface-muted p-2"
-        >
+        <section aria-label="未排期" className="rounded-md bg-surface-muted p-3">
           <h3 className="text-sm font-medium text-foreground">未排期</h3>
           <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             {buckets.unscheduled.map((record) => (
@@ -214,7 +218,7 @@ export function CalendarView({
       {selected === null || selectedRecords.length === 0 ? null : (
         <section
           aria-label={selected + " 的记录"}
-          className="rounded-md border border-border bg-panel p-2"
+          className="rounded-md bg-surface p-3 shadow-card"
         >
           <h3 className="mb-1 text-sm font-medium text-foreground">{selected}</h3>
           <ul className="flex flex-col gap-1">
@@ -244,9 +248,9 @@ export function CalendarView({
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
         <p className="text-xs text-muted-foreground">仅显示已加载 {records.length} 条</p>
         {hasNext ? (
-          <Button variant="outline" size="sm" disabled={pending} onClick={onNextPage}>
+          <AppButton variant="outline" size="sm" disabled={pending} onClick={onNextPage}>
             加载更多
-          </Button>
+          </AppButton>
         ) : null}
       </footer>
     </div>

@@ -83,6 +83,8 @@ export interface ViewRendererProps {
   pending: boolean;
   onNextPage: () => void;
   onRetry: () => void;
+  /** 打开记录详情（看板卡片点按）；渲染器不用它的可以忽略。 */
+  onOpenRecord?: (recordId: string) => void;
 }
 
 export interface ViewTypeRegistration {

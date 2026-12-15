@@ -1,10 +1,10 @@
+import { LayersIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { AppDialogContent } from "@/components/common/AppDialogContent";
+import { AppButton } from "@/components/common/AppButton";
 import { CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   addGroupField,
   type GroupFieldCandidate,
@@ -25,8 +25,9 @@ export interface GroupConfigProps {
 }
 
 /**
- * 表格工具栏的分组入口（票 17 补 W2 界面缺口）：最多两个可枚举字段。
- * 配置是服务端视图的唯一权威，这里只产出「下一份 group 小节」交给页面写回。
+ * 表格工具栏的分组入口（票 17、ui-improve-09）：点开就是分组编辑器，
+ * 选字段、加一层、改完点「应用」才写回——与筛选、排序同一条形态。
+ * 配置是服务端视图的唯一权威，这里只产出「下一份 group 小节」交给页面。
  */
 export function GroupConfigBar({ fields, group, busy, onApply }: GroupConfigProps) {
   const [open, setOpen] = useState(false);
@@ -35,47 +36,52 @@ export function GroupConfigBar({ fields, group, busy, onApply }: GroupConfigProp
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={busy || !canGroup}
-        aria-describedby={canGroup ? undefined : reasonId}
-        onClick={() => setOpen(true)}
-      >
-        分组
-      </Button>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <AppButton
+            variant={group.length > 0 ? "secondary" : "ghost"}
+            size="sm"
+            disabled={busy || !canGroup}
+            aria-describedby={canGroup ? undefined : reasonId}
+          >
+            <LayersIcon aria-hidden="true" />
+            分组
+          </AppButton>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80">
+          <p className="text-sm font-medium text-foreground">分组</p>
+          <GroupConfigEditor
+            fields={fields}
+            group={group}
+            busy={busy}
+            onCancel={() => setOpen(false)}
+            onApply={(next) => {
+              setOpen(false);
+              onApply(next);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
       {/* 禁用原因常驻可见：ADR-0008 要求不依赖 hover。 */}
       {canGroup ? null : (
         <span id={reasonId} className="text-xs text-muted-foreground">
           没有可分组的字段
         </span>
       )}
-      {open ? (
-        <GroupConfigDialog
-          fields={fields}
-          group={group}
-          busy={busy}
-          onClose={() => setOpen(false)}
-          onApply={(next) => {
-            onApply(next);
-            setOpen(false);
-          }}
-        />
-      ) : null}
     </>
   );
 }
 
-interface GroupConfigDialogProps {
+interface GroupConfigEditorProps {
   fields: readonly GroupFieldCandidate[];
   group: readonly string[];
   busy: boolean;
-  onClose: () => void;
+  onCancel: () => void;
   onApply: (group: string[]) => void;
 }
 
-/** 草稿是弹层本地状态：只有「应用」才把整份维度交给页面，中途改动不产生请求。 */
-function GroupConfigDialog({ fields, group, busy, onClose, onApply }: GroupConfigDialogProps) {
+/** 草稿是面板本地状态：只有「应用」才把整份维度交给页面，中途改动不产生请求。 */
+function GroupConfigEditor({ fields, group, busy, onCancel, onApply }: GroupConfigEditorProps) {
   const [draft, setDraft] = useState<string[]>(() => [...group]);
   const idBase = useId();
   const used = new Set(draft);
@@ -87,79 +93,67 @@ function GroupConfigDialog({ fields, group, busy, onClose, onApply }: GroupConfi
     fields.filter((candidate) => candidate.id === draft[index] || !used.has(candidate.id));
 
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <AppDialogContent aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle>分组</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-3">
-          {draft.map((fieldId, index) => {
-            const inputId = idBase + "-" + String(index);
-            return (
-              <div key={index} className="flex flex-col gap-1.5">
-                <Label htmlFor={inputId}>{"分组字段 " + String(index + 1)}</Label>
-                <select
-                  id={inputId}
-                  value={fieldId}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setDraft((current) =>
-                      next === ""
-                        ? withoutGroupField(current, index)
-                        : replaceGroupField(current, index, next, fields),
-                    );
-                  }}
-                  className={CONTROL_CLASS}
-                >
-                  <option value="">不分组</option>
-                  {optionsFor(index).map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            );
-          })}
-          <div className="flex">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy || !canAdd}
-              onClick={() => {
-                if (nextFree === undefined) return;
-                setDraft((current) => addGroupField(current, nextFree.id, fields));
+    <div className="flex flex-col gap-3">
+      {draft.map((fieldId, index) => {
+        const inputId = idBase + "-" + String(index);
+        return (
+          <div key={index} className="flex flex-col gap-1.5">
+            <Label htmlFor={inputId}>{"分组字段 " + String(index + 1)}</Label>
+            <select
+              id={inputId}
+              value={fieldId}
+              disabled={busy}
+              onChange={(event) => {
+                const next = event.target.value;
+                setDraft((current) =>
+                  next === ""
+                    ? withoutGroupField(current, index)
+                    : replaceGroupField(current, index, next, fields),
+                );
               }}
+              className={CONTROL_CLASS}
             >
-              添加分组
-            </Button>
+              <option value="">不分组</option>
+              {optionsFor(index).map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name}
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy || draft.length === 0}
-            onClick={() => setDraft([])}
-          >
-            清除分组
-          </Button>
-          <Button type="button" size="sm" disabled={busy} onClick={() => onApply(draft)}>
-            应用
-          </Button>
-        </DialogFooter>
-      </AppDialogContent>
-    </Dialog>
+        );
+      })}
+      <div className="flex">
+        <AppButton
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy || !canAdd}
+          onClick={() => {
+            if (nextFree === undefined) return;
+            setDraft((current) => addGroupField(current, nextFree.id, fields));
+          }}
+        >
+          添加分组
+        </AppButton>
+      </div>
+      <div className="flex justify-end gap-2">
+        <AppButton type="button" variant="outline" size="sm" onClick={onCancel}>
+          取消
+        </AppButton>
+        <AppButton
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy || draft.length === 0}
+          onClick={() => setDraft([])}
+        >
+          清除分组
+        </AppButton>
+        <AppButton type="button" size="sm" disabled={busy} onClick={() => onApply(draft)}>
+          应用
+        </AppButton>
+      </div>
+    </div>
   );
 }

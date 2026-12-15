@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
 import { Notice } from "@/components/common/Notice";
+import { FieldManagement } from "@/features/records/FieldManagement";
 import {
   columnPatch,
   hideColumn,
@@ -75,6 +76,8 @@ export function RecordsPage() {
   const { tableId = "" } = useParams();
   const narrow = useNarrowScreen();
   const fields = useFields(tableId);
+  // 字段管理（ui-improve-17）：面板在打开时才挂载，页面本身不为此取数。
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   // 协同连接只在这里建一次；视图同步、写入、在线状态与光标都复用它。
   const collab = useCollabConnection(tableId);
   // 默认入口：表格优先；列表里没有表格视图时回落到已实现渲染器的类型（票 m2-frontend-17）。
@@ -459,6 +462,7 @@ export function RecordsPage() {
           fieldsError={fields.error?.message ?? null}
           views={viewPanel}
           query={queryPanel}
+          group={groupPanel}
           queryRevision={(currentViewId ?? "none") + ":" + queryShape}
           narrow={narrow}
           onRetry={() => {
@@ -511,6 +515,7 @@ export function RecordsPage() {
         readOnlyReason={write.readOnlyReason}
         notices={notices}
         columnMenu={columnMenu}
+        onManageFields={() => setFieldsOpen(true)}
         onRetry={() => {
           fields.reload();
           records.reload();
@@ -535,6 +540,7 @@ export function RecordsPage() {
         onEditBegin={write.beginText}
         onEditEnd={write.endText}
       />
+      {fieldsOpen ? <FieldManagement tableId={tableId} open onOpenChange={setFieldsOpen} /> : null}
     </div>
   );
 }

@@ -41,6 +41,8 @@ describe("tokens.css 的契约名", () => {
     }
     expect(CSS).toMatch(/--radius:\s*0\.625rem/);
     expect(CSS).toMatch(/--radius-md:\s*calc\(var\(--radius\) \* 0\.8\)/);
+    // 弹层圆角按规格收到 12px：xl 从上游的 ×1.4 压到 ×1.2（票 ui-improve 评审收口）。
+    expect(CSS).toMatch(/--radius-xl:\s*calc\(var\(--radius\) \* 1\.2\)/);
   });
 
   it("字体栈有中文回退，并被映射成 font-sans", () => {
@@ -52,6 +54,13 @@ describe("tokens.css 的契约名", () => {
     expect(CSS).toMatch(/--row-hover:\s*color-mix\(in oklab, var\(--accent\)/);
     expect(CSS).toMatch(/--color-row-hover:\s*var\(--row-hover\)/);
     expect(CSS).not.toMatch(/--row-hover:\s*var\(--accent\)/);
+  });
+
+  it("按钮的 hover / pressed 是独立两档，且都从 surface 与前景派生", () => {
+    expect(CSS).toMatch(/--surface-hover:\s*color-mix\(in oklab, var\(--surface\)/);
+    expect(CSS).toMatch(/--surface-pressed:\s*color-mix\(in oklab, var\(--surface\)/);
+    expect(CSS).toMatch(/--color-surface-hover:\s*var\(--surface-hover\)/);
+    expect(CSS).toMatch(/--color-surface-pressed:\s*var\(--surface-pressed\)/);
   });
 
   it("语义名指向既有 L2，不另立取值", () => {

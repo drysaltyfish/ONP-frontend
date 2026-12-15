@@ -184,6 +184,36 @@ describe("协同 WebSocket 适配层", () => {
     expect(socket.status).toBe("offline");
     expect(sockets).toHaveLength(0);
   });
+
+  it("刷新后 access 令牌还没进内存：先续一次再建连，界面才不会一直「非实时」", async () => {
+    let token: string | null = null;
+    const refreshToken = vi.fn<() => Promise<boolean>>(async () => {
+      token = "tok-2";
+      return true;
+    });
+    const { socket, sockets } = setup({ getToken: () => token, refreshToken });
+
+    socket.start();
+    // 续期在飞时是 connecting，不是 offline：界面的「非实时」提示不该在这一瞬间闪。
+    expect(socket.status).toBe("connecting");
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]?.url).toContain("access_token=tok-2");
+  });
+
+  it("续不上令牌时不建连，停在 offline", async () => {
+    const refreshToken = vi.fn<() => Promise<boolean>>(async () => false);
+    const { socket, sockets } = setup({ getToken: () => null, refreshToken });
+
+    socket.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+    expect(sockets).toHaveLength(0);
+    expect(socket.status).toBe("offline");
+  });
 });
 function op(id: string) {
   return {

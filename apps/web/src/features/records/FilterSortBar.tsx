@@ -1,9 +1,9 @@
+import { ArrowUpDownIcon, ListFilterIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { COMPACT_CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppButton } from "@/components/common/AppButton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { CellViewFieldOption } from "@/grid/types";
 import type { SortKey } from "@/lib/contract";
 import {
@@ -72,8 +72,11 @@ export function FilterSortBar({
   onApplyFilter,
   onApplySort,
 }: FilterSortBarProps) {
-  const [open, setOpen] = useState<"filter" | "sort" | null>(null);
-  const close = () => setOpen(null);
+  // 一次只开一个面板：两个入口各自一个 Popover，开着哪个由 panel 决定。
+  const [panel, setPanel] = useState<"filter" | "sort" | null>(null);
+  // 已有配置的入口带激活态：用户一眼能看出当前视图开着筛选还是排序。
+  const filterActive = filter.conditions.length > 0 || filter.groups.length > 0;
+  const sortActive = sort.length > 0;
   const feedback =
     error === null ? null : (
       <p role="alert" className="text-xs text-destructive">
@@ -112,56 +115,52 @@ export function FilterSortBar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen("filter")}>
-        筛选
-      </Button>
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen("sort")}>
-        排序
-      </Button>
-      {feedback}
-
-      <Dialog
-        open={open === "filter"}
-        onOpenChange={(next) => {
-          if (!next) setOpen(null);
-        }}
-      >
-        <AppDialogContent aria-describedby={undefined} className="sm:max-w-xl">
-          <DialogTitle>筛选</DialogTitle>
+      <Popover open={panel === "filter"} onOpenChange={(next) => setPanel(next ? "filter" : null)}>
+        <PopoverTrigger asChild>
+          <AppButton variant={filterActive ? "secondary" : "ghost"} size="sm" disabled={busy}>
+            <ListFilterIcon aria-hidden="true" />
+            筛选
+          </AppButton>
+        </PopoverTrigger>
+        {/* 面板就是编辑器本身：条件行就在里面，「添加条件」加一行、改完点「应用」才写回。 */}
+        <PopoverContent align="start" className="max-h-96 w-96 overflow-y-auto">
+          <p className="text-sm font-medium text-foreground">筛选</p>
           <FilterEditor
             fields={fields}
             initial={filter}
             editable={filterEditable}
             busy={busy}
             onApply={(draft) => {
-              setOpen(null);
+              setPanel(null);
               onApplyFilter(draft);
             }}
-            onCancel={close}
+            onCancel={() => setPanel(null)}
           />
-        </AppDialogContent>
-      </Dialog>
+        </PopoverContent>
+      </Popover>
 
-      <Dialog
-        open={open === "sort"}
-        onOpenChange={(next) => {
-          if (!next) setOpen(null);
-        }}
-      >
-        <AppDialogContent aria-describedby={undefined}>
-          <DialogTitle>排序</DialogTitle>
+      <Popover open={panel === "sort"} onOpenChange={(next) => setPanel(next ? "sort" : null)}>
+        <PopoverTrigger asChild>
+          <AppButton variant={sortActive ? "secondary" : "ghost"} size="sm" disabled={busy}>
+            <ArrowUpDownIcon aria-hidden="true" />
+            排序
+          </AppButton>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="max-h-96 w-96 overflow-y-auto">
+          <p className="text-sm font-medium text-foreground">排序</p>
           <SortEditor
             fields={sortFields}
             initial={sort}
             busy={busy}
             onApply={(keys) => {
-              setOpen(null);
+              setPanel(null);
               onApplySort(keys);
             }}
-            onCancel={close}
+            onCancel={() => setPanel(null)}
           />
-        </AppDialogContent>
-      </Dialog>
+        </PopoverContent>
+      </Popover>
+      {feedback}
     </div>
   );
 }
@@ -194,9 +193,9 @@ function FilterEditor({ fields, initial, editable, busy, onApply, onCancel }: Fi
           当前视图的筛选包含暂不支持在界面上编辑的条件，只能清除。
         </output>
         <div className="flex justify-end">
-          <Button size="sm" disabled={busy} onClick={() => onApply(emptyFilterDraft())}>
+          <AppButton size="sm" disabled={busy} onClick={() => onApply(emptyFilterDraft())}>
             清除筛选
-          </Button>
+          </AppButton>
         </div>
       </div>
     );
@@ -257,17 +256,17 @@ function FilterEditor({ fields, initial, editable, busy, onApply, onCancel }: Fi
               <option value="and">满足全部</option>
               <option value="or">满足任一</option>
             </select>
-            <Button
+            <AppButton
               variant="ghost"
               size="sm"
               disabled={busy}
               onClick={() => setDraft((current) => withoutSubgroup(current, group.id))}
             >
               删除条件组
-            </Button>
+            </AppButton>
           </div>
           {group.conditions.map((condition, index) => conditionRow(condition, index))}
-          <Button
+          <AppButton
             variant="outline"
             size="sm"
             disabled={busy || firstField === undefined}
@@ -277,12 +276,12 @@ function FilterEditor({ fields, initial, editable, busy, onApply, onCancel }: Fi
             }}
           >
             添加条件
-          </Button>
+          </AppButton>
         </fieldset>
       ))}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        <AppButton
           variant="outline"
           size="sm"
           disabled={busy || firstField === undefined}
@@ -292,15 +291,15 @@ function FilterEditor({ fields, initial, editable, busy, onApply, onCancel }: Fi
           }}
         >
           添加条件
-        </Button>
-        <Button
+        </AppButton>
+        <AppButton
           variant="outline"
           size="sm"
           disabled={busy || firstField === undefined || draft.groups.length > 0}
           onClick={() => setDraft((current) => addSubgroup(current))}
         >
           添加条件组
-        </Button>
+        </AppButton>
       </div>
 
       {issues[0] === undefined ? null : (
@@ -310,22 +309,22 @@ function FilterEditor({ fields, initial, editable, busy, onApply, onCancel }: Fi
       )}
 
       <div className="flex justify-end gap-2">
-        <Button
+        <AppButton
           variant="outline"
           size="sm"
           disabled={busy || (draft.conditions.length === 0 && draft.groups.length === 0)}
           onClick={() => setDraft(emptyFilterDraft())}
         >
           清除全部条件
-        </Button>
+        </AppButton>
         {onCancel === null ? null : (
-          <Button variant="outline" size="sm" disabled={busy} onClick={onCancel}>
+          <AppButton variant="outline" size="sm" disabled={busy} onClick={onCancel}>
             取消
-          </Button>
+          </AppButton>
         )}
-        <Button size="sm" disabled={busy || issues.length > 0} onClick={() => onApply(draft)}>
+        <AppButton size="sm" disabled={busy || issues.length > 0} onClick={() => onApply(draft)}>
           应用
-        </Button>
+        </AppButton>
       </div>
     </div>
   );
@@ -390,9 +389,9 @@ function ConditionRow({ index, fields, condition, busy, onChange, onRemove }: Co
         <ValueControl field={selected} condition={condition} busy={busy} onChange={onChange} />
       )}
 
-      <Button variant="ghost" size="sm" aria-label="删除条件" disabled={busy} onClick={onRemove}>
+      <AppButton variant="ghost" size="sm" aria-label="删除条件" disabled={busy} onClick={onRemove}>
         删除
-      </Button>
+      </AppButton>
     </fieldset>
   );
 }
@@ -605,7 +604,7 @@ function SortEditor({ fields, initial, busy, onApply, onCancel }: SortEditorProp
               <option value="asc">升序</option>
               <option value="desc">降序</option>
             </select>
-            <Button
+            <AppButton
               variant="ghost"
               size="sm"
               aria-label="删除排序"
@@ -615,13 +614,13 @@ function SortEditor({ fields, initial, busy, onApply, onCancel }: SortEditorProp
               }
             >
               删除
-            </Button>
+            </AppButton>
           </fieldset>
         );
       })}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        <AppButton
           variant="outline"
           size="sm"
           disabled={busy || !canAddSortKey(sort) || nextFree === undefined}
@@ -631,26 +630,26 @@ function SortEditor({ fields, initial, busy, onApply, onCancel }: SortEditorProp
           }}
         >
           添加排序
-        </Button>
+        </AppButton>
       </div>
 
       <div className="flex justify-end gap-2">
-        <Button
+        <AppButton
           variant="outline"
           size="sm"
           disabled={busy || sort.length === 0}
           onClick={() => setSort(clearSort())}
         >
           清除全部
-        </Button>
+        </AppButton>
         {onCancel === null ? null : (
-          <Button variant="outline" size="sm" disabled={busy} onClick={onCancel}>
+          <AppButton variant="outline" size="sm" disabled={busy} onClick={onCancel}>
             取消
-          </Button>
+          </AppButton>
         )}
-        <Button size="sm" disabled={busy} onClick={() => onApply(sort)}>
+        <AppButton size="sm" disabled={busy} onClick={() => onApply(sort)}>
           应用
-        </Button>
+        </AppButton>
       </div>
     </div>
   );

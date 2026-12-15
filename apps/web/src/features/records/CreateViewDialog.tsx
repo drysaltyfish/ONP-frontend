@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Notice } from "@/components/common/Notice";
 import { CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
@@ -182,12 +182,12 @@ export function CreateViewDialog({
 
           {generalError === null ? null : <Notice tone="destructive" title={generalError} />}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <AppButton type="button" variant="outline" onClick={onClose}>
               取消
-            </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            </AppButton>
+            <AppButton type="submit" disabled={!canSubmit}>
               创建
-            </Button>
+            </AppButton>
           </DialogFooter>
         </form>
       </AppDialogContent>

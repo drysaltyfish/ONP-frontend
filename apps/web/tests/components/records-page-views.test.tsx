@@ -130,10 +130,11 @@ function firstHandle(): HTMLElement {
   return screen.getAllByRole("separator")[0]!;
 }
 
+/** 视图标签条按名称切换：标签条与选择器是同一个入口，只是形态不同。 */
+const VIEW_NAMES: Record<string, string> = { v1: "表格", v2: "本周", v3: "看板", v4: "时间轴" };
+
 function switchTo(viewId: string) {
-  fireEvent.change(screen.getByRole("combobox", { name: "视图" }), {
-    target: { value: viewId },
-  });
+  fireEvent.click(screen.getByRole("tab", { name: VIEW_NAMES[viewId] ?? viewId }));
 }
 
 // 看板的分页取数（票 m2-frontend-13）：这批用例只验证分派，取数给空页。
@@ -203,11 +204,11 @@ describe("记录页按视图配置渲染", () => {
   it("看板接上渲染器；仍不认识的类型给空态，选择器都能切回表格", async () => {
     renderPage();
 
-    // 选择器列出全部视图，包括还不认识的类型（别的客户端建的）。
+    // 标签条列出全部视图，包括还不认识的类型（别的客户端建的）。
     expect(
-      within(screen.getByRole("combobox", { name: "视图" }))
-        .getAllByRole("option")
-        .map((option) => option.textContent),
+      within(screen.getByRole("tablist", { name: "视图" }))
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
     ).toEqual(["表格", "本周", "看板", "时间轴"]);
 
     await act(async () => {

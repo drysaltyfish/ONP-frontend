@@ -142,6 +142,12 @@ export interface GridProps {
    */
   rowActions?: (record: CellViewRecord) => ReactNode;
   /**
+   * 末尾追加的一行（ui-improve-14）：随内容滚动、排在最后一条记录之后，
+   * 节点是这一行的单元格（role=gridcell），行容器与「在末尾」由网格负责。
+   * 新建记录这类「表尾动作行」放在这里，而不是网格外面再钉一条。
+   */
+  trailingRow?: ReactNode;
+  /**
    * 远端光标（票 m2-frontend-21）：按 (record, field) 返回停在该格的用户 id。
    * 网格只画框、不解释颜色与身份；窄屏由调用方决定不传。
    */
@@ -173,6 +179,7 @@ export function Grid({
   describedBy,
   columnHeaderAction,
   rowActions,
+  trailingRow,
   remoteCursors,
   onCellCursor,
   onEditBegin,
@@ -610,7 +617,7 @@ export function Grid({
     <div
       ref={setScrollNode}
       role="grid"
-      aria-rowcount={records.length + 1}
+      aria-rowcount={records.length + (trailingRow === undefined ? 1 : 2)}
       aria-colcount={fields.length + (rowActions === undefined ? 0 : 1)}
       aria-label={label}
       aria-describedby={describedBy}
@@ -621,19 +628,19 @@ export function Grid({
       onDoubleClick={handleDoubleClick}
       onPaste={handlePaste}
       onScroll={onScrollSample}
-      className="grid-density relative overflow-auto rounded-md border border-border bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      className="grid-density relative overflow-auto bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
       style={{ height: viewportHeight }}
     >
       <div
         role="row"
         aria-rowindex={1}
-        className="sticky top-0 z-panel flex min-w-full bg-surface-muted"
+        className="sticky top-0 z-panel flex min-w-full bg-table-header"
         style={{ width: totalWidth }}
       >
         {/* 行号列只放行号：列头用同宽的空白占位保持左右对齐。 */}
         <div
           aria-hidden="true"
-          className="sticky left-0 z-panel shrink-0 border-b border-r border-border bg-surface-muted"
+          className="sticky left-0 z-panel shrink-0 border-b border-border bg-table-header"
           style={{ width: ROW_NUMBER_WIDTH }}
         />
         {fields.map((field, index) => {
@@ -647,10 +654,8 @@ export function Grid({
               // 手柄自己带可读名称；列头靠 aria-labelledby 保住原名，不让手柄的名字拼进来。
               aria-labelledby={headerLabelId}
               className={[
-                "shrink-0 border-b border-r border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground",
-                isFrozenColumn(index)
-                  ? "sticky z-panel bg-surface-muted shadow-sticky"
-                  : "relative",
+                "group/header shrink-0 border-b border-r border-border-subtle px-3 py-2 text-left text-xs font-medium text-muted-foreground",
+                isFrozenColumn(index) ? "sticky z-panel bg-table-header shadow-sticky" : "relative",
               ].join(" ")}
               style={{
                 width,
@@ -660,7 +665,8 @@ export function Grid({
               <span id={headerLabelId}>{field.name}</span>
               {columnHeaderAction === undefined ? null : (
                 // 操作位钉在列头右缘内侧：列宽手柄占着 right-0 的 8px，两个热区不重叠。
-                <span className="absolute inset-y-0 right-2 flex items-center">
+                // 平时不占视觉，悬停或键盘聚焦列头时才显形（触屏点按同样能触发 focus-within）。
+                <span className="absolute inset-y-0 right-2 flex items-center opacity-0 transition-opacity duration-fast group-hover/header:opacity-100 focus-within:opacity-100">
                   {columnHeaderAction(field, index)}
                 </span>
               )}
@@ -691,7 +697,13 @@ export function Grid({
           </div>
         )}
       </div>
-      <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: totalWidth }}>
+      <div
+        style={{
+          height: virtualizer.getTotalSize() + (trailingRow === undefined ? 0 : rowHeightPx),
+          position: "relative",
+          width: totalWidth,
+        }}
+      >
         {items.map((item) => {
           const record = records[item.index];
           if (!record) return null;
@@ -706,7 +718,7 @@ export function Grid({
               {/* 行号：非数据列，既不带 data-row/data-col 也不参与选区与编辑。 */}
               <div
                 role="rowheader"
-                className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-r border-border bg-surface text-cell text-muted-foreground tabular-nums group-hover/row:bg-row-hover"
+                className="sticky left-0 z-panel flex shrink-0 items-center justify-center border-b border-border-subtle bg-table-header text-cell text-tertiary-foreground tabular-nums group-hover/row:bg-row-hover"
                 style={{ width: ROW_NUMBER_WIDTH }}
               >
                 {item.index + 1}
@@ -752,12 +764,12 @@ export function Grid({
                     data-col={colIndex}
                     tabIndex={-1}
                     className={[
-                      "relative flex shrink-0 items-center border-b border-r border-border px-3 text-cell",
+                      "relative flex shrink-0 items-center border-b border-border-subtle px-3 text-cell",
                       "group-hover/row:bg-row-hover",
                       isFrozenColumn(colIndex) ? "sticky z-panel shadow-sticky" : "",
                       // 已知只读只用弱化文字，不整块灰底：灰底会被读成「不可用」，而这里只是不可编辑。
                       access.writable ? "bg-surface" : "bg-surface text-muted-foreground",
-                      isSelected ? "ring-2 ring-inset ring-ring" : "",
+                      isSelected ? "ring-2 ring-inset ring-grid-selected" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
@@ -805,7 +817,7 @@ export function Grid({
                   // 行操作不参与选区与编辑：不带 data-row/data-col，
                   // 键盘事件也不冒泡给网格，免得 Enter 顺手打开行内编辑。
                   onKeyDown={(event) => event.stopPropagation()}
-                  className="flex shrink-0 items-center justify-center border-b border-border px-1"
+                  className="flex shrink-0 items-center justify-center border-b border-border-subtle px-1"
                   style={{ width: ROW_ACTIONS_WIDTH }}
                 >
                   {rowActions(record)}
@@ -814,6 +826,16 @@ export function Grid({
             </div>
           );
         })}
+        {trailingRow === undefined ? null : (
+          <div
+            role="row"
+            aria-rowindex={records.length + 2}
+            className="group/trail absolute left-0 top-0 flex w-full h-cell transition-colors duration-fast hover:bg-row-hover"
+            style={{ transform: "translateY(" + virtualizer.getTotalSize() + "px)" }}
+          >
+            {trailingRow}
+          </div>
+        )}
       </div>
     </div>
   );

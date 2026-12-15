@@ -1,9 +1,10 @@
+import { MenuIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogClose, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 export interface NavigationDrawerProps {
@@ -42,20 +43,22 @@ function NavigationDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm">
-          打开导航
-        </Button>
+        {/* 抽屉只在窄屏出现：触发器只留图标，文字留给读屏，顶栏才放得下用户区。 */}
+        <AppButton variant="ghost" size="icon-sm">
+          <MenuIcon aria-hidden="true" />
+          <span className="sr-only">打开导航</span>
+        </AppButton>
       </DialogTrigger>
       <AppDialogContent
         aria-describedby={undefined}
-        className="fixed top-0 left-0 flex h-full w-56 max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0"
+        className="fixed top-0 left-0 flex h-full w-60 max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 data-open:slide-in-from-left-4 data-closed:slide-out-to-left-4"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2">
-          <DialogTitle className="text-sm font-medium">导航</DialogTitle>
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-3">
+          <DialogTitle className="text-sm font-semibold">导航</DialogTitle>
           <DialogClose asChild>
-            <Button variant="ghost" size="sm">
-              关闭
-            </Button>
+            <AppButton variant="ghost" size="icon-sm" aria-label="关闭">
+              <XIcon aria-hidden="true" />
+            </AppButton>
           </DialogClose>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -66,6 +69,7 @@ function NavigationDialog({
             renderTables={renderTables}
             onToggleApp={onToggleApp}
             onNavigate={() => setOpen(false)}
+            className="w-full border-r-0"
           />
         </div>
       </AppDialogContent>

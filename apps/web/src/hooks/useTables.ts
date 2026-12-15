@@ -17,10 +17,20 @@ export interface TablesState {
   reload: () => void;
 }
 
-export function useTables(appId: string): TablesState {
+/** 键在没选应用时也给一个固定的空槽：禁用查询不会去取它，切回来时也不会读到上一次的值。 */
+const NO_APP = "__no_app__";
+
+/**
+ * appId 为 null 表示当前路由还没有应用（工作台、登录后首页）：这时不发请求。
+ * 外壳因此可以一直挂在同一层，不必按「有没有应用」切成两棵组件树——
+ * 那种切法会让整个外壳（包括侧栏）在进应用时重挂，界面闪一下（用户实测反馈）。
+ */
+export function useTables(appId: string | null): TablesState {
+  const enabled = appId !== null;
   const query = useListQuery<TablesResponse>(
-    queryKeys.tables(appId),
-    "/apps/" + encodeURIComponent(appId) + "/tables",
+    queryKeys.tables(appId ?? NO_APP),
+    "/apps/" + encodeURIComponent(appId ?? "") + "/tables",
+    { enabled },
   );
   return {
     tables: query.data?.items ?? [],

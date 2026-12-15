@@ -42,6 +42,7 @@ export function WorkspacePage() {
         emptyActionLabel={CREATE_LABEL}
         onEmptyAction={openCreate}
         action={{ label: CREATE_LABEL, onSelect: openCreate }}
+        kind="app"
       />
       <CreateAppDialog open={creating} onOpenChange={setCreating} onSubmit={handleCreate} />
     </>

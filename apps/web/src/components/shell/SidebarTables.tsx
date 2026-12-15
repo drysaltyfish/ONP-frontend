@@ -1,3 +1,4 @@
+import { TableIcon } from "lucide-react";
 import { NavLink } from "react-router";
 
 import type { ShellNavItem } from "@/components/shell/SidebarNav";
@@ -16,10 +17,10 @@ export interface SidebarTablesProps {
 
 function itemClass({ isActive }: { isActive: boolean }): string {
   return cn(
-    "block truncate rounded-md px-2 py-1 text-sm transition-colors duration-fast",
+    "flex items-center gap-2 truncate rounded-md px-2 py-1.5 text-sm transition-colors duration-fast",
     isActive
-      ? "bg-surface font-medium text-foreground"
-      : "text-muted-foreground hover:bg-surface hover:text-foreground",
+      ? "bg-primary-soft font-medium text-primary"
+      : "text-muted-foreground hover:bg-accent hover:text-foreground",
   );
 }
 
@@ -31,7 +32,7 @@ export function SidebarTables({ appId, tables, loading, onNavigate }: SidebarTab
   if (loading) return null;
   // 没有表时给一行，不留空白段（票面「空态」）。
   if (tables.length === 0) {
-    return <li className="px-2 py-1 text-sm text-muted-foreground">没有数据表</li>;
+    return <li className="px-2 py-1.5 text-sm text-tertiary-foreground">没有数据表</li>;
   }
 
   return (
@@ -44,7 +45,8 @@ export function SidebarTables({ appId, tables, loading, onNavigate }: SidebarTab
             onClick={onNavigate}
             className={itemClass}
           >
-            {table.name}
+            <TableIcon aria-hidden="true" className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{table.name}</span>
           </NavLink>
         </li>
       ))}

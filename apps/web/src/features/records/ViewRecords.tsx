@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { FilterSortBar, type FilterSortBarProps } from "@/features/records/FilterSortBar";
+import { RecordDetailSheet } from "@/features/records/RecordDetailSheet";
 import { ViewBar, type ViewBarProps } from "@/features/records/ViewBar";
 import { ViewConfigSheet } from "@/features/records/ViewConfigSheet";
 import { ViewWarnings } from "@/features/records/ViewWarnings";
@@ -69,6 +70,12 @@ export function ViewRecords({
     [fields, pages.records],
   );
   const primaryFieldId = fields.find((field) => field.is_primary === true)?.id ?? null;
+  // 记录详情（票 ui-improve-13）：看板卡片点开后的一张只读详情，记录从已加载页里取。
+  const [detailRecordId, setDetailRecordId] = useState<string | null>(null);
+  const detailRecord =
+    detailRecordId === null
+      ? undefined
+      : model.records.find((record) => record.id === detailRecordId);
   const viewBar = <ViewBar {...views} />;
   const filterBar =
     query === null ? null : <FilterSortBar key={queryRevision} {...query} narrow={narrow} />;
@@ -108,7 +115,16 @@ export function ViewRecords({
           pages.reload();
           onRetry();
         }}
+        onOpenRecord={setDetailRecordId}
       />
+      {detailRecord === undefined ? null : (
+        <RecordDetailSheet
+          record={detailRecord}
+          fields={model.fields}
+          primaryFieldId={primaryFieldId}
+          onClose={() => setDetailRecordId(null)}
+        />
+      )}
     </div>
   );
 }

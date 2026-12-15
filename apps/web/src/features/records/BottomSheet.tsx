@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { AppDialogContent } from "@/components/common/AppDialogContent";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogClose, DialogTitle } from "@/components/ui/dialog";
 
 export interface BottomSheetProps {
@@ -40,9 +40,9 @@ export function BottomSheet({
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
           <DialogTitle className="text-sm font-medium">{title}</DialogTitle>
           <DialogClose asChild>
-            <Button variant="ghost" size="sm">
+            <AppButton variant="ghost" size="sm">
               关闭
-            </Button>
+            </AppButton>
           </DialogClose>
         </div>
         <div className="px-4 py-3">{children}</div>

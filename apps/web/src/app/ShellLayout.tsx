@@ -8,8 +8,6 @@ import { useApps } from "@/hooks/useApps";
 import { useSession } from "@/hooks/useSession";
 import { useTables } from "@/hooks/useTables";
 
-const NO_TABLES: ShellNavItem[] = [];
-
 /** 名称缺失时退化为 id：侧栏与页头都要能指认出一项。 */
 function toNavItems(items: ReadonlyArray<{ id?: string; name?: string }>): ShellNavItem[] {
   const nav: ShellNavItem[] = [];
@@ -32,6 +30,8 @@ export function ShellLayout() {
   const appId = deepest?.params.appId ?? null;
   const tableId = deepest?.params.tableId ?? null;
   const { authenticated } = useSession();
+  // 面包屑查表名用：没有应用时查询是关的（useTables 收 null），外壳不因此换一棵树。
+  const { tables } = useTables(appId);
 
   // 展开集合只有一项（手风琴）。当前应用变化时自动展开它；手动收起后保持收起——
   // 展开状态是用户操作的结果，不能每次渲染都从路由重推一遍。
@@ -64,22 +64,14 @@ export function ShellLayout() {
   // 祖先标记只在进入表这一层时给：应用页那一层自己就是当前页（aria-current）。
   const ancestorAppId = tableId === null ? null : appId;
 
-  // useTables 需要应用 id，而 hook 不能条件调用：有当前应用时另起一层取面包屑用的表。
-  return appId === null ? (
+  // 外壳始终是同一棵树：工作台与应用页之间切换时不重挂侧栏与顶栏。
+  return (
     <ShellFrame
-      ancestorAppId={null}
-      expandedAppId={expandedAppId}
-      renderTables={renderTables}
-      onToggleApp={onToggleApp}
-      tables={NO_TABLES}
-    />
-  ) : (
-    <CurrentAppTables
-      appId={appId}
       ancestorAppId={ancestorAppId}
       expandedAppId={expandedAppId}
       renderTables={renderTables}
       onToggleApp={onToggleApp}
+      tables={toNavItems(tables)}
     />
   );
 }
@@ -90,11 +82,6 @@ interface FrameContext {
   expandedAppId: string | null;
   renderTables: (appId: string, onNavigate?: () => void) => ReactNode;
   onToggleApp: (appId: string) => void;
-}
-
-function CurrentAppTables({ appId, ...frame }: FrameContext & { appId: string }) {
-  const { tables } = useTables(appId);
-  return <ShellFrame {...frame} tables={toNavItems(tables)} />;
 }
 
 /**

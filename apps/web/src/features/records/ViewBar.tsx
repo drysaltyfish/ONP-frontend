@@ -1,12 +1,21 @@
+import { CopyIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 
+import { AppButton } from "@/components/common/AppButton";
 import { AppDialogContent } from "@/components/common/AppDialogContent";
-import { COMPACT_CONTROL_CLASS, CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
+import { CONTROL_CLASS } from "@/components/common/controlClass";
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { CreateViewDialog } from "@/features/records/CreateViewDialog";
 import { creatableViewTypes } from "@/features/records/viewTypes";
+import { cn } from "@/lib/cn";
 import type { ApiError } from "@/lib/api";
 import type { Field, ViewCreateRequest } from "@/lib/contract";
 
@@ -51,7 +60,7 @@ function freeViewName(views: ViewChoice[]): string {
 }
 
 /**
- * 记录页的视图入口：切换、按类型新建、复制、重命名、删除（票 m2-frontend-06 / 12）。
+ * 记录页的视图入口：标签条切换、按类型新建、维护动作收进「视图操作」菜单（票 m2-frontend-06 / 12）。
  * 展示组件：只收数据与回调，不发请求，也不判断服务端能力（约定第 1 条）。
  * 类型与配置项来自 viewTypes 注册表，这里不写第二份类型分支。
  */
@@ -68,7 +77,6 @@ export function ViewBar({
   onRename,
   onDelete,
 }: ViewBarProps) {
-  const selectId = useId();
   const renameInputId = useId();
   const deleteReasonId = useId();
   const [createOpen, setCreateOpen] = useState(false);
@@ -95,64 +103,89 @@ export function ViewBar({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-1">
       {views.length === 0 ? null : (
-        <>
-          <Label htmlFor={selectId} className="sr-only">
-            视图
-          </Label>
-          <select
-            id={selectId}
-            value={currentId ?? ""}
-            disabled={busy}
-            onChange={(event) => onSelect(event.target.value)}
-            className={COMPACT_CONTROL_CLASS + " max-w-40"}
-          >
-            {views.map((view) => (
-              <option key={view.id} value={view.id}>
+        <div
+          role="tablist"
+          aria-label="视图"
+          className="flex max-w-full items-center gap-0.5 overflow-x-auto"
+        >
+          {views.map((view) => {
+            const selected = view.id === currentId;
+            return (
+              <button
+                key={view.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                disabled={busy}
+                onClick={() => onSelect(view.id)}
+                className={cn(
+                  "shrink-0 rounded-sm border-b-2 px-2 py-1 text-sm whitespace-nowrap transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+                  selected
+                    ? "border-primary font-medium text-primary"
+                    : "border-transparent text-muted-foreground hover:bg-surface-hover hover:text-foreground active:bg-surface-pressed",
+                )}
+              >
                 {view.name}
-              </option>
-            ))}
-          </select>
-        </>
+              </button>
+            );
+          })}
+        </div>
       )}
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => setCreateOpen(true)}>
-        新建视图
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={busy || !hasCurrent}
-        onClick={() => {
-          if (current !== null) onDuplicate(current.id);
-        }}
+      <AppButton
+        variant="ghost"
+        size="icon-sm"
+        aria-label="新建视图"
+        disabled={busy}
+        onClick={() => setCreateOpen(true)}
       >
-        复制视图
-      </Button>
-      <Button variant="outline" size="sm" disabled={busy || !hasCurrent} onClick={openRename}>
-        重命名
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={busy || !canDelete}
-        aria-describedby={canDelete ? undefined : deleteReasonId}
-        onClick={() => setDeleteOpen(true)}
-      >
-        删除
-      </Button>
-      {/* 禁用原因常驻可见：ADR-0008 要求不依赖 hover，读屏也通过 aria-describedby 拿到它。 */}
-      {canDelete ? null : (
-        <span id={deleteReasonId} className="text-xs text-muted-foreground">
-          至少保留一个视图
-        </span>
-      )}
+        <PlusIcon aria-hidden="true" />
+      </AppButton>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <AppButton variant="ghost" size="icon-sm" aria-label="视图操作" disabled={busy}>
+            <EllipsisIcon aria-hidden="true" />
+          </AppButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            disabled={!hasCurrent}
+            onSelect={() => {
+              if (current !== null) onDuplicate(current.id);
+            }}
+          >
+            <CopyIcon aria-hidden="true" />
+            复制视图
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={!hasCurrent} onSelect={openRename}>
+            <PencilIcon aria-hidden="true" />
+            重命名
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={!canDelete}
+            aria-describedby={canDelete ? undefined : deleteReasonId}
+            onSelect={() => setDeleteOpen(true)}
+          >
+            <Trash2Icon aria-hidden="true" />
+            删除
+          </DropdownMenuItem>
+          {/* 禁用原因在菜单里常驻可见：ADR-0008 要求不依赖 hover，读屏通过 aria-describedby 拿到它。 */}
+          {canDelete ? null : (
+            <span id={deleteReasonId} className="px-1.5 py-1 text-xs text-muted-foreground">
+              至少保留一个视图
+            </span>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {error === null ? null : (
         <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
           <span>{error}</span>
-          <Button variant="ghost" size="sm" onClick={onRetry}>
+          <AppButton variant="ghost" size="sm" onClick={onRetry}>
             重试
-          </Button>
+          </AppButton>
         </div>
       )}
 
@@ -186,17 +219,17 @@ export function ViewBar({
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button
+              <AppButton
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setRenameOpen(false)}
               >
                 取消
-              </Button>
-              <Button type="submit" size="sm" disabled={!canSubmitRename}>
+              </AppButton>
+              <AppButton type="submit" size="sm" disabled={!canSubmitRename}>
                 保存
-              </Button>
+              </AppButton>
             </div>
           </form>
         </AppDialogContent>
@@ -209,10 +242,10 @@ export function ViewBar({
             {current === null ? "" : "「" + current.name + "」将被删除，记录不受影响。"}
           </DialogDescription>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>
+            <AppButton variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>
               取消
-            </Button>
-            <Button
+            </AppButton>
+            <AppButton
               size="sm"
               disabled={busy || current === null}
               onClick={() => {
@@ -221,7 +254,7 @@ export function ViewBar({
               }}
             >
               删除视图
-            </Button>
+            </AppButton>
           </div>
         </AppDialogContent>
       </Dialog>

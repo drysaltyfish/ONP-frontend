@@ -4,7 +4,7 @@ import { XIcon } from "lucide-react";
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Notice } from "@/components/common/Notice";
 import { CONTROL_CLASS } from "@/components/common/controlClass";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
@@ -53,12 +53,12 @@ function CreateDialogShell({
             </Notice>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <AppButton type="button" variant="outline" onClick={() => onOpenChange(false)}>
               取消
-            </Button>
-            <Button type="submit" disabled={pending}>
+            </AppButton>
+            <AppButton type="submit" disabled={pending}>
               创建
-            </Button>
+            </AppButton>
           </DialogFooter>
         </form>
       </AppDialogContent>
@@ -286,7 +286,7 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
                   />
                 </div>
               ) : null}
-              <Button
+              <AppButton
                 type="button"
                 variant="ghost"
                 size="icon-sm"
@@ -296,11 +296,11 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
                 }
               >
                 <XIcon aria-hidden="true" />
-              </Button>
+              </AppButton>
             </fieldset>
           );
         })}
-        <Button
+        <AppButton
           type="button"
           variant="outline"
           size="sm"
@@ -310,7 +310,7 @@ export function CreateTableDialog({ open, onOpenChange, onSubmit }: CreateTableD
           }
         >
           添加初始字段
-        </Button>
+        </AppButton>
       </div>
     </CreateDialogShell>
   );

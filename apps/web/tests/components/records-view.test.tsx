@@ -63,10 +63,11 @@ afterEach(() => {
 });
 
 describe("RecordsView", () => {
-  it("加载态给骨架（忙碌状态），不渲染网格", () => {
+  it("加载态给骨架（忙碌状态），不渲染网格", async () => {
     render(<RecordsView {...props({ loading: true })} />);
 
-    const status = screen.getByRole("status");
+    // 骨架延迟显形：本机取数很快，立刻画骨架会闪（票 ui-improve 体验修复）。
+    const status = await screen.findByRole("status");
     expect(status).toHaveAttribute("aria-busy", "true");
     expect(status).toHaveTextContent("加载中");
     expect(screen.queryByRole("grid")).toBeNull();

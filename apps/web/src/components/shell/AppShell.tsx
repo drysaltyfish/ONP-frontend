@@ -1,11 +1,19 @@
+import { ChevronDownIcon, LayoutGridIcon, LogOutIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { AppButton } from "@/components/common/AppButton";
 import { NavigationDrawer } from "@/components/shell/NavigationDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { PageTransition } from "@/components/shell/PageTransition";
 import { SidebarNav, type ShellNavItem } from "@/components/shell/SidebarNav";
 import { useNarrowScreen } from "@/components/shell/useNarrowScreen";
-import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export interface AppShellProps {
   apps: ShellNavItem[];
@@ -24,8 +32,14 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
+/** 用户名首字：头像位只有这一个字，完整名字仍在旁边（窄屏下头像自己带 title）。 */
+function initialOf(name: string): string {
+  return name.slice(0, 1).toUpperCase();
+}
+
 /**
- * 应用外壳：顶栏（产品名、当前用户、登出）、侧栏与内容区。
+ * 应用外壳：顶栏（产品名、用户菜单、登出）、侧栏与内容区。
+ * 登出是破坏性动作，收进用户菜单，不常驻顶栏（票面「实现范围」第 1 条）。
  * 页面只经 Outlet 进入内容区，不再各自写居中容器（票面「实现范围」）。
  */
 export function AppShell({
@@ -44,10 +58,10 @@ export function AppShell({
   // 两档各自渲染自己的侧栏，同名导航元素不同时存在，所以没有跨档的 id / aria-controls 关联。
 
   return (
-    <div className="flex min-h-svh flex-col bg-background text-foreground">
+    <div className="flex min-h-svh flex-col bg-page text-foreground">
       <header
         role="banner"
-        className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-4"
+        className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3"
       >
         {narrow ? (
           <NavigationDrawer
@@ -58,16 +72,51 @@ export function AppShell({
             onToggleApp={onToggleApp}
           />
         ) : null}
-        <Link to="/" className="text-sm font-semibold text-foreground">
-          维枢表格
+        <Link
+          to="/"
+          className="flex items-center gap-2 rounded-md px-1 py-1 text-sm font-semibold text-foreground transition-colors duration-fast hover:bg-accent"
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
+          >
+            <LayoutGridIcon className="size-3.5" />
+          </span>
+          {/* 窄屏顶栏只留图标位：文字会挤掉导航与用户区，读屏仍能拿到产品名。 */}
+          <span className={narrow ? "sr-only" : "whitespace-nowrap"}>维枢表格</span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          <span className="max-w-40 truncate text-sm text-muted-foreground">
-            {userName ?? "未登录"}
-          </span>
-          <Button variant="outline" size="sm" onClick={onLogout}>
-            登出
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <AppButton
+                variant="ghost"
+                size={narrow ? "icon-sm" : "sm"}
+                className={narrow ? undefined : "gap-2"}
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-medium text-muted-foreground"
+                >
+                  {userName === null ? "-" : initialOf(userName)}
+                </span>
+                <span className={narrow ? "sr-only" : "max-w-40 truncate"}>
+                  {userName ?? "未登录"}
+                </span>
+                {narrow ? null : (
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className="size-3.5 text-tertiary-foreground"
+                  />
+                )}
+              </AppButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-32">
+              <DropdownMenuItem onSelect={onLogout} className="gap-2">
+                <LogOutIcon aria-hidden="true" />
+                登出
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
@@ -82,7 +131,7 @@ export function AppShell({
         )}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           <PageHeader apps={apps} tables={tables} />
-          {children}
+          <PageTransition>{children}</PageTransition>
         </main>
       </div>
     </div>

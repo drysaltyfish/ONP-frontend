@@ -9,7 +9,7 @@ import {
   FIELD_TYPE_LABELS,
   moveFieldIds,
   validateFieldDraft,
-} from "@/features/workspace/fieldRules";
+} from "@/lib/fieldRules";
 import type { Field } from "@/lib/contract";
 import { ApiError } from "@/lib/api";
 

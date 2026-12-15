@@ -1,6 +1,6 @@
 import { AppDialogContent } from "@/components/common/AppDialogContent";
 import { Notice } from "@/components/common/Notice";
-import { Button } from "@/components/ui/button";
+import { AppButton } from "@/components/common/AppButton";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { PasteReport, PasteWriteError } from "@/hooks/usePasteWrite";
 import type { PasteFailure } from "@/lib/paste";
@@ -102,9 +102,9 @@ export function PasteResultDialog({ report, onOpenChange }: PasteResultDialogPro
               <Notice tone="destructive" title={errorCopy(report.error)} />
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <AppButton type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 关闭
-              </Button>
+              </AppButton>
             </DialogFooter>
           </>
         )}
