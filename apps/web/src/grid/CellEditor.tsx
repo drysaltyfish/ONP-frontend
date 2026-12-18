@@ -15,7 +15,8 @@ export interface CellEditorProps {
   disabled: boolean;
   inputRef: Ref<HTMLInputElement>;
   onChange: (draft: string) => void;
-  onCommit: (draft: string) => void;
+  /** 提交意图：Enter/失焦；composing 为输入法组合中，由会话忽略。 */
+  onCommit: (trigger: "enter" | "blur", composing: boolean) => void;
   onCancel: () => void;
 }
 
@@ -32,11 +33,14 @@ export function CellEditor({
   const label = field.name + " 编辑";
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
     if (event.key === "Enter") {
-      event.preventDefault();
-      onCommit(draft);
+      if (!composing) event.preventDefault();
+      onCommit("enter", composing);
+      return;
     }
     if (event.key === "Escape") {
+      if (composing) return;
       event.preventDefault();
       onCancel();
     }
@@ -51,11 +55,8 @@ export function CellEditor({
         className="size-4"
         disabled={disabled}
         checked={draft === "true"}
-        onChange={(event) => {
-          const next = String(event.target.checked);
-          onChange(next);
-          onCommit(next);
-        }}
+        // 切换即提交：由会话的立即模式启动提交，失败时回滚到已确认值。
+        onChange={(event) => onChange(String(event.target.checked))}
         onKeyDown={handleKeyDown}
       />
     );
@@ -71,7 +72,7 @@ export function CellEditor({
       disabled={disabled}
       value={draft}
       onChange={(event) => onChange(event.target.value)}
-      onBlur={() => onCommit(draft)}
+      onBlur={() => onCommit("blur", false)}
       onKeyDown={handleKeyDown}
     />
   );

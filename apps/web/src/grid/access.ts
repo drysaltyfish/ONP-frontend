@@ -12,7 +12,7 @@ import type { CellViewField, CellViewRecord } from "./types";
  *
  * 两个服务端字段都缺省时按可写处理——缺省读作「服务端没给」，不读作「服务端说可写」，
  * 乐观编辑、把失败留给 403 的取舍见 docs/adr/0010。判定结果只在这里产生，调用点只有
- * Grid 的单元格渲染、CellSheet 与编辑会话 reducer 的 begin 守卫；页面级代码不得自行判权限。
+ * Grid 的单元格渲染与编辑会话模块（打开、外部刷新时判定）；页面级代码不得自行判权限。
  */
 export type CellWriteAccess = { writable: true } | { writable: false; reason: string };
 

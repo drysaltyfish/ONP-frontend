@@ -1,79 +1,37 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import { AppButton } from "@/components/common/AppButton";
-import { writeAccess } from "@/grid/access";
-import { draftTextOf, FieldValueRejected, fieldRegistry } from "@/grid/fields/registry";
+import type { EditSession } from "@/grid/editSession";
+import { fieldRegistry } from "@/grid/fields/registry";
 import { formatRawCell } from "@/grid/format";
-import type { CellCommitResult, CellViewField, CellViewRecord } from "@/grid/types";
+import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 import { BottomSheet } from "@/features/records/BottomSheet";
-
-/**
- * 提交出口的形状与网格同一条接缝（CellCommitResult）：被拒时弹层要能留在原地显示原因。
- * 返回 void 表示调用方不回报结果（旧的调用方），此时按成功处理、关闭弹层。
- */
-export type CellSheetSubmit = (
-  value: unknown,
-) => void | CellCommitResult | Promise<void | CellCommitResult>;
 
 export interface CellSheetProps {
   field: CellViewField;
   record: CellViewRecord;
-  /** 打开前的焦点落点（触屏点按没有可聚焦锚点时为 null）。 */
-  returnFocusTo?: HTMLElement | null;
-  onClose: () => void;
-  /** 提交的是注册表归一化后的原始值；归一化与控件形态都由字段注册表决定。 */
-  onSubmit: CellSheetSubmit;
+  /** 浮层编辑会话；草稿、提交与只读由会话持有，关闭由快照变回 idle 驱动。 */
+  session: EditSession;
 }
 
 /**
- * 草稿的初始值按控件的词汇表给：选项清单用选项 ID（单选字符串、多选数组），
- * 复选框用布尔，其余用注册表的草稿投影（单选/多选回填名称，日期/数字回填原值）。
+ * 窄屏单元格弹层：控件按注册表分派，只改会话草稿，保存时统一提交。
+ * 被拒或异常时弹层不关、草稿不丢，原因来自会话快照。
  */
-function initialDraft(field: CellViewField, value: unknown): unknown {
-  switch (fieldRegistry.get(field.type).editControl) {
-    case "multi_option":
-      return Array.isArray(value)
-        ? value.filter((item): item is string => typeof item === "string")
-        : [];
-    case "single_option":
-      return typeof value === "string" ? value : "";
-    case "checkbox":
-      return value === true;
-    default:
-      return draftTextOf(field, value);
-  }
-}
-
-/**
- * 窄屏单元格弹层：编辑与详情共用同一个容器，只读原因直接写在容器里，不依赖 hover
- * （docs/adr/0008、票 ui-foundation-10）。
- * 票 m2-frontend-03：控件按注册表分派（选项清单 / 复选框 / 文本类），提交前统一 normalize；
- * 被服务端拒绝时弹层不关、草稿不丢，原因留在弹层里等用户改。
- */
-export function CellSheet({
-  field,
-  record,
-  returnFocusTo = null,
-  onClose,
-  onSubmit,
-}: CellSheetProps) {
-  const [draft, setDraft] = useState<unknown>(() =>
-    initialDraft(field, record.values[field.id] ?? null),
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const access = writeAccess(record, field);
+export function CellSheet({ field, record, session }: CellSheetProps) {
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const registration = fieldRegistry.get(field.type);
   const control = registration.editControl ?? "text";
   const valueLabel = field.name + " 值";
+  if (snapshot.phase === "idle") return null;
 
-  const changeDraft = (next: unknown) => {
-    setDraft(next);
-    // 改过之后旧原因就不再指向用户看到的草稿了。
-    setError(null);
-  };
+  const draft = snapshot.draft;
+  const error = snapshot.error;
+  const pending = snapshot.phase === "submitting";
+  const readonly = snapshot.phase === "readonly";
 
+  const changeDraft = (next: unknown) => session.dispatch({ type: "input", raw: next });
   const selectOption = (optionId: string) => {
     if (control === "single_option") {
       changeDraft(optionId);
@@ -87,38 +45,6 @@ export function CellSheet({
         ? current.filter((item) => item !== optionId)
         : [...current, optionId],
     );
-  };
-
-  const submit = async () => {
-    let value: unknown;
-    try {
-      value = registration.normalize(draft, field);
-    } catch (rejection) {
-      if (rejection instanceof FieldValueRejected) {
-        setError(rejection.message);
-        return;
-      }
-      throw rejection;
-    }
-    setError(null);
-    setPending(true);
-    try {
-      const outcome = await onSubmit(value);
-      if (outcome !== undefined && !outcome.ok) {
-        // 422 的逐字段原因比整条原因更具体：先说这一格的问题。
-        const fieldError = outcome.fieldErrors?.find((failure) => failure.fieldId === field.id);
-        setError(fieldError?.message ?? outcome.reason);
-        return;
-      }
-      onClose();
-    } catch (failure) {
-      // 传输层直接抛出时也要留在弹层里：草稿是用户的输入，不能因为一次失败就丢掉。
-      setError(
-        failure instanceof Error && failure.message !== "" ? failure.message : "提交失败：未知原因",
-      );
-    } finally {
-      setPending(false);
-    }
   };
 
   const optionList =
@@ -148,17 +74,23 @@ export function CellSheet({
     <BottomSheet
       open
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next) session.dispatch({ type: "cancel" });
       }}
       title={field.name}
-      returnFocusTo={returnFocusTo}
     >
-      {access.writable ? (
+      {readonly ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-foreground">
+            {registration.toText(record.values[field.id] ?? null, field)}
+          </p>
+          <p className="text-sm text-muted-foreground">{error}</p>
+        </div>
+      ) : (
         <form
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            session.dispatch({ type: "submit", trigger: "save" });
           }}
         >
           {optionList}
@@ -192,13 +124,6 @@ export function CellSheet({
             </AppButton>
           </div>
         </form>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-foreground">
-            {registration.toText(record.values[field.id] ?? null, field)}
-          </p>
-          <p className="text-sm text-muted-foreground">{access.reason}</p>
-        </div>
       )}
     </BottomSheet>
   );

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Grid } from "@/grid/Grid";
-import type { CellCommitIntent } from "@/grid/session";
+import type { CellCommitIntent } from "@/grid/types";
 import type { CellCommitResult, CellViewField, CellViewRecord } from "@/grid/types";
 
 const noop = () => {};
@@ -224,6 +224,32 @@ describe("行内编辑器按注册表分派", () => {
     expect(retry).toHaveValue("138-abc");
     const describedBy = cellOf(retry)?.getAttribute("aria-describedby") ?? "";
     expect(document.getElementById(describedBy)).toHaveTextContent("号码格式不正确");
+  });
+
+  it("field.readonly 后再次 Enter 或双击不能重新进入编辑", () => {
+    const fields: CellViewField[] = [{ id: "title", name: "标题", type: "text", options: [] }];
+    const records: CellViewRecord[] = [{ id: "r1", values: { title: "旧标题" } }];
+    const onCellCommit = vi.fn<(intent: CellCommitIntent) => CellCommitResult>(() => ({
+      ok: false,
+      reason: "server-assigned fields are read-only",
+      readOnlyFields: ["title"],
+    }));
+    renderGrid(fields, records, onCellCommit);
+    const grid = screen.getByRole("grid");
+    fireEvent.keyDown(grid, { key: "Enter" });
+    const input = screen.getByRole("textbox", { name: "标题 编辑" });
+    fireEvent.change(input, { target: { value: "新标题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const cell = screen.getByText("旧标题").closest("[data-row][data-col]");
+    expect(cell).toHaveAttribute("aria-readonly", "true");
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    fireEvent.keyDown(grid, { key: "Enter" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.doubleClick(screen.getByText("旧标题"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(onCellCommit).toHaveBeenCalledTimes(1);
   });
 
   it("field.readonly 把那一格归入只读原因，不再可编辑", () => {

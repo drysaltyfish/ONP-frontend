@@ -2,7 +2,15 @@
 // aria-readonly 在 ARIA 1.2 中属于 gridcell，oxlint 的规则表尚未覆盖这一点。
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/role-supports-aria-props */
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type {
   ClipboardEvent,
   KeyboardEvent,
@@ -25,27 +33,11 @@ import {
   stepColumnWidth,
 } from "./columns";
 import { DEFAULT_DENSITY, rowHeight, type GridDensity } from "./density";
-import {
-  draftTextOf,
-  FieldValueRejected,
-  fieldRegistry,
-  inlineControlFor,
-} from "./fields/registry";
+import { createEditSession, type EditEffect } from "./editSession";
+import { fieldRegistry, inlineControlFor } from "./fields/registry";
 import { moveSelection, type CellPosition } from "./selection";
-import {
-  editingCell,
-  IDLE_EDIT_SESSION,
-  isEditingSession,
-  reduceEditSession,
-  rejectionOf,
-  type CellCommitIntent,
-  type EditCommand,
-  type EditSessionState,
-  type EditStep,
-} from "./session";
-import type { CellCommitResult, CellViewField, CellViewRecord } from "./types";
+import type { CellCommitIntent, CellCommitResult, CellViewField, CellViewRecord } from "./types";
 import { useTextEditSession } from "./useTextEditSession";
-import { SERVER_FIELD_READ_ONLY_REASON } from "./write";
 
 const OVERSCAN = 8;
 /** 视口高度的缺省值：调用方不给时保留 PoC 时代的 480（票 ui-foundation-07）。 */
@@ -62,10 +54,6 @@ function cellFromEvent(event: MouseEvent<HTMLDivElement>): CellPosition | null {
   const col = Number(cell.getAttribute("data-col"));
   if (Number.isNaN(row) || Number.isNaN(col)) return null;
   return { row, col };
-}
-
-function rejectionReason(error: unknown): string {
-  return error instanceof Error && error.message !== "" ? error.message : "提交失败：未知原因";
 }
 
 export type CellCommitHandler = (
@@ -204,16 +192,113 @@ export function Grid({
   const gridId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [position, setPosition] = useState<CellPosition>({ row: 0, col: 0 });
-  const [session, setSession] = useState<EditSessionState>(IDLE_EDIT_SESSION);
-  // 行内编辑器的草稿：归 Editor 自己（这里就是 Grid 的内联输入），会话只记「正在编辑哪一格」。
-  const [draft, setDraft] = useState("");
   // 逐字段写失败原因（422 validation.invalid 的 details.fields[]）与字段级只读（field.readonly）。
   // 它们描述的是「这一列为什么没写进去」，与某一行的编辑会话无关，因此按字段 id 挂。
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const [serverReadOnly, setServerReadOnly] = useState<Readonly<Record<string, string>>>({});
-  // 会话命令经常连着发（聚焦 → 进入编辑、提交 → 接受），setState 的异步性不能参与决策，
-  // 因此用 ref 同步保存最新状态，reducer 始终拿到上一命令的结果。
-  const sessionRef = useRef<EditSessionState>(IDLE_EDIT_SESSION);
+  // 服务端判定的字段只读折进有效字段：渲染、打开与外部刷新都按同一份判定。
+  const effectiveFields = useMemo(() => {
+    if (Object.keys(serverReadOnly).length === 0) return fields;
+    return fields.map((field) => {
+      const reason = serverReadOnly[field.id];
+      return reason === undefined ? field : { ...field, readOnlyReason: reason };
+    });
+  }, [fields, serverReadOnly]);
+  // 会话的提交与下一行查询读最新 props；回调只创建一次。
+  const latest = useRef({ records, fields: effectiveFields, onCellCommit });
+  useEffect(() => {
+    latest.current = { records, fields: effectiveFields, onCellCommit };
+  });
+  const commit = useCallback((intent: CellCommitIntent) => latest.current.onCellCommit(intent), []);
+  const nextRow = useCallback((current: { record: CellViewRecord; field: CellViewField }) => {
+    const index = latest.current.records.findIndex((record) => record.id === current.record.id);
+    const record = index === -1 ? undefined : latest.current.records[index + 1];
+    const field = latest.current.fields.find((candidate) => candidate.id === current.field.id);
+    return record === undefined || field === undefined ? null : { record, field };
+  }, []);
+  const [session] = useState(() => createEditSession({ commit, nextRow }));
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  // 数据或字段变化交给会话：草稿型保留用户输入；目标消失或变为只读时退出行内编辑。
+  useEffect(() => {
+    const current = session.getSnapshot();
+    if (current.phase === "idle") return;
+    const record = records.find((candidate) => candidate.id === current.target.recordId);
+    const field = effectiveFields.find((candidate) => candidate.id === current.target.fieldId);
+    session.dispatch({
+      type: "refresh",
+      seed: record !== undefined && field !== undefined ? { record, field } : null,
+    });
+  }, [effectiveFields, records, session]);
+  // 外壳只执行效果：把焦点放回单元格或网格容器；编辑器自己的焦点由编辑态 effect 管理。
+  const pendingFocus = useRef<Extract<EditEffect, { kind: "focus" }> | null>(null);
+  useEffect(
+    () =>
+      session.onEffect((effect) => {
+        switch (effect.kind) {
+          case "field-errors":
+            setFieldErrors((current) => {
+              const next = { ...current };
+              for (const failure of effect.errors) next[failure.fieldId] = failure.message;
+              return next;
+            });
+            return;
+          case "accepted":
+            setFieldErrors((current) => {
+              if (!(effect.target.fieldId in current)) return current;
+              const next = { ...current };
+              delete next[effect.target.fieldId];
+              return next;
+            });
+            return;
+          case "readonly":
+            setServerReadOnly((current) => {
+              const next = { ...current };
+              for (const fieldId of effect.fieldIds) next[fieldId] = effect.reason;
+              return next;
+            });
+            return;
+          case "focus": {
+            if (effect.mode === "grid") pendingFocus.current = effect;
+            const target = effect.target;
+            if (target !== "grid") {
+              const row = latest.current.records.findIndex(
+                (record) => record.id === target.recordId,
+              );
+              const col = latest.current.fields.findIndex((field) => field.id === target.fieldId);
+              if (row !== -1 && col !== -1) setPosition({ row, col });
+            }
+            return;
+          }
+        }
+      }),
+    [session],
+  );
+  const focusKey =
+    snapshot.phase === "idle"
+      ? null
+      : snapshot.target.recordId + ":" + snapshot.target.fieldId + ":" + snapshot.phase;
+  useEffect(() => {
+    if (snapshot.phase === "editing" || snapshot.phase === "rejected") inputRef.current?.focus();
+  }, [focusKey, snapshot.phase]);
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (pending === null) return;
+    pendingFocus.current = null;
+    const container = scrollRef.current;
+    if (container === null) return;
+    const target = pending.target;
+    if (target === "grid") {
+      container.focus();
+      return;
+    }
+    const row = latest.current.records.findIndex((record) => record.id === target.recordId);
+    const col = latest.current.fields.findIndex((field) => field.id === target.fieldId);
+    const cell =
+      row === -1 || col === -1
+        ? null
+        : container.querySelector<HTMLElement>('[data-row="' + row + '"][data-col="' + col + '"]');
+    (cell ?? container).focus();
+  }, [snapshot, position]);
   const rowHeightPx = rowHeight(density);
   // 列宽的权威值在调用方：受控值（fields[].width）优先，本地覆盖只给既没接线也没给宽度的页面兜底。
   // 换表是否重挂载由调用方用 key 决定（记录页按 tableId 重挂），本组件不带表标识、也不清理覆盖。
@@ -294,34 +379,6 @@ export function Grid({
     [applyWidth, widthOf],
   );
 
-  const dispatch = useCallback((command: EditCommand): EditStep => {
-    const step = reduceEditSession(sessionRef.current, command);
-    sessionRef.current = step.state;
-    setSession(step.state);
-    return step;
-  }, []);
-
-  /** 写失败里带的逐字段信息：原因挂到那一格，field.readonly 归入该字段的只读原因。 */
-  const registerFailure = useCallback((result: CellCommitResult) => {
-    if (result.ok) return;
-    if (result.fieldErrors !== undefined && result.fieldErrors.length > 0) {
-      setFieldErrors((current) => {
-        const next = { ...current };
-        for (const failure of result.fieldErrors ?? []) next[failure.fieldId] = failure.message;
-        return next;
-      });
-    }
-    if (result.readOnlyFields !== undefined && result.readOnlyFields.length > 0) {
-      setServerReadOnly((current) => {
-        const next = { ...current };
-        for (const fieldId of result.readOnlyFields ?? []) {
-          next[fieldId] = SERVER_FIELD_READ_ONLY_REASON;
-        }
-        return next;
-      });
-    }
-  }, []);
-
   /** 重新编辑或写成功后，这一格上一次的字段原因就不再成立。 */
   const clearFieldError = useCallback((fieldId: string | null) => {
     if (fieldId === null) return;
@@ -332,51 +389,6 @@ export function Grid({
       return next;
     });
   }, []);
-
-  const settle = useCallback(
-    (intent: CellCommitIntent) => {
-      const finish = (result: CellCommitResult) => {
-        if (result.ok) {
-          clearFieldError(sessionRef.current.fieldId);
-          dispatch({ type: "accept" });
-          return;
-        }
-        registerFailure(result);
-        // 服务端说这一列不能写：重试没有意义，结束编辑会话，让格子按只读原因渲染。
-        if (result.readOnlyFields?.includes(sessionRef.current.fieldId ?? "") === true) {
-          dispatch({ type: "cancel" });
-          return;
-        }
-        dispatch({ type: "reject", reason: result.reason });
-      };
-      let outcome: void | CellCommitResult | Promise<void | CellCommitResult>;
-      try {
-        outcome = onCellCommit(intent);
-      } catch (error) {
-        dispatch({ type: "reject", reason: rejectionReason(error) });
-        return;
-      }
-      if (outcome instanceof Promise) {
-        void outcome.then(
-          (result) => {
-            if (result === undefined) {
-              dispatch({ type: "accept" });
-              return;
-            }
-            finish(result);
-          },
-          (error: unknown) => dispatch({ type: "reject", reason: rejectionReason(error) }),
-        );
-        return;
-      }
-      if (outcome === undefined) {
-        dispatch({ type: "accept" });
-        return;
-      }
-      finish(outcome);
-    },
-    [clearFieldError, dispatch, onCellCommit, registerFailure],
-  );
 
   const bounds = useMemo(
     () => ({ rowCount: records.length, colCount: fields.length }),
@@ -407,62 +419,33 @@ export function Grid({
   const beginEdit = useCallback(
     (next: CellPosition) => {
       const record = records[next.row];
-      const field = fields[next.col];
+      const field = effectiveFields[next.col];
       if (record === undefined || field === undefined) return;
-      // 编辑入口由注册表声明：只有行内入口的类型在网格里就地开编辑器。
-      // 浮层入口（单选/多选）由调用方的弹层承接，桌面与窄屏走同一条路径。
+      // 行内入口由注册表声明；浮层入口由调用方的弹层承接。
       if (fieldRegistry.get(field.type).editor !== "inline") return;
-      dispatch({ type: "focus", record, field });
-      const step = dispatch({ type: "begin" });
-      if (!isEditingSession(step.state)) return;
-      // 草稿初始值走注册表的草稿投影：单选/多选回填选项名称，其余回填原始值。
-      setDraft(draftTextOf(field, record.values[field.id] ?? null));
       // 重新编辑这一列时，上一次的字段原因不再成立。
       clearFieldError(field.id);
+      session.dispatch({ type: "open", seed: { record, field }, surface: "inline" });
     },
-    [clearFieldError, dispatch, fields, records],
-  );
-
-  /**
-   * 提交一份草稿：先经注册表归一化成后端接受的原始形态（数字去尾零、日期补零、多选去重…）。
-   * 归一化拒绝（例如单选填了不存在的选项名称）不提交，原因挂在这格的可读描述上，草稿留在编辑器里。
-   */
-  const commitDraft = useCallback(
-    (next: string) => {
-      const field = session.field;
-      if (field === null) return;
-      let value: unknown;
-      try {
-        value = fieldRegistry.get(field.type).normalize(next, field);
-      } catch (error) {
-        if (error instanceof FieldValueRejected) {
-          dispatch({ type: "reject", reason: error.message });
-          return;
-        }
-        throw error;
-      }
-      const step = dispatch({ type: "submit", value });
-      if (step.intent !== null) settle(step.intent);
-    },
-    [dispatch, session.field, settle],
+    [clearFieldError, effectiveFields, records, session],
   );
 
   const changeDraft = useCallback(
-    (next: string) => {
-      setDraft(next);
-      dispatch({ type: "input" });
-    },
-    [dispatch],
+    (next: string) => session.dispatch({ type: "input", raw: next }),
+    [session],
   );
 
-  const cancelEdit = useCallback(() => {
-    dispatch({ type: "cancel" });
-    setDraft("");
-  }, [dispatch]);
+  const commitDraft = useCallback(
+    (trigger: "enter" | "blur", composing: boolean) =>
+      session.dispatch({ type: "submit", trigger, composing }),
+    [session],
+  );
+
+  const cancelEdit = useCallback(() => session.dispatch({ type: "cancel" }), [session]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (session.phase === "editing" || session.phase === "submitting") return;
+      if (snapshot.phase !== "idle") return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setPosition((current) => moveSelection(current, { row: 1, col: 0 }, bounds));
@@ -491,7 +474,6 @@ export function Grid({
         if (record !== undefined && field !== undefined) {
           const sheet = fieldRegistry.get(field.type).editor === "sheet";
           if (sheet || (activateOnClick && onCellActivate !== undefined)) {
-            dispatch({ type: "focus", record, field });
             onCellActivate?.({
               row: position.row,
               col: position.col,
@@ -504,17 +486,7 @@ export function Grid({
         beginEdit(position);
       }
     },
-    [
-      activateOnClick,
-      beginEdit,
-      bounds,
-      dispatch,
-      fields,
-      onCellActivate,
-      position,
-      records,
-      session.phase,
-    ],
+    [activateOnClick, beginEdit, bounds, fields, onCellActivate, position, records, snapshot.phase],
   );
 
   const handleClick = useCallback(
@@ -524,13 +496,12 @@ export function Grid({
       setPosition(cell);
       const record = records[cell.row];
       const field = fields[cell.col];
-      dispatch({ type: "focus", record, field });
       if (record === undefined || field === undefined) return;
       // 点按打开弹层：窄屏对所有字段（activateOnClick），桌面只给浮层入口的字段。
       if (!activateOnClick && fieldRegistry.get(field.type).editor !== "sheet") return;
       onCellActivate?.({ row: cell.row, col: cell.col, recordId: record.id, fieldId: field.id });
     },
-    [activateOnClick, dispatch, fields, onCellActivate, records],
+    [activateOnClick, fields, onCellActivate, records],
   );
 
   // 粘贴的锚点是聚焦单元格：网格自身持有选区，调用方不必再传一份行列状态。
@@ -538,14 +509,14 @@ export function Grid({
   const handlePaste = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
       if (onPaste === undefined) return;
-      if (session.phase === "editing" || session.phase === "submitting") return;
+      if (snapshot.phase !== "idle") return;
       const text = event.clipboardData.getData("text/plain");
       if (text === "") return;
       // 挪动选区到锚点之后才拦默认行为：没接管就不改变浏览器的粘贴语义。
       event.preventDefault();
       onPaste({ row: position.row, col: position.col, text });
     },
-    [onPaste, position.col, position.row, session.phase],
+    [onPaste, position.col, position.row, snapshot.phase],
   );
 
   const handleDoubleClick = useCallback(
@@ -561,7 +532,6 @@ export function Grid({
         field !== undefined &&
         fieldRegistry.get(field.type).editor === "sheet"
       ) {
-        dispatch({ type: "focus", record, field });
         onCellActivate?.({ row: cell.row, col: cell.col, recordId: record.id, fieldId: field.id });
         return;
       }
@@ -570,16 +540,12 @@ export function Grid({
       if (activateOnClick && onCellActivate !== undefined) return;
       beginEdit(cell);
     },
-    [activateOnClick, beginEdit, dispatch, fields, onCellActivate, records],
+    [activateOnClick, beginEdit, fields, onCellActivate, records],
   );
 
   useEffect(() => {
     virtualizer.scrollToIndex(position.row, { align: "auto" });
   }, [position.row, virtualizer]);
-
-  useEffect(() => {
-    if (isEditingSession(session)) inputRef.current?.focus();
-  }, [session]);
 
   // 选区变化（点按、方向键、滚动到新行）都算光标移动：坐标由网格持有，调用方只管发。
   useEffect(() => {
@@ -590,13 +556,20 @@ export function Grid({
   }, [fields, onCellCursor, position.col, position.row, records]);
 
   // 文本单元格的编辑会话：进入编辑时建文档，提交成功或被取消后销毁（约定第 13 条第 3 款）。
-  const editingText = session.phase === "editing" || session.phase === "submitting";
+  const editingText =
+    snapshot.phase === "editing" ||
+    snapshot.phase === "rejected" ||
+    snapshot.phase === "submitting";
+  const inlineText =
+    editingText && snapshot.surface === "inline"
+      ? {
+          target: snapshot.target,
+          field: fields.find((field) => field.id === snapshot.target.fieldId),
+        }
+      : null;
   useTextEditSession(
-    editingText &&
-      session.field?.type === "text" &&
-      session.recordId !== null &&
-      session.fieldId !== null
-      ? { recordId: session.recordId, fieldId: session.fieldId }
+    inlineText !== null && inlineText.field?.type === "text"
+      ? { recordId: inlineText.target.recordId, fieldId: inlineText.target.fieldId }
       : null,
     onEditBegin,
     onEditEnd,
@@ -706,6 +679,10 @@ export function Grid({
       >
         {items.map((item) => {
           const record = records[item.index];
+          const activeTarget = snapshot.phase === "idle" ? null : snapshot.target;
+          const rejection = snapshot.phase === "idle" ? null : snapshot.error;
+          const activeDraft =
+            snapshot.phase !== "idle" && typeof snapshot.draft === "string" ? snapshot.draft : "";
           if (!record) return null;
           return (
             <div
@@ -728,17 +705,16 @@ export function Grid({
                 const access = writeAccess(record, field, serverReadOnly[field.id]);
                 const fieldError = fieldErrors[field.id] ?? null;
                 const isSelected = position.row === item.index && position.col === colIndex;
-                // 会话选择器是「这一格正在被编辑吗」的唯一来源，Grid 不自己读相位。
-                const active = editingCell(session);
+                // 会话是「这一格正在被编辑吗」的唯一来源，Grid 不自己读相位。
                 const isActive =
-                  active !== null && active.recordId === record.id && active.fieldId === field.id;
-                const isEditing = isActive && session.phase === "editing";
-                const isSubmitting = isActive && session.phase === "submitting";
+                  activeTarget !== null &&
+                  activeTarget.recordId === record.id &&
+                  activeTarget.fieldId === field.id;
+                const isSubmitting = isActive && snapshot.phase === "submitting";
                 // 行内控件只有行内入口的字段才有；浮层入口的字段由调用方的弹层编辑。
                 const inlineControl = inlineControlFor(field.type);
                 // 只读原因是数据：它同时作为可读文本存在，不依赖 hover（约定第 4 条、第 13 条）。
                 // 可写性未知不产生原因，因此这里只会出现「已知只读」的说明（docs/adr/0010）。
-                const rejection = rejectionOf(session);
                 // 描述优先级：这一列的字段原因（最具体）→ 本格的提交被拒原因 → 已知只读原因。
                 const description =
                   fieldError ??
@@ -790,12 +766,12 @@ export function Grid({
                         className="pointer-events-none absolute inset-0 border-2 border-ring"
                       />
                     )}
-                    {isEditing || isSubmitting ? (
+                    {isActive ? (
                       inlineControl === undefined ? null : (
                         <CellEditor
                           field={field}
                           control={inlineControl}
-                          draft={draft}
+                          draft={activeDraft}
                           disabled={isSubmitting}
                           inputRef={inputRef}
                           onChange={changeDraft}

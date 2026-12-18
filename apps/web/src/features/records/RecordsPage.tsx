@@ -33,7 +33,7 @@ import {
   densityForRowHeight,
   layoutViewFields,
 } from "@/grid/adapters/view-model";
-import type { CellCommitIntent } from "@/grid/session";
+import type { CellCommitIntent } from "@/grid/types";
 import type { FilterDraft } from "@/lib/filter";
 import { filterOperatorsFor, filterPatch, parseFilter } from "@/lib/filter";
 import type { SortKey } from "@/lib/contract";

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Grid } from "@/grid/Grid";
 import { createMockRecords, MOCK_FIELDS } from "@/grid/adapters/mock";
-import type { CellCommitIntent } from "@/grid/session";
+import type { CellCommitIntent } from "@/grid/types";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
 
 const noop = () => {};
@@ -83,22 +83,119 @@ describe("Grid", () => {
     expect(screen.getByRole("grid")).toHaveAttribute("aria-describedby", "readonly-status");
   });
 
-  it("Enter 进入编辑，提交后由调用方回写可见", () => {
+  it("Enter 提交成功后进入下一行同列编辑，调用方回写可见", () => {
+    const initial = createMockRecords(3);
     const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
-    render(<ControlledGrid initialRecords={createMockRecords(3)} onIntent={onIntent} />);
+    render(<ControlledGrid initialRecords={initial} onIntent={onIntent} />);
     const grid = screen.getByRole("grid");
     fireEvent.keyDown(grid, { key: "Enter" });
     const input = screen.getByRole("textbox");
     fireEvent.change(input, { target: { value: "改过的标题" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.getByText("改过的标题")).toBeTruthy();
     expect(onIntent).toHaveBeenCalledTimes(1);
     expect(onIntent).toHaveBeenCalledWith({
       recordId: "rec-00001",
       fieldId: "title",
       value: "改过的标题",
     });
+    expect(screen.getByText("改过的标题")).toBeTruthy();
+    // 编辑器落到下一行同列，草稿是下一行自己的值。
+    const next = screen.getByRole("textbox");
+    expect(next).toHaveValue(String(initial[1]?.values.title));
+    expect(next.closest("[data-row][data-col]")).toHaveAttribute("data-row", "1");
+    expect(next.closest("[data-row][data-col]")).toHaveAttribute("data-col", "0");
+    expect(next).toHaveFocus();
+  });
+
+  it("最后一行 Enter 成功后退出编辑，焦点留在原格", () => {
+    const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
+    render(<ControlledGrid initialRecords={createMockRecords(1)} onIntent={onIntent} />);
+    const grid = screen.getByRole("grid");
+    fireEvent.keyDown(grid, { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "改过的标题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onIntent).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const cell = screen.getByText("改过的标题").closest("[data-row][data-col]");
+    expect(cell).toHaveFocus();
+  });
+
+  it("下一行不可写时 Enter 成功后退回原格，不进入只读行编辑", () => {
+    const fields: CellViewField[] = [{ id: "title", name: "标题", type: "text", options: [] }];
+    const records: CellViewRecord[] = [
+      { id: "r1", values: { title: "第一条" } },
+      { id: "r2", values: { title: "第二条" }, canWrite: false },
+    ];
+    render(<Grid fields={fields} records={records} onCellCommit={() => {}} />);
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "改过的标题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const origin = screen.getByText("第一条").closest("[data-row][data-col]");
+    expect(origin).toHaveFocus();
+  });
+
+  it("逐字段原因在重试成功后清除，不带进下一行", () => {
+    let attempt = 0;
+    const fields: CellViewField[] = [{ id: "title", name: "标题", type: "text", options: [] }];
+    const records: CellViewRecord[] = [{ id: "r1", values: { title: "第一条" } }];
+    render(
+      <Grid
+        fields={fields}
+        records={records}
+        onCellCommit={() => {
+          attempt += 1;
+          return attempt === 1
+            ? {
+                ok: false,
+                reason: "请求校验失败",
+                fieldErrors: [{ fieldId: "title", message: "标题已存在" }],
+              }
+            : { ok: true };
+        }}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "重复标题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const retry = screen.getByRole("textbox");
+    const cell = retry.closest("[data-row][data-col]");
+    expect(document.getElementById(cell?.getAttribute("aria-describedby") ?? "")).toHaveTextContent(
+      "标题已存在",
+    );
+
+    fireEvent.keyDown(retry, { key: "Enter" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const describedBy = cell?.getAttribute("aria-describedby");
+    expect(
+      describedBy === null || describedBy === undefined
+        ? ""
+        : (document.getElementById(describedBy)?.textContent ?? ""),
+    ).not.toContain("标题已存在");
+  });
+
+  it("输入法组合中的 Enter 不提交、不退出编辑", () => {
+    const onIntent = vi.fn<(intent: CellCommitIntent) => void>();
+    render(<ControlledGrid initialRecords={createMockRecords(1)} onIntent={onIntent} />);
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "zhong" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(onIntent).not.toHaveBeenCalled();
+    expect(input).toHaveValue("zhong");
+    expect(screen.getByRole("textbox")).toBe(input);
+  });
+
+  it("Esc 取消编辑后焦点回到原格", () => {
+    render(<ControlledGrid initialRecords={createMockRecords(1)} />);
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+    const input = screen.getByRole("textbox");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("需求评审 1").closest("[data-row][data-col]")).toHaveFocus();
   });
 
   it("Esc 取消编辑，不写入", () => {

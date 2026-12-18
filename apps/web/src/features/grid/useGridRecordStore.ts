@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import type { CellCommitIntent } from "@/grid/session";
+import type { CellCommitIntent } from "@/grid/types";
 import type { CellViewRecord } from "@/grid/types";
 
 /**

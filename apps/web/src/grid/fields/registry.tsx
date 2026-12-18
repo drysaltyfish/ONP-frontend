@@ -523,7 +523,7 @@ const NUMBER_FIELD: FieldRegistration = {
 
 /**
  * 单选：存的是选项 ID，草稿可以是名称或 ID（用户手输名称），归一化换回 ID。
- * 浮层入口——窄屏由 CellSheet 给出选项清单；桌面暂复用行内输入，见票 m2-frontend-03 的报告。
+ * 浮层入口——窄屏由 CellSheet 给出选项清单，桌面由 CellOptionMenu 的选项下拉呈现。
  */
 const SINGLE_SELECT_FIELD: FieldRegistration = {
   type: "single_select",

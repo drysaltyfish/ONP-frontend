@@ -399,8 +399,8 @@ describe("RecordsView", () => {
     });
   });
 
-  it("桌面上单选格双击打开选项弹层，提交选项 ID", async () => {
-    const onCellCommit = vi.fn<CellCommitHandler>();
+  it("桌面上单选格双击打开贴着单元格的选项下拉，点击即提交选项 ID 并回到原格", async () => {
+    const onCellCommit = vi.fn<CellCommitHandler>(() => ({ ok: true }));
     render(
       <RecordsView
         {...props({
@@ -422,9 +422,9 @@ describe("RecordsView", () => {
     );
 
     fireEvent.doubleClick(screen.getByText("待开始"));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("radio", { name: "进行中" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    const group = await screen.findByRole("group", { name: "状态" });
+    expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
+    fireEvent.click(within(group).getByRole("button", { name: "进行中" }));
 
     expect(onCellCommit).toHaveBeenCalledWith({
       recordId: "rec-1",
@@ -432,7 +432,114 @@ describe("RecordsView", () => {
       value: "o2",
     });
     await waitFor(() => {
+      expect(screen.queryByRole("group", { name: "状态" })).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.getByText("待开始").closest("[data-row][data-col]")).toHaveFocus();
+    });
+  });
+
+  it("桌面选项下拉失败回滚并显示原因；再次点击不带未保存的选项", async () => {
+    const onCellCommit = vi
+      .fn<CellCommitHandler>()
+      .mockReturnValueOnce({ ok: false, reason: "禁止修改" })
+      .mockReturnValueOnce({ ok: true });
+    render(
+      <RecordsView
+        {...props({
+          onCellCommit,
+          fields: [
+            {
+              id: "tags",
+              name: "标签",
+              type: "multi_select",
+              options: [
+                { id: "o1", name: "前端" },
+                { id: "o2", name: "后端" },
+              ],
+            },
+          ],
+          records: [{ id: "rec-1", values: { tags: ["o1"] } }],
+        })}
+      />,
+    );
+
+    fireEvent.doubleClick(screen.getByText("前端"));
+    const group = await screen.findByRole("group", { name: "标签" });
+    fireEvent.click(within(group).getByRole("button", { name: "后端" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("禁止修改");
+    expect(within(group).getByRole("button", { name: "后端" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    fireEvent.click(within(group).getByRole("button", { name: "前端" }));
+    expect(onCellCommit).toHaveBeenLastCalledWith({
+      recordId: "rec-1",
+      fieldId: "tags",
+      value: [],
+    });
+  });
+
+  it("下拉提交被服务端判为字段只读后，改为只读说明且网格同名格随即只读", async () => {
+    const onCellCommit = vi.fn<CellCommitHandler>(() => ({
+      ok: false,
+      reason: "server-assigned fields are read-only",
+      readOnlyFields: ["status"],
+    }));
+    render(
+      <RecordsView
+        {...props({
+          onCellCommit,
+          fields: [
+            {
+              id: "status",
+              name: "状态",
+              type: "single_select",
+              options: [
+                { id: "o1", name: "待开始" },
+                { id: "o2", name: "进行中" },
+              ],
+            },
+          ],
+          records: [{ id: "rec-1", values: { status: "o1" } }],
+        })}
+      />,
+    );
+
+    fireEvent.doubleClick(screen.getByText("待开始"));
+    fireEvent.click(await screen.findByRole("button", { name: "进行中" }));
+    const popover = await screen.findByRole("dialog");
+    expect(within(popover).getByText("服务端维护的字段不能改：只读")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "进行中" })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText("待开始").closest("[data-row][data-col]")).toHaveAttribute(
+        "aria-readonly",
+        "true",
+      );
+    });
+  });
+
+  it("弹层打开期间目标记录从数据中消失：自动关闭并回到网格", async () => {
+    const fields = [{ id: "title", name: "标题", type: "text", options: [] }];
+    const view = render(
+      <RecordsView
+        {...props({
+          narrow: true,
+          fields,
+          records: [{ id: "rec-1", values: { title: "第一条" } }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("第一条"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    view.rerender(<RecordsView {...props({ narrow: true, fields, records: [] })} />);
+    await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("grid")).toHaveFocus();
     });
   });
 
@@ -472,9 +579,9 @@ describe("RecordsView", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
-    // 触屏点按没有可聚焦锚点：回位目标是网格本身，键盘与读屏都能接着走。
+    // 按身份回位到原单元格；单元格还在时不再只回到网格容器。
     await waitFor(() => {
-      expect(screen.getByRole("grid")).toHaveFocus();
+      expect(screen.getByText("第一条").closest("[data-row][data-col]")).toHaveFocus();
     });
   });
 

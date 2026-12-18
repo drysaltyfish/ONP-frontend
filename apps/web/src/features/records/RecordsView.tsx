@@ -1,7 +1,15 @@
 // 表尾动作行是 ARIA grid 的一行，网格用 div 拼装（与 grid/Grid.tsx 同一取舍：虚拟行不能用 table）。
 /* oxlint-disable jsx-a11y/prefer-tag-over-role */
 import { EllipsisIcon, PlusIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -36,6 +44,7 @@ import {
 } from "@/grid/Grid";
 import { rowWriteAccess } from "@/grid/access";
 import { ROW_NUMBER_WIDTH } from "@/grid/columns";
+import { createEditSession, type EditEffect, type EditSession } from "@/grid/editSession";
 import { fieldRegistry } from "@/grid/fields/registry";
 import type { GridDensity } from "@/grid/density";
 import type { CellViewField, CellViewRecord } from "@/grid/types";
@@ -109,14 +118,9 @@ export interface RecordsViewProps {
   onEditEnd?: GridProps["onEditEnd"];
 }
 
-/** 弹层正在处理的单元格；returnFocusTo 记下打开前的焦点落点。 */
-interface ActiveCell {
-  recordId: string;
-  fieldId: string;
-  returnFocusTo: HTMLElement | null;
-  /** 被点单元格在视口里的位置：桌面态的选项下拉贴着它出现。 */
-  anchor: DOMRect | null;
-}
+const NO_READ_ONLY_REASONS: Readonly<Record<string, string>> = {};
+/** 浮层会话挂载前占位；没有打开入口，不会收到提交。 */
+const INERT_OVERLAY_SESSION: EditSession = createEditSession({ commit: () => {} });
 
 /** 选项类字段的编辑控件：桌面给贴着单元格的下拉，窄屏给底部弹层。 */
 function isOptionField(field: CellViewField): boolean {
@@ -184,36 +188,144 @@ export function RecordsView({
   onEditEnd,
 }: RecordsViewProps) {
   useNoticeToasts(notices);
-  const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
   // 新建表单与删除确认框的开关归展示壳：它们由本页的入口打开（票 m2-frontend-04）。
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CellViewRecord | null>(null);
   // 所有 hook 必须在任何提前 return 之前：加载/错误/空态都会改变渲染分支，
   // hook 顺序一变就是「Rendered more hooks than during the previous render」。
   const statusId = useId();
-  // 网格视口：没有可聚焦锚点时的焦点回位目标。
+  // 网格视口：目标单元格不在 DOM 时焦点的兜底落点。
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<{ key: string; rect: DOMRect } | null>(null);
   // 延迟显形：本机取数很快，立刻画骨架会闪；窗口内先留白（用户实测反馈）。
   const showSkeleton = useDelayedLoading(loading);
 
-  const activateCell = (cell: CellActivation) => {
-    // 点按在触屏上不给单元格焦点（activeElement 是 body）；此时回位目标是网格本身，
-    // 弹层关闭后键盘与读屏都能接着走（票 ui-foundation-14 第 5 条）。
-    const focused = document.activeElement;
-    const onCell = focused instanceof HTMLElement && focused.getAttribute("role") === "gridcell";
-    setActiveCell({
-      recordId: cell.recordId,
-      fieldId: cell.fieldId,
-      returnFocusTo:
-        focused instanceof HTMLElement && focused !== document.body ? focused : gridRef.current,
-      anchor: onCell ? focused.getBoundingClientRect() : null,
+  // 下拉与弹层共用一个浮层编辑会话；活动目标、草稿与失败原因都从快照读。
+  const latest = useRef(onCellCommit);
+  useEffect(() => {
+    latest.current = onCellCommit;
+  });
+  const [overlaySession, setOverlaySession] = useState<EditSession | null>(null);
+  useEffect(() => {
+    setOverlaySession(createEditSession({ commit: (intent) => latest.current(intent) }));
+  }, []);
+  const session = overlaySession ?? INERT_OVERLAY_SESSION;
+  const overlay = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  // 服务端判定字段只读后，本页同名格都按只读渲染；随网格身份（视图）重置。
+  const [fieldReadOnly, setFieldReadOnly] = useState<{
+    scope: string;
+    reasons: Readonly<Record<string, string>>;
+  }>({ scope: gridKey, reasons: {} });
+  if (fieldReadOnly.scope !== gridKey) setFieldReadOnly({ scope: gridKey, reasons: {} });
+  const readOnlyReasons =
+    fieldReadOnly.scope === gridKey ? fieldReadOnly.reasons : NO_READ_ONLY_REASONS;
+  const viewFields = useMemo(() => {
+    if (Object.keys(readOnlyReasons).length === 0) return fields;
+    return fields.map((field) => {
+      const reason = readOnlyReasons[field.id];
+      return reason === undefined ? field : { ...field, readOnlyReason: reason };
     });
-  };
+  }, [fields, readOnlyReasons]);
 
+  const pendingFocus = useRef<Extract<EditEffect, { kind: "focus" }> | null>(null);
+  useEffect(
+    () =>
+      session.onEffect((effect) => {
+        if (effect.kind === "focus") {
+          if (effect.mode === "grid") pendingFocus.current = effect;
+          return;
+        }
+        if (effect.kind === "readonly") {
+          setFieldReadOnly((current) => {
+            const next = { ...(current.scope === gridKey ? current.reasons : {}) };
+            for (const fieldId of effect.fieldIds) next[fieldId] = effect.reason;
+            return { scope: gridKey, reasons: next };
+          });
+        }
+      }),
+    [gridKey, session],
+  );
+
+  // 浮层关闭（快照回到 idle）后按身份回位：目标单元格还在就聚焦它，否则回到网格容器。
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (pending === null) return;
+    pendingFocus.current = null;
+    const grid = gridRef.current;
+    if (grid === null) return;
+    const target = pending.target;
+    if (target === "grid") {
+      grid.focus();
+      return;
+    }
+    const row = records.findIndex((record) => record.id === target.recordId);
+    const col = viewFields.findIndex((field) => field.id === target.fieldId);
+    const cell =
+      row === -1 || col === -1
+        ? null
+        : grid.querySelector<HTMLElement>('[data-row="' + row + '"][data-col="' + col + '"]');
+    (cell ?? grid).focus();
+  }, [overlay, records, viewFields]);
+
+  // 换视图/换表：目标不再属于当前网格，结束会话并回到网格。
+  const gridKeyRef = useRef(gridKey);
+  useEffect(() => {
+    if (gridKeyRef.current === gridKey) return;
+    gridKeyRef.current = gridKey;
+    session.dispatch({ type: "refresh", seed: null });
+  }, [gridKey, session]);
+
+  // 数据或字段变化交给会话：草稿型保留用户输入，即时型跟随已确认值，目标消失即清空。
+  useEffect(() => {
+    const current = session.getSnapshot();
+    if (current.phase === "idle") return;
+    const record = records.find((candidate) => candidate.id === current.target.recordId);
+    const field = viewFields.find((candidate) => candidate.id === current.target.fieldId);
+    session.dispatch({
+      type: "refresh",
+      seed: record !== undefined && field !== undefined ? { record, field } : null,
+    });
+  }, [session, records, viewFields]);
+
+  const activateCell = useCallback(
+    (cell: CellActivation) => {
+      const record = records.find((candidate) => candidate.id === cell.recordId);
+      const field = viewFields.find((candidate) => candidate.id === cell.fieldId);
+      if (record === undefined || field === undefined) return;
+      let surface: "menu" | "sheet" = !narrow && isOptionField(field) ? "menu" : "sheet";
+      if (surface === "menu") {
+        const cellElement = gridRef.current?.querySelector<HTMLElement>(
+          '[data-row="' + cell.row + '"][data-col="' + cell.col + '"]',
+        );
+        if (cellElement === null || cellElement === undefined) {
+          surface = "sheet";
+        } else {
+          setMenuAnchor({
+            key: record.id + ":" + field.id,
+            rect: cellElement.getBoundingClientRect(),
+          });
+        }
+      }
+      session.dispatch({ type: "open", seed: { record, field }, surface });
+    },
+    [narrow, session, records, viewFields],
+  );
+
+  const overlayActive = overlay.phase === "idle" ? null : overlay;
   const activeRecord =
-    activeCell === null ? undefined : records.find((record) => record.id === activeCell.recordId);
+    overlayActive === null
+      ? undefined
+      : records.find((record) => record.id === overlayActive.target.recordId);
   const activeField =
-    activeCell === null ? undefined : fields.find((field) => field.id === activeCell.fieldId);
+    overlayActive === null
+      ? undefined
+      : viewFields.find((field) => field.id === overlayActive.target.fieldId);
+  const anchorRect =
+    overlayActive?.surface === "menu" &&
+    menuAnchor !== null &&
+    menuAnchor.key === overlayActive.target.recordId + ":" + overlayActive.target.fieldId
+      ? menuAnchor.rect
+      : null;
   // 没有具体原因就没有状态行：可写性未知不解释、不拦编辑（docs/adr/0010）。
   const describedBy = readOnlyReason === null ? undefined : statusId;
 
@@ -322,7 +434,7 @@ export function RecordsView({
           <Grid
             ref={gridRef}
             key={gridKey}
-            fields={fields}
+            fields={viewFields}
             records={records}
             density={density}
             onCellCommit={onCellCommit}
@@ -396,29 +508,12 @@ export function RecordsView({
         pagination
       )}
       {content}
-      {activeCell !== null && activeRecord !== undefined && activeField !== undefined ? (
-        // 桌面态的选项字段走贴着单元格的下拉；窄屏与没有锚点时仍用底部弹层。
-        !narrow && isOptionField(activeField) && activeCell.anchor !== null ? (
-          <CellOptionMenu
-            field={activeField}
-            record={activeRecord}
-            anchor={activeCell.anchor}
-            onClose={() => setActiveCell(null)}
-            onSubmit={(value) =>
-              onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
-            }
-          />
+      {overlayActive !== null && activeRecord !== undefined && activeField !== undefined ? (
+        // 桌面态的选项字段走贴着单元格的下拉；窄屏或没有单元格锚点时走底部弹层。
+        overlayActive.surface === "menu" && anchorRect !== null ? (
+          <CellOptionMenu field={activeField} anchor={anchorRect} session={session} />
         ) : (
-          <CellSheet
-            field={activeField}
-            record={activeRecord}
-            returnFocusTo={activeCell.returnFocusTo}
-            onClose={() => setActiveCell(null)}
-            // 提交结果原样交给弹层：被拒时不关闭、草稿不丢（票 m2-frontend-03 留下的接缝）。
-            onSubmit={(value) =>
-              onCellCommit({ recordId: activeRecord.id, fieldId: activeField.id, value })
-            }
-          />
+          <CellSheet field={activeField} record={activeRecord} session={session} />
         )
       ) : null}
       <CreateRecordDialog
